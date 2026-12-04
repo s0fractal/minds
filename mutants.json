@@ -3425,8 +3425,8 @@
  },
  "m-prof-fragility": {
   "file": "experiments/decisions/profile.py",
-  "find": "        elif st[\"margin\"] + 1 < mct:",
-  "replace": "        elif st[\"margin\"] < mct:",
+  "find": "            if st[\"margin\"] + 1 < mct:",
+  "replace": "            if st[\"margin\"] < mct:",
   "kills": [
    "experiments.decisions.test_profile.T.test_01_the_lens_names_four_kinds_of_tension"
   ]
@@ -3541,6 +3541,30 @@
   "replace": "            count = min(math.comb(len(missing), st[\"deficit\"]), TRAJECTORIES)",
   "kills": [
    "experiments.decisions.test_profile.T.test_05_trajectories_cost_what_is_shown"
+  ]
+ },
+ "m-prof-monoculture": {
+  "file": "experiments/decisions/profile.py",
+  "find": "            if len(st[\"counted\"]) < mv and len(st[\"keys\"]) >= mv:",
+  "replace": "            if len(st[\"counted\"]) <= mv and len(st[\"keys\"]) >= mv:",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_06_monoculture_separates_plurality_from_slack"
+  ]
+ },
+ "m-prof-monoculture-roster": {
+  "file": "experiments/decisions/profile.py",
+  "find": "            if len(st[\"counted\"]) < mv and len(st[\"keys\"]) >= mv:",
+  "replace": "            if len(st[\"counted\"]) < mv:",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_06_monoculture_separates_plurality_from_slack"
+  ]
+ },
+ "m-prof-conditions-voices": {
+  "file": "experiments/decisions/profile.py",
+  "find": "            cond[\"min_distinct_voices\"] = mv",
+  "replace": "            pass",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_06_monoculture_separates_plurality_from_slack"
   ]
  },
  "m-js-bom": {

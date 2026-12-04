@@ -2773,7 +2773,7 @@
   {
    "id": "assurance.profile",
    "source": "ASSURANCE.md",
-   "quote": "`experiments/decisions/profile.py` names, for a decision profile's goals at a tip, the tensions of four kinds (INCOMPLETENESS, CONTRADICTION, FRAGILITY, UNREALIZED_POSSIBILITY) from each goal's frame alone, and lists silent every candidate reading whose objects touch no goal's frame",
+   "quote": "`experiments/decisions/profile.py` names, for a decision profile's goals at a tip, the tensions of five kinds (INCOMPLETENESS, CONTRADICTION, FRAGILITY, MONOCULTURE, UNREALIZED_POSSIBILITY) from each goal's frame alone, and lists silent every candidate reading whose objects touch no goal's frame",
    "status": "tested",
    "witnesses": [
     "decision:test_01_the_lens_names_four_kinds_of_tension",
@@ -2781,6 +2781,7 @@
     "decision:test_03_the_live_chain",
     "decision:test_04_a_resolution_holds_only_under_its_conditions",
     "decision:test_05_trajectories_cost_what_is_shown",
+    "decision:test_06_monoculture_separates_plurality_from_slack",
     "lean:silence_outside_reads"
    ],
    "mutants": [
@@ -2799,7 +2800,10 @@
     "m-prof-conditions-policy",
     "m-prof-conditions-sig",
     "m-prof-islice",
-    "m-prof-count"
+    "m-prof-count",
+    "m-prof-monoculture",
+    "m-prof-monoculture-roster",
+    "m-prof-conditions-voices"
    ]
   },
   {

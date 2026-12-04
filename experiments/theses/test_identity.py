@@ -5,10 +5,12 @@
 """
 import importlib.util
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
-import identity as ID
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import identity as ID  # noqa: E402
 
 
 class TestIdentity(unittest.TestCase):

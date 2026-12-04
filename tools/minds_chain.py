@@ -2179,7 +2179,8 @@ def _load_decisions_profile():
 
 
 def tensions(repo_dir: Path, profile_path: Optional[Path] = None, tip: Optional[str] = None,
-             since: Optional[str] = None, min_cut: int = 2, max_deficit: int = 1000) -> Dict[str, object]:
+             since: Optional[str] = None, min_cut: int = 2, min_voices: int = 1,
+             max_deficit: int = 1000) -> Dict[str, object]:
     """Read only: run `experiments/decisions/profile.py` over the chain's tip in one call (obligation 3b23e070).
     Without `--profile`, inspects every evaluated cell (`contract`, `decision`, `question`) at the tip."""
     dp = _load_decisions_profile()
@@ -2194,7 +2195,7 @@ def tensions(repo_dir: Path, profile_path: Optional[Path] = None, tip: Optional[
                 "goals": sorted(h.hex() for h, c in tip_state.cells.items() if c.h_schema in dp.EVALUATED),
                 "obligations": [],
                 "max_deficit": max_deficit,
-                "preferences": {"min_cut_threshold": min_cut},
+                "preferences": {"min_cut_threshold": min_cut, "min_distinct_voices": min_voices},
                 "precedents": [],
             })
     except (dp.Bad, OSError) as e:
@@ -2210,7 +2211,7 @@ def tensions(repo_dir: Path, profile_path: Optional[Path] = None, tip: Optional[
 
 def tensions_text(doc: Dict[str, object]) -> str:
     """One-line-per-tension human view of `tensions()`."""
-    order = ("CONTRADICTION", "FRAGILITY", "INCOMPLETENESS", "UNREALIZED_POSSIBILITY")
+    order = ("CONTRADICTION", "FRAGILITY", "MONOCULTURE", "INCOMPLETENESS", "UNREALIZED_POSSIBILITY")
     counts = doc["counts"]
     lines = [f"{doc['scope']} @ {str(doc['tip'])[:12]}  " + " · ".join(f"{k} {counts[k]}" for k in order)]
     for t in doc["tensions"]:
@@ -2386,22 +2387,24 @@ def _main(argv: List[str]) -> int:
             a = rest.pop(0)
             if a == "--json":
                 flags.add(a)
-            elif a in ("--profile", "--tip", "--since", "--min-cut", "--max-deficit") and rest and a not in opts:
+            elif a in ("--profile", "--tip", "--since", "--min-cut", "--min-voices", "--max-deficit") and rest and a not in opts:
                 opts[a] = rest.pop(0)
             else:
                 print(__doc__, file=sys.stderr)
                 return 2
         try:
             min_cut = int(opts["--min-cut"]) if "--min-cut" in opts else 2
+            min_voices = int(opts["--min-voices"]) if "--min-voices" in opts else 1
             max_deficit = int(opts["--max-deficit"]) if "--max-deficit" in opts else 1000
         except ValueError:
-            raise V.VarsError("--min-cut and --max-deficit must be integers") from None
+            raise V.VarsError("--min-cut, --min-voices and --max-deficit must be integers") from None
         doc = tensions(
             repo_dir,
             profile_path=Path(opts["--profile"]) if "--profile" in opts else None,
             tip=opts.get("--tip"),
             since=opts.get("--since"),
             min_cut=min_cut,
+            min_voices=min_voices,
             max_deficit=max_deficit,
         )
         print(json.dumps(doc, indent=2) if "--json" in flags else tensions_text(doc))

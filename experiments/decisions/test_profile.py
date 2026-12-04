@@ -300,6 +300,63 @@ class T(unittest.TestCase):
         for row in gate["candidates"]:
             self.assertFalse(goals & set(row["flips"] or {}), row["id"])
 
+    def test_06_monoculture_separates_plurality_from_slack(self):
+        """FRAGILITY reads withdrawal slack (`margin + 1 < min_cut_threshold`); MONOCULTURE reads distinct voices
+        (`len(counted) < min_distinct_voices <= len(keys)`). On one chain:
+          - gU (3 of 3, {ana, bo, cy}): margin 0, three voices -> FRAGILITY only under (cut=2, voices=2);
+          - gM (1 of 3, {ana}): margin 0, one voice -> FRAGILITY and MONOCULTURE under (cut=2, voices=2),
+            MONOCULTURE only under (cut=1, voices=2), with trajectories [{bo}, {cy}];
+          - gP (1 of 3, {ana, bo}): margin 1, two voices -> silent under (cut=2, voices=2), MONOCULTURE only under
+            (cut=2, voices=3) with trajectory [{cy}];
+          - gSolo (1 of 1, {ana} only): policy holds one key, so no second policy voice exists -> never MONOCULTURE.
+        A precedent recorded under `min_distinct_voices: 2` silences gM there and asks again under `3`."""
+        c = Chain()
+        gU = c.decision("decision/gU", 3)
+        gM = c.decision("decision/gM", 1)
+        gP = c.decision("decision/gP", 1)
+        gSolo = c.wide("decision/gSolo", 1, [c.pk["ana"]])
+        c.commit((gU, "ana"), (gM, "ana"), (gP, "ana"), (gSolo, "ana"))
+        v = lambda d, who: c.verdict(d, f"decision/{d.id.hex()[:6]}/by-{who}", who)  # noqa: E731
+        c.commit(
+            (v(gU, "ana"), "ana"), (v(gU, "bo"), "bo"), (v(gU, "cy"), "cy"),
+            (v(gM, "ana"), "ana"),
+            (v(gP, "ana"), "ana"), (v(gP, "bo"), "bo"),
+            (v(gSolo, "ana"), "ana"),
+        )
+        h = lambda x: x.id.hex()  # noqa: E731
+        goals = [gU, gM, gP, gSolo]
+        both = PF.filter_tensions(c.repo, SCOPE, profile(goals, preferences={"min_cut_threshold": 2, "min_distinct_voices": 2}))
+        self.assertEqual(by_goal(both), {
+            h(gU): ["FRAGILITY"],
+            h(gM): ["FRAGILITY", "MONOCULTURE"],
+            h(gSolo): ["FRAGILITY"],
+        })
+        mono_only = PF.filter_tensions(c.repo, SCOPE, profile(goals, preferences={"min_cut_threshold": 1, "min_distinct_voices": 2}))
+        self.assertEqual(by_goal(mono_only), {h(gM): ["MONOCULTURE"]})
+        tm = mono_only["tensions"][0]
+        silent_expected = sorted([c.pk["bo"].hex(), c.pk["cy"].hex()])
+        self.assertEqual(tm["evidence_gap"], [c.pk["ana"].hex()])
+        self.assertEqual(tm["competing_trajectories"], [{"keys": [k]} for k in silent_expected])
+        self.assertEqual(tm["detail"], {"voices": 1, "silent": silent_expected, "trajectories": 2})
+
+        # Precedent under min_distinct_voices=2 suppresses gM under 2, and re-asks under min_distinct_voices=3
+        prof2 = profile(goals, preferences={"min_cut_threshold": 1, "min_distinct_voices": 2})
+        res2 = PF.record_resolution(prof2, tm, {"keys": [silent_expected[0]]})
+        self.assertEqual(PF.filter_tensions(c.repo, SCOPE, res2)["tensions"], [])
+        out3 = PF.filter_tensions(c.repo, SCOPE, {**res2, "preferences": {"min_cut_threshold": 2, "min_distinct_voices": 3}})
+        self.assertEqual(by_goal(out3), {
+            h(gU): ["FRAGILITY"],
+            h(gM): ["FRAGILITY", "MONOCULTURE"],
+            h(gP): ["MONOCULTURE"],
+            h(gSolo): ["FRAGILITY"],
+        })
+        tp = [t for t in out3["tensions"] if t["target_goal"] == h(gP)][0]
+        self.assertEqual(tp["competing_trajectories"], [{"keys": [c.pk["cy"].hex()]}])
+        with self.assertRaises(PF.Bad):
+            PF.check_profile(profile(goals, preferences={"min_distinct_voices": 0}))
+        with self.assertRaises(PF.Bad):
+            PF.check_profile(profile(goals, preferences={"min_distinct_voices": True}))
+
 
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0], *sys.argv[1:]], verbosity=1)

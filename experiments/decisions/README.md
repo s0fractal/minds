@@ -64,17 +64,19 @@ A graph that can say what to ask next and what a reading would change holds thou
 profile (`minds.decisions.profile@1`) names what matters to its reader: goals (contracts, decisions or questions whose
 Settled and Grounded matter), obligations (evaluated cells that must stay live), a budget of keys (`max_deficit`: a goal
 more keys than this from Settled is not a question), a
-minimum cut (`preferences.min_cut_threshold`) and the precedents already resolved.
+minimum cut (`preferences.min_cut_threshold`), a distinct-voice floor (`preferences.min_distinct_voices`, default 1) and
+the precedents already resolved.
 
     python3 experiments/decisions/profile.py REPO SCOPE PROFILE.json [--tip COMMIT] [--since COMMIT] [--candidates C.json]
 
-`filter_tensions` reads each goal's frame only (the cells its Grounded reads, `frame.py`) and names four kinds:
+`filter_tensions` reads each goal's frame only (the cells its Grounded reads, `frame.py`) and names five kinds:
 
 | kind | when | evidence and trajectories |
 |---|---|---|
 | INCOMPLETENESS | a live goal short of its quorum; or Settled and not Grounded | the missing keys and every set of them that would close it (one set: a missing fact, will this key attest?; several: a missing criterion, which way?); or the cells it rests on that are not founded (`prove_unfounded`) |
 | CONTRADICTION | a goal or obligation not live; a goal with a live ATTESTED and a live INVALID verdict | the cells of its frame that are not live; the two verdicts |
 | FRAGILITY | a Grounded goal that fewer than `min_cut_threshold` withdrawals unsettle | its counted keys (its own quorum's margin; `GitVarsRepo.power` reads the cut over the whole frame) |
+| MONOCULTURE | a Grounded goal whose policy holds at least `min_distinct_voices` keys while fewer than `min_distinct_voices` distinct keys count | its counted keys, and the sets of silent policy keys that would widen it (orthogonal to FRAGILITY: 3-of-3 has zero slack yet three voices; 1-of-3 with two voices has slack yet omits the third under `min_distinct_voices: 3`) |
 | UNREALIZED_POSSIBILITY | with `--since`, a goal whose deficit fell from more than one to one | the keys that would close it |
 
 Each tension carries its blast radius (how many goals' frames hold it), a question, and a signature over its kind, goal,
