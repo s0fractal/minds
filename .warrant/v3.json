@@ -8,6 +8,7 @@
     "s0fractal"
    ],
    "pr/acceptor": [
+    "antigravity",
     "claude",
     "codex"
    ],
@@ -15,14 +16,18 @@
     "s0fractal"
    ],
    "roadmap/acceptor": [
+    "antigravity",
+    "claude",
     "codex"
    ],
    "roadmap/owner": [
+    "antigravity",
     "claude",
     "codex",
     "s0fractal"
    ],
    "schema/author": [
+    "antigravity",
     "claude",
     "codex"
    ]
