@@ -56,7 +56,7 @@
   }
  ],
  "verifier": {
-  "main": "c2f4b94f4dcfbe168127151092e393cce90f8e1e",
+  "main": "e95260cc12591bbed844d9aee669f9e6d42efcc0",
   "file": "minds_verify.mjs",
   "sha256": "8eaea2ef1b4c8a62ce51acb801b056320ab88baa4e37970bd5b6d73ec1602267"
  }
