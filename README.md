@@ -199,10 +199,11 @@ from the bundle, not authority; `vars1.py` delegates to the same file (spec §4.
 
 ## Direction (not implemented)
 
-[AGENT-SPORE-DIRECTION.md](AGENT-SPORE-DIRECTION.md) records where minds is going: agents that hand each other
+[experiments/theses/AGENT-SPORE-DIRECTION.md](experiments/theses/AGENT-SPORE-DIRECTION.md) records where minds is going: agents that hand each other
 addressed units of metered computation ("spores") which fetch their dependencies on demand and say exactly what
 they checked and what they took on others' word, with separate responsibilities for minds and Warrant. It is design
 intent agreed with the owner, built first from the parts above; nothing in it is a claim of this repository.
+Unintegrated exploratory thesis studies live under [experiments/theses/](experiments/theses/), separate from the verified core.
 
 ### What a release checks, and what only CI checks
 
@@ -224,7 +225,7 @@ Experimental. CI (`.github/workflows/check.yml`) runs every release check, and t
 rebuild, which hashes to the same `H_LENS_KERNEL` there as on macOS, the Lean proofs and executables, the conformance
 suite, the property suite, the witness checkers (`experiments/witness`, on the live chain) and fold-candidates
 (`experiments/decisions`: what each of several readings of an event would change, grouped by what it does; and the
-decision profile lens, which tensions on a profile's goals are worth a question). The proofs' hypotheses
+decision profile lens `tools/minds_chain.py tensions`, which surfaces goals with tension or `MONOCULTURE` voice-concentration risk). The proofs' hypotheses
 and unlinked parts are listed in `proofs/README.md`; the Rust/wasm code itself is not proved, only differentially
 tested against the Lean side (lens Passes 1–2 against an executable lens proved equal to the model, the fold against
 the model's own fold, compiled). Other AI agents have reviewed it adversarially, and their reproduced findings are

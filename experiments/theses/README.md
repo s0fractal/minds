@@ -6,7 +6,7 @@ against an open obligation.
 
 | Study | Module & tests | Lean counterpart | Document |
 |---|---|---|---|
-| Metered portable agent spores (`AS-1..AS-8`) | `spore.py`, `test_spore.py` (`--mutants`) | `proofs/Vars1/Spore.lean` | `SPORE.md` |
+| Metered portable agent spores (`AS-1..AS-8`) | `spore.py`, `test_spore.py` (`--mutants`) | `proofs/Vars1/Spore.lean` | `SPORE.md`, `AGENT-SPORE-DIRECTION.md` |
 | Strategic coalitional viability & blocking power | `coalition.py`, `test_coalition.py` | `proofs/Vars1/Coalition.lean` | `COALITION.md` |
 | Relational identity vs. fork continuity (`D21`) | `identity.py`, `test_identity.py` | `proofs/Vars1/Identity.lean` | `IDENTITY.md` |
 | Safe trajectories & monotone semantic mass (`D22`, `D26`) | `trajectory.py`, `test_trajectory.py` | `proofs/Vars1/Trajectory.lean` | `TRAJECTORY.md` |

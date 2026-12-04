@@ -10,6 +10,7 @@ To know whether you may rely on the latest release of `main` (in a clone; the ch
     python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.txt
     .venv/bin/python tools/minds_chain.py status            # main_released, last_released, the threshold
     .venv/bin/python tools/minds_chain.py why COMMIT        # Settled or not, whose keys counted, whom it waits for
+    .venv/bin/python tools/minds_chain.py tensions          # Open goals with tension or MONOCULTURE risk
 
 To check a release without running this repository's code, take its bundles from the `site` branch and run the
 standard-library verifier: `python3 -I verify/minds_verify.py verify-attestation BUNDLE --require KEY ...`. The newest
@@ -17,8 +18,9 @@ release is covered by a projection only once the next one is made (open obligati
 
 Its proposals and review records are a Warrant store (`.warrant/`); read any of them from the address alone:
 
-    warrant-agent rely github.com/s0fractal/minds ba1c174a     # pip install "warrant-graph @ git+https://github.com/s0fractal/warrant"
+    warrant-agent rely github.com/s0fractal/minds ba1c174a     # pip install --pre "warrant-graph>=3.0.0a10"
 
 - [README](https://github.com/s0fractal/minds/blob/main/README.md): self-governance, the roster's keys, the verify commands
 - [VARS-1 specification](https://github.com/s0fractal/minds/blob/main/VARS-1-SPEC.md)
 - [AGENTS.md](https://github.com/s0fractal/minds/blob/main/AGENTS.md): how agents work here
+- [experiments/theses/README.md](https://github.com/s0fractal/minds/blob/main/experiments/theses/README.md): exploratory thesis studies, separate from the verified core
