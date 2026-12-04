@@ -8475,7 +8475,27 @@ class TestVars1Conformance(unittest.TestCase):
             }))
             rc_p, out_p = run("tensions", "--profile", str(pf), "--json")
             doc_p = json.loads(out_p)
+            # r1 was released before bob..eve joined (1-of-1 policy); a 3rd release on the 5-key roster with min-cut 1
+            # and --min-voices 4 once settled by 3 keys surfaces MONOCULTURE without FRAGILITY
+            r3_tip, r3 = mc.release(self.repo_path, ska, "33" * 20, ["test_vars1 OK"])
+            s3 = mc.NextTip(self.repo_path).scope
+            v_b3 = V.Cell(V.H_SCHEMA["verdict"], V.sha256(V.atom_utf8("minds/verdict/bob-r3")),
+                          r3["decision"], h_attests=V.sha256(V.atom_hvec([r3["decision"]])),
+                          slots=(V.H_EMPTY, V.H_ATTESTED, V.sha256(V.atom_utf8("bob"))))
+            v_c3 = V.Cell(V.H_SCHEMA["verdict"], V.sha256(V.atom_utf8("minds/verdict/carol-r3")),
+                          r3["decision"], h_attests=V.sha256(V.atom_hvec([r3["decision"]])),
+                          slots=(V.H_EMPTY, V.H_ATTESTED, V.sha256(V.atom_utf8("carol"))))
+            a3 = {V.sha256(a): a for a in (V.atom_utf8("minds/verdict/bob-r3"), V.atom_utf8("minds/verdict/carol-r3"),
+                                           V.atom_hvec([r3["decision"]]), V.atom_utf8("bob"), V.atom_utf8("carol"))}
+            c3 = self.repo.build_candidate_commit(mc.SCOPE, a3, [v_b3, v_c3],
+                                                  [V.Seal.sign(skb, v_b3.id, s3), V.Seal.sign(skc, v_c3.id, s3)],
+                                                  parent_commit=r3_tip)
+            self.repo.admit_and_advance(mc.SCOPE, c3, expected_old=r3_tip)
+            rc_m, out_m = run("tensions", "--min-cut", "1", "--min-voices", "4", "--json")
+            rc_mt, out_mt = run("tensions", "--min-cut", "1", "--min-voices", "4")
+            doc_m = json.loads(out_m)
             bad = run("tensions", "--min-cut", "not-an-int")
+            bad_v = run("tensions", "--min-voices", "not-an-int")
         finally:
             mc.ROOT = held
         kinds_j = {t["kind"] for t in doc_j["tensions"]}
@@ -8489,7 +8509,12 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertIn("UNREALIZED_POSSIBILITY", {t["kind"] for t in doc_s["tensions"]})
         self.assertEqual(rc_p, 0)
         self.assertEqual(doc_p["tensions"], [])
+        self.assertEqual((rc_m, rc_mt), (0, 0))
+        mono_goals = [t["target_goal"] for t in doc_m["tensions"] if t["kind"] == "MONOCULTURE"]
+        self.assertEqual(mono_goals, [r3["decision"].hex()])
+        self.assertIn("MONOCULTURE 1", out_mt)
         self.assertEqual(bad[0], "refused", bad)
+        self.assertEqual(bad_v[0], "refused", bad_v)
 
     def test_131_why_names_whom_a_cell_waits_for_and_the_first_cell_that_does_not_hold(self) -> None:
         """`minds_chain.py why`: a release that waits names the member it waits for, and once that member answers,
@@ -9577,6 +9602,9 @@ class TestVars1Conformance(unittest.TestCase):
             self.assertEqual(main("--jobs", "2"), (2, [], set()), "nothing runs when a crate does not build unmutated")
             self.assertEqual(rm.baseline({"fx"})[0][:40], "fx: the unmutated crate does not build: ")
 
+_THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
+if _THESES not in sys.path:
+    sys.path.insert(0, _THESES)
 from test_spore import TestSpores  # noqa: E402, F401
 from test_coalition import TestCoalition  # noqa: E402, F401
 from test_identity import TestIdentity  # noqa: E402, F401

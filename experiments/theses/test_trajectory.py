@@ -5,10 +5,12 @@
 """
 import importlib.util
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
-import trajectory as TR
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import trajectory as TR  # noqa: E402
 
 
 def _toy_system():

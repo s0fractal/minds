@@ -2,8 +2,8 @@
 """Conformance, end-to-end 3-agent experiment, and mutant suite for Metered Portable Agent Spores
 (`spore.py`, `proofs/Vars1/Spore.lean`, `AGENT-SPORE-DIRECTION.md` AS-1..AS-8).
 
-    .venv/bin/python -m unittest -v test_spore
-    .venv/bin/python test_spore.py --mutants
+    .venv/bin/python -m unittest -v experiments/theses/test_spore.py
+    .venv/bin/python experiments/theses/test_spore.py --mutants
 """
 from __future__ import annotations
 
@@ -15,11 +15,16 @@ import sys
 import tempfile
 import unittest
 
-import spore as SP
-import vars1 as V
+ROOT = Path(__file__).resolve().parent
+REPO_ROOT = ROOT.parents[1]
+for _p in (str(ROOT), str(REPO_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import spore as SP  # noqa: E402
+import vars1 as V  # noqa: E402
 
 SR = V.SR
-ROOT = Path(__file__).resolve().parent
 
 
 def _seed(n: int) -> bytes:
@@ -411,9 +416,11 @@ def run_mutants() -> int:
     src_path = ROOT / "spore.py"
     orig = src_path.read_text(encoding="utf-8")
     # Baseline check: unmutated suite must pass first (BASELINE_RED guard)
+    base_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1",
+                "PYTHONPATH": f"{ROOT}{os.pathsep}{REPO_ROOT}"}
     base = subprocess.run(
         [sys.executable, "-B", "-m", "unittest", "test_spore"],
-        cwd=ROOT, capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        cwd=ROOT, capture_output=True, text=True, env=base_env,
     )
     if base.returncode != 0:
         print("BASELINE_RED:\n" + base.stdout + base.stderr)
@@ -429,7 +436,7 @@ def run_mutants() -> int:
                 continue
             (tmp / "spore.py").write_text(orig.replace(find, repl, 1), encoding="utf-8")
             env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1",
-                   "PYTHONPATH": f"{tmp}{os.pathsep}{ROOT}"}
+                   "PYTHONPATH": f"{tmp}{os.pathsep}{ROOT}{os.pathsep}{REPO_ROOT}"}
             p = subprocess.run(
                 [sys.executable, "-B", "-m", "unittest", f"test_spore.TestSpores.{test_name}"],
                 cwd=tmp, capture_output=True, text=True, env=env, timeout=60,

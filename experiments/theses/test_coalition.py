@@ -5,10 +5,12 @@
 """
 import importlib.util
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
-import coalition as CO
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coalition as CO  # noqa: E402
 
 
 class TestCoalition(unittest.TestCase):

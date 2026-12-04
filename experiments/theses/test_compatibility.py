@@ -5,10 +5,12 @@
 """
 import importlib.util
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
-import compatibility as CM
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import compatibility as CM  # noqa: E402
 
 
 def _toy_witness(claim_id, context_id, payload):

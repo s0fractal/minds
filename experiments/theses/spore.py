@@ -27,9 +27,14 @@ from collections import deque
 from dataclasses import dataclass, field
 import hashlib
 import json
+from pathlib import Path
+import sys
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-import vars1 as V
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+import vars1 as V  # noqa: E402
 
 SR = V.SR
 
