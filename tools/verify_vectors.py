@@ -294,11 +294,16 @@ def _live(rec: Recorder, folder: Path) -> None:
     both = [x for k in roster if k in index["attestation"]["endorsers"] and k in index["projection"]["witnesses"]
             for x in ("--require", k)]  # the page's default: keys that endorsed the release and witnessed the projection
     singles = [["verify-attestation", "attestation.json", "--require", k] for k in roster]
-    for argv in (["inspect-attestation", "attestation.json"], ["verify-attestation", "attestation.json", *pins],
-                 ["verify-attestation", "attestation.json", *both], *singles,
-                 ["inspect-projection", "projection.json"], ["verify-projection", "projection.json", *pins],
-                 ["verify-extends", "projection.json", "attestation.json"],
-                 ["verify-equivocation", "projection.json", "attestation.json"]):
+    cmds = [["inspect-attestation", "attestation.json"], ["verify-attestation", "attestation.json", *pins],
+            ["verify-attestation", "attestation.json", *both], *singles,
+            ["inspect-projection", "projection.json"], ["verify-projection", "projection.json", *pins],
+            ["verify-extends", "projection.json", "attestation.json"],
+            ["verify-equivocation", "projection.json", "attestation.json"]]
+    if "frame_attestation" in index:
+        files["frame.json"] = rec.blob((folder / index["frame_attestation"]["file"]).read_bytes())
+        cmds.extend([["inspect-frame", "frame.json"], ["verify-frame", "frame.json", *pins],
+                     ["verify-frame", "frame.json", *both]])
+    for argv in cmds:
         rec.add({"kind": "command", "argv": argv, "files": {a: files[a] for a in argv if a in files}, "source": "live"})
 
 
