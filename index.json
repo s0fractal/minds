@@ -24,6 +24,15 @@
   "file": "bundles/attestation-40f7bc9842d36839fa5826b8aff56d254ee36c552e1553bb9b91e7d0ce92248d.json",
   "sha256": "646b9910773724bddf0840d37a56cdcf686fb8d7f267e293f5363d496ce9d4f8"
  },
+ "frame_attestation": {
+  "decision": "40f7bc9842d36839fa5826b8aff56d254ee36c552e1553bb9b91e7d0ce92248d",
+  "revindex_root": "0e62a6d6b85524bad287d42c9211630ef1870c3591c16dbee0ea7e93d9090774",
+  "revindex_size": 1226,
+  "root_signed": false,
+  "bytes": 60346,
+  "file": "bundles/frame-40f7bc9842d36839fa5826b8aff56d254ee36c552e1553bb9b91e7d0ce92248d.json",
+  "sha256": "f2b7d1e4584115d9330c8959608cec1b44b192c18b9491f2fc77cc73f0183bcf"
+ },
  "roster": [
   {
    "name": "github-actions",
@@ -56,8 +65,8 @@
   }
  ],
  "verifier": {
-  "main": "5abea63377f1895058aa5759f8f8b6971bd698a5",
+  "main": "747f89b81a0d0b35b6793eaab47fb5e4209a781c",
   "file": "minds_verify.mjs",
-  "sha256": "8eaea2ef1b4c8a62ce51acb801b056320ab88baa4e37970bd5b6d73ec1602267"
+  "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  }
 }
