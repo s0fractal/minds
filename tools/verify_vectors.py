@@ -65,8 +65,9 @@ OFFLINE_TESTS = (
     "test_122_two_tips_at_one_count_are_not_one_tip",
     "test_123_a_spoiled_bundle_is_refused_and_no_crash",
     "test_130_a_release_settles_on_a_majority_and_a_pin_keeps_a_veto",
+    "test_144_portable_frame_attestation_and_fraud_proof",
 )
-FUNCTIONS = ("verify_projection", "verify_attestation", "compare_projections", "parse_kernel_input")
+FUNCTIONS = ("verify_projection", "verify_attestation", "verify_frame_attestation", "judge_portable", "compare_projections", "parse_kernel_input")
 
 
 def _sha(data: bytes) -> str:

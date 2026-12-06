@@ -40,7 +40,9 @@ async function answer(v) {
     const opts = { require: v.require.map(MV.fromhex), kernels: v.kernels.map((h) => blobs.get(h)) };
     const result = v.function === "compare_projections" ? await MV.compareProjections(...bundles)
       : v.function === "verify_projection" ? await MV.verifyProjection(bundles[0], opts)
-        : await MV.verifyAttestation(bundles[0], opts);
+        : v.function === "verify_frame_attestation" ? await MV.verifyFrameAttestation(bundles[0], opts)
+          : v.function === "judge_portable" ? await MV.judgePortable(bundles[0])
+            : await MV.verifyAttestation(bundles[0], opts);
     return { result: MV.pyDumps(result, { indent: 2 }) };
   } catch (e) {
     return { raised: e.name, message: e.message };

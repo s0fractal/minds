@@ -9602,6 +9602,113 @@ class TestVars1Conformance(unittest.TestCase):
             self.assertEqual(main("--jobs", "2"), (2, [], set()), "nothing runs when a crate does not build unmutated")
             self.assertEqual(rm.baseline({"fx"})[0][:40], "fx: the unmutated crate does not build: ")
 
+    def test_144_portable_frame_attestation_and_fraud_proof(self) -> None:
+        """Obligation 55e769d6488c: ~12 KB portable frame attestations (`vars-1.frame-attestation@1` +
+        `minds.revindex@1`) and one-object fraud proofs (`minds.revindex-fraud@1` / `judge_portable`),
+        published beside the full bundle and verified identically in Python and JavaScript."""
+        import importlib.util
+        import verify.minds_verify as MV
+        sys_ew = str(ROOT_DIR / "experiments" / "witness")
+        if sys_ew not in sys.path:
+            sys.path.insert(0, sys_ew)
+        import frame as FR  # noqa: E402
+        import revindex as RX  # noqa: E402
+        ps_spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(ps_spec)
+        ps_spec.loader.exec_module(PS)
+
+        mc = self._minds_chain()
+        mc.init(self.repo_path, SK["m"])
+        mc.join(self.repo_path, SK["m"], PK["b"], "b")
+        ok = lambda *a, **kw: (["test_vars1 OK"], True)
+        _, rel = mc.release(self.repo_path, SK["m"], "a" * 40, ["test_vars1 OK"])
+        did = rel["decision"]
+        mc.verify_release(self.repo_path, SK["b"], did, "b", checks=ok)
+        _, rel2 = mc.release(self.repo_path, SK["m"], "b" * 40, ["test_vars1 OK"])
+        mc.verify_release(self.repo_path, SK["b"], rel2["decision"], "b", checks=ok)
+        pid = rel2["projection"]
+
+        repo = V.GitVarsRepo(self.repo_path)
+        frame_att = PS.build_frame_attestation(repo, mc.SCOPE, did, pid)
+        full_att = V.export_attestation(repo, mc.SCOPE, did, pid)
+        self.assertEqual(frame_att["format"], MV.FRAME_ATTESTATION_FORMAT)
+        frame_bytes = len(json.dumps(frame_att, separators=(",", ":")).encode())
+        full_bytes = len(json.dumps(full_att, separators=(",", ":")).encode())
+        self.assertLess(frame_bytes, full_bytes)
+
+        r_ok = MV.verify_frame_attestation(frame_att, require=[PK["m"], PK["b"]])
+        self.assertTrue(r_ok["accepted"] and r_ok["clean_cone"] and r_ok["projection_witnessed"])
+        r_miss = MV.verify_frame_attestation(frame_att, require=[PK["m"], PK["c"]])
+        self.assertFalse(r_miss["accepted"])
+        self.assertEqual(r_miss["required_missing"], [PK["c"].hex()])
+
+        # Tampered Merkle leaf path must be refused.
+        bad_leaf = json.loads(json.dumps(frame_att))
+        p0 = bad_leaf["revindex"]["leaves"][0]["path"][0]
+        bad_leaf["revindex"]["leaves"][0]["path"][0] = ("00" if not p0.startswith("00") else "01") + p0[2:]
+        with self.assertRaises(MV.VarsError):
+            MV.verify_frame_attestation(bad_leaf, require=[PK["m"]])
+
+        # Unchained rogue scope cell appended to `scopes` must be refused.
+        bad_scope = json.loads(json.dumps(frame_att))
+        bad_scope["scopes"].append(bad_scope["scopes"][0])
+        with self.assertRaises(MV.VarsError):
+            MV.verify_frame_attestation(bad_scope, require=[PK["m"]])
+
+        # Portable fraud proof: omitted verdict & fabricated edge in a lying revindex tree.
+        T = FR.Tip(V, repo, mc.SCOPE)
+        real_entries = RX.reverse(T)
+        liar_omit = {k: {kk: list(vv) for kk, vv in ent.items()} for k, ent in real_entries.items()}
+        liar_omit[did]["payload"] = []
+        ix_omit = RX.Index(T, liar_omit)
+        fraud_omit = PS.build_portable_fraud(T, ix_omit, RX.refute(T, ix_omit.leaf(did)))
+        self.assertTrue(MV.judge_portable(fraud_omit)["refuted"])
+
+        liar_list = {k: {kk: list(vv) for kk, vv in ent.items()} for k, ent in real_entries.items()}
+        fake_seal = next(iter(T.seals))
+        liar_list[did]["invalidates"] = [fake_seal]
+        ix_list = RX.Index(T, liar_list)
+        fraud_list = PS.build_portable_fraud(T, ix_list, RX.refute(T, ix_list.leaf(did)))
+        self.assertTrue(MV.judge_portable(fraud_list)["refuted"])
+
+        bad_fraud = json.loads(json.dumps(fraud_omit))
+        bad_fraud["root"] = "ff" * 32
+        self.assertFalse(MV.judge_portable(bad_fraud)["refuted"])
+
+        # CLI verbs recorded as shared vectors against minds_verify.mjs (basenames inside cwd).
+        td = Path(self.tmp.name) / "cli_frame"
+        td.mkdir()
+        (td / "frame.json").write_text(json.dumps(frame_att))
+        (td / "badleaf.json").write_text(json.dumps(bad_leaf))
+        (td / "fraud.json").write_text(json.dumps(fraud_omit))
+        (td / "badfraud.json").write_text(json.dumps(bad_fraud))
+        cli = lambda *argv: subprocess.run(
+            [sys.executable, str(ROOT_DIR / "verify" / "minds_verify.py"), *argv],
+            cwd=td, capture_output=True, text=True,
+        )
+        c1 = cli("verify-frame", "frame.json", "--require", PK["m"].hex(), "--require", PK["b"].hex())
+        self.assertEqual(c1.returncode, 0, c1.stderr)
+        c2 = cli("inspect-frame", "frame.json")
+        self.assertEqual(c2.returncode, 0, c2.stderr)
+        self.assertTrue(json.loads(c2.stdout)["accepted_under_own_policy"])
+        c3 = cli("verify-frame", "frame.json", "--require", PK["c"].hex())
+        self.assertEqual(c3.returncode, 1)
+        c4 = cli("verify-frame", "badleaf.json", "--require", PK["m"].hex())
+        self.assertEqual(c4.returncode, 2)
+        c5 = cli("judge-fraud", "fraud.json")
+        self.assertEqual(c5.returncode, 0, c5.stderr)
+        c6 = cli("judge-fraud", "badfraud.json")
+        self.assertEqual(c6.returncode, 1, c6.stderr)
+
+        # Live chain publish_site smoke check: emits verified frame-<did>.json beside attestation-<did>.json.
+        site_dir = Path(self.tmp.name) / "site_out"
+        site_dir.mkdir()
+        with unittest.mock.patch.object(PS, "ROOT", ROOT_DIR):
+            idx = PS.publish(site_dir)
+        self.assertIn("frame_attestation", idx)
+        self.assertTrue((site_dir / idx["frame_attestation"]["file"]).is_file())
+        self.assertLess(idx["frame_attestation"]["bytes"], (site_dir / idx["attestation"]["file"]).stat().st_size)
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)

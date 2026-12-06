@@ -117,6 +117,10 @@ export async function sha256(data) {
   return new Uint8Array(await subtle.digest("SHA-256", data));
 }
 
+async function sha1(data) {
+  return new Uint8Array(await subtle.digest("SHA-1", data));
+}
+
 // Python's str order: by code point (JavaScript's own sort is by UTF-16 unit).
 function cpCompare(a, b) {
   const x = Array.from(a), y = Array.from(b);
@@ -1196,6 +1200,447 @@ export async function verifyAttestation(bundle, { require = [], kernels = [] } =
   return result;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Portable frame attestations (~12 KB) & revindex fraud proofs (`55e769d6488c`)
+// ---------------------------------------------------------------------------------------------------------------
+const REVINDEX_FORMAT = "minds.revindex@1";
+const FRAME_ATTESTATION_FORMAT = "vars-1.frame-attestation@1";
+const FRAUD_PROOF_FORMAT = "minds.revindex-fraud@1";
+const REVINDEX_KINDS = ["attests", "payload", "named", "invalidates", "retires", "supersedes", "seals"];
+const REVINDEX_EVICT = ["invalidates", "retires", "supersedes"];
+const WHERE = { cell: "cells", seal: "seals", atom: "atoms" };
+
+const isPyInt = (v) => (typeof v === "number" && Number.isInteger(v)) || typeof v === "bigint";
+
+function hex32Bytes(text, what) {
+  if (typeof text !== "string" || text.length !== 64) throw new VarsError(`${what} must be a 64-hex string`);
+  return fromhex(text);
+}
+
+async function revindexLeafHash(key, entry) {
+  const parts = [Uint8Array.of(0x00), key];
+  for (const k of REVINDEX_KINDS) {
+    const items = entry[k];
+    if (items.length > 0xffff) throw new VarsError("revindex leaf count overflows uint16");
+    parts.push(Uint8Array.of((items.length >> 8) & 0xff, items.length & 0xff), ...items);
+  }
+  return sha256(concat(...parts));
+}
+
+async function verifyRevindexPath(root, size, index, leaf, path) {
+  const sz = typeof size === "bigint" ? Number(size) : size;
+  const ix = typeof index === "bigint" ? Number(index) : index;
+  if (!isPyInt(index) || ix < 0 || ix >= sz) return false;
+  let fn = ix, sn = sz - 1, r = leaf;
+  for (const p of path) {
+    if (p.length !== 32 || sn === 0) return false;
+    if ((fn & 1) || fn === sn) {
+      r = await sha256(concat(Uint8Array.of(0x01), p, r));
+      while ((fn & 1) === 0 && fn !== 0) { fn >>= 1; sn >>= 1; }
+    } else {
+      r = await sha256(concat(Uint8Array.of(0x01), r, p));
+    }
+    fn >>= 1;
+    sn >>= 1;
+  }
+  return sn === 0 && eq(r, root);
+}
+
+async function decodeRevindexFrame(part, decisionHex, grounded = false) {
+  if (!isDict(part) || part.format !== REVINDEX_FORMAT) throw new VarsError("unknown revindex format");
+  const rootBytes = hex32Bytes(part.root, "revindex root");
+  const size = part.size;
+  if (!isPyInt(size) || size < 0) throw new VarsError("revindex size must be a non-negative integer");
+  const dHex = hx(hex32Bytes(decisionHex, "decision id"));
+  const leaves = new Map();
+  for (const lf of pyIter(getItem(part, "leaves"))) {
+    if (!isDict(lf)) throw new VarsError("revindex leaf must be an object");
+    const keyBytes = hex32Bytes(lf.key, "revindex leaf key");
+    const key = hx(keyBytes);
+    const entryBytes = {}, entry = {};
+    for (const k of REVINDEX_KINDS) {
+      const lst = [];
+      const lstH = [];
+      for (const x of pyIter(getItem(lf, k))) {
+        const xb = hex32Bytes(x, `revindex leaf ${k}`);
+        lst.push(xb);
+        lstH.push(hx(xb));
+      }
+      entryBytes[k] = lst;
+      entry[k] = lstH;
+    }
+    const idx = lf.index;
+    const path = pyIter(getItem(lf, "path")).map((p) => hex32Bytes(p, "revindex path node"));
+    if (!(await verifyRevindexPath(rootBytes, size, idx, await revindexLeafHash(keyBytes, entryBytes), path))) {
+      throw new VarsError(`the leaf of ${key.slice(0, 12)} does not lead to the root`);
+    }
+    leaves.set(key, entry);
+  }
+  const cells = new Map();
+  for (const ch of pyIter(getItem(part, "cells"))) {
+    const c = await decodeCell(fromhex(ch));
+    cells.set(c.id, c);
+  }
+  const atoms = new Map();
+  for (const ah of pyIter(getItem(part, "atoms"))) {
+    const raw = fromhex(ah);
+    validateAtom(raw);
+    atoms.set(hx(await sha256(raw)), raw);
+  }
+  const seals = new Map();
+  for (const sh of pyIter(getItem(part, "seals"))) {
+    const s = await decodeSeal(fromhex(sh));
+    seals.set(s.id, s);
+  }
+
+  const leaf = (v) => {
+    if (!leaves.has(v)) throw new VarsError(`no leaf for ${v.slice(0, 12)}`);
+    return leaves.get(v);
+  };
+  const cell = (v) => {
+    if (!cells.has(v)) throw new VarsError(`no cell ${v.slice(0, 12)}`);
+    return cells.get(v);
+  };
+  const hv = (h) => {
+    if (h === EMPTY) return [];
+    if (!atoms.has(h)) throw new VarsError(`no atom ${h.slice(0, 12)}`);
+    return parseHvec(atoms.get(h), true);
+  };
+  const judgesOf = (v) => {
+    const direct = new Set([...leaf(v).attests, ...leaf(v).payload]);
+    const named = new Set();
+    for (const w of direct) {
+      const wc = cell(w);
+      if (wc.h_schema === H_SCHEMA.verdict && wc.slots[0] !== EMPTY) named.add(wc.slots[0]);
+    }
+    const nmList = [...named].flatMap((n) => leaf(n).named);
+    return [new Set([...direct, ...nmList]), new Set([...named].filter((n) => cells.has(n)))];
+  };
+  const down = (roots) => {
+    const out = new Set(roots), todo = [...roots];
+    while (todo.length) {
+      for (const r of hv(cell(todo.pop()).h_relies)) {
+        if (!out.has(r)) { out.add(r); todo.push(r); }
+      }
+    }
+    return out;
+  };
+  const isEval = (c) => [H_SCHEMA.contract, H_SCHEMA.decision, H_SCHEMA.question].includes(c.h_schema);
+  const own = (c) => c.h_schema === H_SCHEMA.question ? c.slots[1] : c.slots[3];
+  const into = (x) => new Set(REVINDEX_EVICT.flatMap((k) => leaf(x)[k]));
+
+  let [judges, named] = judgesOf(dHex);
+  const ev = new Set([dHex]);
+  let read = down(new Set([dHex, ...judges, ...named]));
+  while (grounded) {
+    const more = [...read].filter((v) => isEval(cell(v)) && !ev.has(v));
+    if (!more.length) break;
+    for (const v of more) ev.add(v);
+    for (const v of more) {
+      const [j, n] = judgesOf(v);
+      j.forEach((x) => judges.add(x));
+      n.forEach((x) => named.add(x));
+    }
+    read = down(new Set([...read, ...judges, ...named]));
+  }
+  const guard = new Set(read), todo = [...read];
+  while (todo.length) {
+    const x = todo.pop();
+    for (const y of [...into(x), ...hv(cell(x).h_supersedes)]) {
+      if (!guard.has(y)) { guard.add(y); todo.push(y); }
+    }
+  }
+  const sources = new Set([...guard].flatMap((x) => [...into(x)]));
+  const latching = new Set([...guard].filter((x) => [META, H_SCHEMA.acceptance, H_SCHEMA.scope].includes(cell(x).h_schema)));
+  const watch = new Set([...judges, ...sources, ...latching]);
+  const onWatch = new Set([...watch].flatMap((w) => leaf(w).seals));
+  for (const s of onWatch) {
+    if (!seals.has(s)) throw new VarsError("a seal on a watched cell is not in the revindex frame");
+  }
+  const summary = {
+    decision: dHex,
+    grounded: Boolean(grounded),
+    root: hx(rootBytes),
+    size: typeof size === "bigint" ? Number(size) : size,
+    read: sortedStr(read),
+    guard: sortedStr(guard),
+    judges: sortedStr(judges),
+    named: sortedStr(named),
+    sources: sortedStr(sources),
+    evaluated: sortedStr(ev),
+    watch: sortedStr(watch),
+    fallback: sortedStr([...ev].filter((v) => own(cell(v)) === EMPTY)),
+    seals: sortedStr(onWatch),
+  };
+  return [summary, { d: dHex, leaves, cells, atoms, seals }];
+}
+
+export async function verifyRevindexFrame(part, decisionHex, grounded = false) {
+  return (await decodeRevindexFrame(part, decisionHex, grounded))[0];
+}
+
+export async function verifyFrameAttestation(bundle, { require = [], kernels = [] } = {}) {
+  if (!isDict(bundle) || bundle.format !== FRAME_ATTESTATION_FORMAT) throw new VarsError("unknown frame attestation bundle format");
+  const tip = bundle.tip;
+  if (typeof tip !== "string" || tip.length !== 40) throw new VarsError("frame attestation tip must be a 40-hex commit id");
+  fromhex(tip);
+  if (typeof bundle.scope !== "string" || !bundle.scope) throw new VarsError("frame attestation scope must be a non-empty string");
+  const epoch = hx(hex32Bytes(bundle.epoch, "frame epoch"));
+  const rulesId = hx(hex32Bytes(bundle.rules, "frame rules"));
+  const revPart = getItem(bundle, "revindex");
+  if (!isDict(revPart) || revPart.tip !== tip) throw new VarsError("revindex tip disagrees with frame attestation tip");
+  const [rev, ctx] = await decodeRevindexFrame(revPart, getItem(bundle, "decision"), Boolean(bundle.grounded));
+  const { d: dId, leaves, cells, atoms, seals } = ctx;
+  for (const ah of pyIter(getItem(bundle, "extra_atoms"))) {
+    const raw = fromhex(ah);
+    validateAtom(raw);
+    atoms.set(hx(await sha256(raw)), raw);
+  }
+  const scopes = [];
+  for (const sh of pyIter(getItem(bundle, "scopes"))) scopes.push(await decodeCell(fromhex(sh)));
+  if (!scopes.length || scopes[0].id !== epoch) throw new VarsError("frame scopes must start at the governing epoch");
+  const rosters = new Map();
+  for (let i = 0; i < scopes.length; i++) {
+    const sc = scopes[i];
+    if (sc.h_schema !== H_SCHEMA.scope || sc.slots.length !== 3) throw new VarsError("frame scope cell is malformed");
+    if (i > 0) {
+      const prevSc = scopes[i - 1];
+      if (prevSc.h_supersedes === EMPTY || !atoms.has(prevSc.h_supersedes) || !parseHvec(atoms.get(prevSc.h_supersedes), true).includes(sc.id)) {
+        throw new VarsError("frame scope chain is broken");
+      }
+    }
+    let sthr, skh, skeys;
+    try {
+      [sthr, skh] = parsePol1(atomOf(atoms, sc.slots[0]));
+      skeys = new Set(parseHvec(atomOf(atoms, skh), true));
+    } catch (e) {
+      if (e.name === "KeyError") throw new VarsError("frame lacks scope admission policy atoms");
+      throw e;
+    }
+    if ([...skeys].some((k) => weakPublicKey(fromhex(k))) || sthr < 1 || sthr > skeys.size) {
+      throw new VarsError("scope admission policy is malformed or names a weak key");
+    }
+    rosters.set(sc.id, skeys);
+  }
+  if (scopes[0].slots[2] !== rulesId) throw new VarsError("governing scope rules disagree with frame attestation rules");
+  const d = cells.get(dId);
+  if (![H_SCHEMA.contract, H_SCHEMA.decision].includes(d.h_schema) || d.slots.length !== 4) {
+    throw new VarsError("frame decision cell is not a contract or decision");
+  }
+  if (d.slots[1] !== EMPTY) throw new VarsError("a decision that requires a computation needs replay, hence the repository");
+  const pol = d.slots[3] !== EMPTY ? d.slots[3] : scopes[0].slots[0];
+  let thr, hvecH, keys;
+  try {
+    [thr, hvecH] = parsePol1(atomOf(atoms, pol));
+    keys = new Set(parseHvec(atomOf(atoms, hvecH), true));
+  } catch (e) {
+    if (e.name === "KeyError") throw new VarsError("frame lacks the evaluator policy atoms");
+    throw e;
+  }
+  if ([...keys].some((k) => weakPublicKey(fromhex(k))) || thr < 1 || thr > keys.size) {
+    throw new VarsError("evaluator policy is malformed or names a weak key");
+  }
+  const verdicts = new Map([...cells].filter(([, c]) => c.h_schema === H_SCHEMA.verdict && c.h_payload === dId));
+  const signers = new Map([...verdicts.keys()].map((wid) => [wid, new Set()]));
+  for (const s of seals.values()) {
+    if (signers.has(s.h_target) && rosters.get(s.h_scope_ctx)?.has(s.actor_pubkey)) {
+      signers.get(s.h_target).add(s.actor_pubkey);
+    }
+  }
+  const pair = (a, b) => `${a}|${b}`;
+  const withdrawn = new Set();
+  for (const [wid, w] of verdicts) {
+    if (w.slots[1] === INVALID) {
+      for (const k of signers.get(wid)) if (keys.has(k)) withdrawn.add(pair(w.slots[2], k));
+    }
+  }
+  const attests = (w) => atoms.has(w.h_attests) && parseHvec(atoms.get(w.h_attests), true).includes(dId);
+  const counted = new Map();
+  for (const [wid, w] of verdicts) {
+    if (attests(w) && w.slots[0] === EMPTY && w.slots[1] === ATTESTED) {
+      const ks = new Set([...signers.get(wid)].filter((k) => keys.has(k) && !withdrawn.has(pair(w.slots[2], k))));
+      counted.set(wid, ks);
+    }
+  }
+  const endorsers = new Set([...counted.values()].flatMap((s) => [...s]));
+  const coneEvicted = (rootId) => {
+    const seen = new Set(), todo = [rootId];
+    while (todo.length) {
+      const cur = todo.pop();
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      if (REVINDEX_EVICT.some((k) => leaves.get(cur)[k].length)) return true;
+      const rh = cells.get(cur).h_relies;
+      if (rh !== EMPTY) todo.push(...parseHvec(atoms.get(rh), true));
+    }
+    return false;
+  };
+  const cleanEndorsers = new Set([...counted].filter(([wid, ks]) => ks.size && !coneEvicted(wid)).flatMap(([, ks]) => [...ks]));
+  const cleanCone = !REVINDEX_EVICT.some((k) => leaves.get(dId)[k].length) && cleanEndorsers.size >= thr;
+
+  let projectionWitnessed = null;
+  let witnesses = [];
+  if (has(bundle, "projection") && bundle.projection !== null) {
+    const pb = bundle.projection;
+    if (!isDict(pb)) throw new VarsError("frame projection must be an object");
+    const pr = await verifyProjection(pb, { kernels });
+    if (pr.tip !== tip || pr.rules !== rulesId) throw new VarsError("frame projection disagrees with frame tip or rules");
+    projectionWitnessed = pr.witnessed;
+    witnesses = pr.witnesses;
+  }
+
+  const endHex = sortedStr(endorsers);
+  const reqMissing = [];
+  for (const kr of require) {
+    const kh = hx(kr);
+    if (!cleanEndorsers.has(kh) || projectionWitnessed !== true || !witnesses.includes(kh)) reqMissing.push(kh);
+  }
+  const verifier = (h) => { try { return parseUtf8(atomOf(atoms, h)); } catch { return h; } };
+  const withdrawnList = [...withdrawn].map(unpairHex).map(([v, k]) => ({ verifier: verifier(v), key: k }))
+    .sort(byKeys((x) => x.verifier, (x) => x.key));
+  return {
+    format: FRAME_ATTESTATION_FORMAT,
+    decision: dId,
+    statement: atoms.has(d.h_payload) ? parseUtf8(atoms.get(d.h_payload)) : null,
+    scope: bundle.scope,
+    tip,
+    epoch,
+    rules: rulesId,
+    revindex_root: rev.root,
+    revindex_size: rev.size,
+    frame_cells: rev.guard.length,
+    frame_leaves: revPart.leaves.length,
+    threshold: thr,
+    policy_keys: sortedStr(keys),
+    endorsers: endHex,
+    withdrawn: withdrawnList,
+    attested: endorsers.size >= thr,
+    clean_cone: cleanCone,
+    projection_witnessed: projectionWitnessed,
+    witnesses,
+    required_missing: sortedStr(reqMissing),
+    accepted: Boolean(endorsers.size >= thr && cleanCone && projectionWitnessed === true && !reqMissing.length),
+  };
+}
+
+async function gitId(kind, raw) {
+  return sha1(concat(ascii(`${kind} ${raw.length}\0`), raw));
+}
+
+function gitTreeEntry(raw, name) {
+  const want = ascii(name);
+  let i = 0;
+  while (i < raw.length) {
+    const sp = raw.indexOf(0x20, i);
+    if (sp < 0) throw new PyError("ValueError", "substring not found");
+    const nul = raw.indexOf(0x00, i);
+    if (nul < 0 || nul + 21 > raw.length) throw new PyError("ValueError", "substring not found");
+    if (eq(raw.subarray(sp + 1, nul), want)) return raw.subarray(nul + 1, nul + 21);
+    i = nul + 21;
+  }
+  return null;
+}
+
+async function verifyGitObject(tip, proof) {
+  const commit = fromhex(getItem(proof, "commit"));
+  if (hx(await gitId("commit", commit)) !== tip || commit.length < 46 || !startsWith(commit, "tree ") || commit[45] !== 0x0a) {
+    throw new PyError("ValueError", "the commit is not the tip");
+  }
+  const h = proof.id;
+  if (typeof h !== "string" || h.length !== 64 || !has(WHERE, proof.where)) {
+    throw new PyError("ValueError", "git object proof id or kind is malformed");
+  }
+  const trees = pyIter(getItem(proof, "trees")).map(fromhex);
+  let cur = fromhex(decodeUtf8(commit.subarray(5, 45)));
+  const names = ["cas", WHERE[proof.where], h.slice(0, 2), h.slice(2)];
+  for (let i = 0; i < names.length; i++) {
+    if (i >= trees.length || !eq(await gitId("tree", trees[i]), cur)) {
+      throw new PyError("ValueError", `tree ${i} does not chain`);
+    }
+    const nxt = gitTreeEntry(trees[i], names[i]);
+    if (nxt === null) {
+      if (i !== trees.length - 1 || has(proof, "object")) throw new PyError("ValueError", "an absence must end the path");
+      return null;
+    }
+    cur = nxt;
+  }
+  if (trees.length !== names.length || !has(proof, "object")) throw new PyError("ValueError", "the path ends without its object");
+  const obj = fromhex(proof.object);
+  if (!eq(await gitId("blob", obj), cur) || hx(await sha256(obj)) !== h) {
+    throw new PyError("ValueError", "the object is not the one named");
+  }
+  return obj;
+}
+
+export async function judgePortable(bundle) {
+  if (!isDict(bundle) || bundle.format !== FRAUD_PROOF_FORMAT) throw new VarsError("unknown revindex fraud proof format");
+  const tip = bundle.tip;
+  if (typeof tip !== "string" || tip.length !== 40) throw new VarsError("fraud proof tip must be a 40-hex commit id");
+  fromhex(tip);
+  const rootBytes = hex32Bytes(bundle.root, "fraud proof root");
+  const size = bundle.size;
+  if (!isPyInt(size) || size < 0) throw new VarsError("fraud proof size must be a non-negative integer");
+  const fraud = getItem(bundle, "fraud");
+  if (!isDict(fraud)) throw new VarsError("fraud payload must be an object");
+  const lf = getItem(fraud, "leaf"), k = getItem(fraud, "kind"), oidBytes = hex32Bytes(fraud.id, "fraud object id");
+  if (!REVINDEX_KINDS.includes(k)) throw new VarsError(`unknown revindex kind: ${k}`);
+  const omits = Boolean(getItem(fraud, "omits"));
+  const keyBytes = hex32Bytes(lf.key, "fraud leaf key");
+  const keyHex = hx(keyBytes), oidHex = hx(oidBytes);
+  const entryBytes = {}, entryHex = {};
+  for (const kk of REVINDEX_KINDS) {
+    entryBytes[kk] = [];
+    entryHex[kk] = [];
+    for (const x of pyIter(getItem(lf, kk))) {
+      const xb = hex32Bytes(x, `fraud leaf ${kk}`);
+      entryBytes[kk].push(xb);
+      entryHex[kk].push(hx(xb));
+    }
+  }
+  let refuted = false;
+  const path = pyIter(getItem(lf, "path")).map((p) => hex32Bytes(p, "fraud leaf path"));
+  if (await verifyRevindexPath(rootBytes, size, lf.index, await revindexLeafHash(keyBytes, entryBytes), path)) {
+    try {
+      const shown = new Map();
+      for (const p of pyIter(getItem(fraud, "proofs"))) {
+        shown.set(`${p.where}|${p.id}`, await verifyGitObject(tip, p));
+      }
+      const where = k === "seals" ? "seal" : "cell";
+      if (shown.has(`${where}|${oidHex}`)) {
+        const obj = shown.get(`${where}|${oidHex}`);
+        let points = null;
+        if (obj === null) points = false;
+        else if (where === "seal") points = (await decodeSeal(obj)).h_target === keyHex;
+        else {
+          const c = await decodeCell(obj);
+          if (k === "payload") points = c.h_schema === H_SCHEMA.verdict && c.h_payload === keyHex;
+          else if (k === "named") points = c.h_schema === H_SCHEMA.verdict && c.slots[0] === keyHex;
+          else {
+            const h = c[`h_${k}`];
+            if (h === EMPTY) points = false;
+            else if (!shown.has(`atom|${h}`) || shown.get(`atom|${h}`) === null) points = null;
+            else points = parseHvec(shown.get(`atom|${h}`), true).includes(keyHex);
+          }
+        }
+        if (points !== null) refuted = omits ? (!entryHex[k].includes(oidHex) && points) : (entryHex[k].includes(oidHex) && !points);
+      }
+    } catch (e) {
+      if (!(e instanceof VarsError || ["ValueError", "KeyError", "IndexError", "UnicodeDecodeError"].includes(e.name))) throw e;
+      refuted = false;
+    }
+  }
+  return {
+    format: FRAUD_PROOF_FORMAT,
+    tip,
+    root: hx(rootBytes),
+    size: typeof size === "bigint" ? Number(size) : size,
+    kind: k,
+    id: oidHex,
+    omits,
+    refuted: Boolean(refuted),
+  };
+}
+
 function unpairHex(p) {
   const i = p.lastIndexOf("|");
   return [p.slice(0, i), p.slice(i + 1)];
@@ -1294,9 +1739,14 @@ export async function compareProjections(a, b) {
 // ---------------------------------------------------------------------------------------------------------------
 export const USAGE = `usage: minds_verify.py COMMAND BUNDLE.json [--require PUBKEY]... [--kernel RULES.wasm]...
        minds_verify.py verify-equivocation|verify-extends BUNDLE.json BUNDLE.json
+       minds_verify.py verify-frame|inspect-frame FRAME.json [--require PUBKEY]...
+       minds_verify.py judge-fraud FRAUD.json
   verify-projection   exit 0 iff every pinned key witnessed it, its data matches, and its rules are known
   verify-attestation  exit 0 iff it is settled and grounded at a witnessed tip and every pinned key endorsed and
                       witnessed it
+  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, and meets --require
+  inspect-frame       exit 0 iff the frame attestation is accepted under its own policy (no trust claimed)
+  judge-fraud         exit 0 iff the portable revindex fraud proof refutes the claimed Merkle root
   inspect-projection  exit 0 iff it is consistent and witnessed under its own policy (no trust claimed)
   inspect-attestation exit 0 iff it is accepted under the bundle's own scope policy (no trust claimed); its result
                       says \`accepted_under_own_policy\`, never \`accepted\`, the word of verify-attestation
@@ -1331,6 +1781,18 @@ export async function runCommand(argv, readFile) {
 }
 
 async function dispatch(argv, readFile, out, err) {
+  if (argv.length === 2 && argv[0] === "judge-fraud") {
+    let result;
+    try {
+      result = await judgePortable(readBundle(await readFile(argv[1])));
+    } catch (e) {
+      if (!refusal(e)) throw e;
+      err(`refused: ${e.message}`);
+      return 2;
+    }
+    out(pyDumps(result, { indent: 2 }));
+    return result.refuted ? 0 : 1;
+  }
   if (argv.length === 3 && ["verify-equivocation", "verify-extends"].includes(argv[0])) {
     let result;
     try {
@@ -1344,7 +1806,8 @@ async function dispatch(argv, readFile, out, err) {
     if (argv[0] === "verify-equivocation") return result.equivocation ? 0 : result.relation === "forked" ? 4 : 1;
     return ["same", "extends"].includes(result.relation) ? 0 : 1;
   }
-  const cmds = ["verify-projection", "verify-attestation", "inspect-projection", "inspect-attestation"];
+  const cmds = ["verify-projection", "verify-attestation", "verify-frame",
+                "inspect-projection", "inspect-attestation", "inspect-frame"];
   const opts = [];
   for (let i = 2; i + 1 < argv.length; i += 2) opts.push([argv[i], argv[i + 1]]);
   if (argv.length < 2 || !cmds.includes(argv[0]) || argv.length % 2 || !opts.every(([k]) => k === "--require" || k === "--kernel")) {
@@ -1354,6 +1817,10 @@ async function dispatch(argv, readFile, out, err) {
   const cmd = argv[0];
   const pins = opts.filter(([k]) => k === "--require").map(([, v]) => v);
   const modules = opts.filter(([k]) => k === "--kernel").map(([, v]) => v);
+  if (cmd.endsWith("-frame") && modules.length) {
+    err(USAGE);
+    return 2;
+  }
   if (cmd.startsWith("verify-") && !pins.length) {
     err("refused: verify needs --require PUBKEY, keys you trust; inspect-* checks consistency only");
     return 2;
@@ -1364,14 +1831,15 @@ async function dispatch(argv, readFile, out, err) {
     const keys = pins.map(fromhex);
     const kernels = [];
     for (const m of modules) kernels.push(await readFile(m));
-    result = cmd.endsWith("-projection") ? await verifyProjection(bundle, { require: keys, kernels })
-      : await verifyAttestation(bundle, { require: keys, kernels });
+    if (cmd.endsWith("-projection")) result = await verifyProjection(bundle, { require: keys, kernels });
+    else if (cmd.endsWith("-frame")) result = await verifyFrameAttestation(bundle, { require: keys });
+    else result = await verifyAttestation(bundle, { require: keys, kernels });
   } catch (e) {
     if (!refusal(e)) throw e;
     err(`refused: ${e.message}`);
     return 2;
   }
-  if (cmd === "inspect-attestation") {
+  if (cmd === "inspect-attestation" || cmd === "inspect-frame") {
     result.accepted_under_own_policy = result.accepted;
     delete result.accepted;
   }
@@ -1380,7 +1848,7 @@ async function dispatch(argv, readFile, out, err) {
   if (cmd === "inspect-projection") ok = result.witnessed && [true, null].includes(result.data_ok) && result.rules_status === "known";
   else if (cmd === "verify-projection") {
     ok = result.witnessed && result.data_ok === true && result.rules_status === "known" && !result.required_missing.length;
-  } else if (cmd === "inspect-attestation") ok = result.accepted_under_own_policy;
+  } else if (cmd === "inspect-attestation" || cmd === "inspect-frame") ok = result.accepted_under_own_policy;
   else ok = result.accepted;
   if (modules.length) ok = ok && result.kernel === "verified_here";
   return ok ? 0 : 1;

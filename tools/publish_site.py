@@ -9,6 +9,8 @@ What it writes, at stable paths:
 - `bundles/projection-<id>.json`: the newest witnessed projection, with its input and output (`minds_chain.py bundle`);
 - `bundles/attestation-<decision>.json`: the newest release whose attestation at that projection is accepted under
   the bundle's own policy (`minds_chain.py attest`, at that projection), checked here with minds_verify.py;
+- `bundles/frame-<decision>.json`: the ~12 KB `vars-1.frame-attestation@1` packet (`minds.revindex@1` closed-world frame +
+  data-free projection) for the same release beside the full bundle, checked offline with `minds_verify.py verify-frame`;
 - `rules/<id>.wasm`: every rules module the verifier interprets, named by its SHA-256 (the page runs one with
   `--kernel`, and the verifier uses it only when its hash is the projection's rules);
 - `index.html`, `page.mjs`, `since.mjs`, `style.css` (site/), and `minds_verify.mjs` (verify/), as of this checkout's commit.
@@ -29,13 +31,77 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "verify"), str(ROOT / "experiments" / "witness")]
 import vars1 as V  # noqa: E402
 import minds_chain as MC  # noqa: E402
+import minds_verify as MV  # noqa: E402
+import frame as F  # noqa: E402
+import revindex as RX  # noqa: E402
 
 SCOPE = MC.SCOPE
 RULES_FILES = {V.H_LENS_KERNEL: ROOT / "kernel" / "lens.wasm", V.H_LENS_KERNEL_V1B: ROOT / "kernel" / "lens1b.wasm",
                V.H_LENS_KERNEL_V2: ROOT / "kernel2" / "lens2.wasm"}
+
+
+def build_frame_attestation(repo: V.GitVarsRepo, scope: str, decision_id: bytes,
+                            pid: Optional[bytes] = None, tip: Optional[str] = None) -> dict:
+    """Build a compact (~12 KB) `vars-1.frame-attestation@1` packet for `decision_id` at `tip` (or `pid`'s tip)."""
+    if pid is not None and tip is None:
+        _, root_cells, _ = repo.read_cas_tree(repo.ref_commit(scope))
+        atoms_now, _, _ = repo.read_cas_tree(repo.ref_commit(scope))
+        tip = V.parse_utf8(atoms_now[root_cells[pid].slots[0]])
+    T = F.Tip(V, repo, scope, tip)
+    fr = F.frame(T, decision_id)
+    ix = RX.Index(T)
+    part = RX.closed_part(T, ix, fr)
+    part["format"] = MV.REVINDEX_FORMAT
+    dc = T.cells[decision_id]
+    existing_atoms = set(part["atoms"])
+    wanted_seals = {V.Seal.decode(bytes.fromhex(s)).h_scope_ctx for s in part["seals"]}
+    scopes, need = [], set()
+    cur = T.governing
+    pending = wanted_seals | {T.governing}
+    while cur is not None:
+        sc = T.cells[cur]
+        scopes.append(sc)
+        pol_h = sc.slots[0]
+        need |= {sc.h_supersedes, pol_h, V.parse_pol1(T.atoms[pol_h])[1]}
+        pending.discard(cur)
+        nxt = T.hv(sc.h_supersedes) if pending else []
+        cur = nxt[0] if nxt else None
+    eval_pol = dc.slots[3] if dc.slots[3] != V.H_EMPTY else T.cells[T.governing].slots[0]
+    need |= {dc.h_payload, eval_pol, V.parse_pol1(T.atoms[eval_pol])[1]}
+    for jh in fr["judges"]:
+        jc = T.cells[jh]
+        need.add(jc.h_attests)
+        if jc.h_schema == V.H_SCHEMA["verdict"]:
+            need.add(jc.slots[2])
+    extra_atoms = sorted({T.atoms[h].hex() for h in need if h != V.H_EMPTY and h in T.atoms} - existing_atoms)
+    out = {
+        "format": MV.FRAME_ATTESTATION_FORMAT,
+        "decision": decision_id.hex(),
+        "scope": scope,
+        "tip": T.tip,
+        "epoch": T.governing.hex(),
+        "rules": T.rules.hex(),
+        "revindex": part,
+        "scopes": [sc.encode().hex() for sc in scopes],
+        "extra_atoms": extra_atoms,
+    }
+    if pid is not None:
+        out["projection"] = V.export_projection(repo, scope, pid, with_data=False)
+    return out
+
+
+def build_portable_fraud(T: F.Tip, ix: RX.Index, fraud: dict) -> dict:
+    """Wrap `revindex.portable(T, fraud)` into a `minds.revindex-fraud@1` offline check bundle."""
+    return {
+        "format": MV.FRAUD_PROOF_FORMAT,
+        "tip": T.tip,
+        "root": ix.root.hex(),
+        "size": len(ix.keys),
+        "fraud": RX.portable(T, fraud),
+    }
 
 
 def _sha(data: bytes) -> str:
@@ -78,6 +144,11 @@ def publish(out: Path) -> dict:
     if chosen is None:
         raise SystemExit(f"no release is accepted under its own policy at projection {pid.hex()}")
     did, att, r = chosen
+    frame_att = build_frame_attestation(repo, SCOPE, did, pid)
+    frame_check = MV.verify_frame_attestation(frame_att)
+    if not frame_check["accepted"]:
+        raise SystemExit(f"published frame attestation did not verify for {did.hex()}")
+    frame_bytes = (json.dumps(frame_att, indent=1, sort_keys=True) + "\n").encode()
     tip_atoms, tip_cells, tip_seals = repo.read_cas_tree(chain[-1])
     names = MC.key_names(tip_cells, tip_atoms, tip_seals)
     roster = [{"name": names.get(k, "unnamed"), "key": k.hex()} for k in MC.roster(repo)]
@@ -96,6 +167,9 @@ def publish(out: Path) -> dict:
                        **_write(out, f"bundles/projection-{pid.hex()}.json", (json.dumps(proj, indent=1) + "\n").encode())},
         "attestation": {"decision": did.hex(), "statement": r["statement"], "endorsers": r["endorsers_at_tip"],
                         **_write(out, f"bundles/attestation-{did.hex()}.json", (json.dumps(att, indent=1) + "\n").encode())},
+        "frame_attestation": {"decision": did.hex(), "revindex_root": frame_check["revindex_root"],
+                              "revindex_size": frame_check["revindex_size"], "bytes": len(frame_bytes),
+                              **_write(out, f"bundles/frame-{did.hex()}.json", frame_bytes)},
         "roster": roster,
         "rules": [{"id": h.hex(), **_write(out, f"rules/{h.hex()}.wasm", p.read_bytes())} for h, p in RULES_FILES.items()],
         "verifier": {"main": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
@@ -119,4 +193,4 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     idx = publish(out)
-    print(json.dumps({k: idx[k] for k in ("chain_tip", "projection", "attestation")}, indent=1))
+    print(json.dumps({k: idx[k] for k in ("chain_tip", "projection", "attestation", "frame_attestation")}, indent=1))
