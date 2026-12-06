@@ -9602,6 +9602,214 @@ class TestVars1Conformance(unittest.TestCase):
             self.assertEqual(main("--jobs", "2"), (2, [], set()), "nothing runs when a crate does not build unmutated")
             self.assertEqual(rm.baseline({"fx"})[0][:40], "fx: the unmutated crate does not build: ")
 
+    def test_144_portable_frame_attestation_and_fraud_proof(self) -> None:
+        """Obligation 55e769d6488c: ~12 KB portable frame attestations (`vars-1.frame-attestation@1` +
+        `minds.revindex@1`) and one-object fraud proofs (`minds.revindex-fraud@1` / `judge_portable`),
+        published beside the full bundle and verified identically in Python and JavaScript."""
+        import importlib.util
+        import verify.minds_verify as MV
+        sys_ew = str(ROOT_DIR / "experiments" / "witness")
+        if sys_ew not in sys.path:
+            sys.path.insert(0, sys_ew)
+        import frame as FR  # noqa: E402
+        import revindex as RX  # noqa: E402
+        ps_spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(ps_spec)
+        ps_spec.loader.exec_module(PS)
+
+        mc = self._minds_chain()
+        mc.init(self.repo_path, SK["m"])
+        mc.join(self.repo_path, SK["m"], PK["b"], "b")
+        ok = lambda *a, **kw: (["test_vars1 OK"], True)
+        _, rel = mc.release(self.repo_path, SK["m"], "a" * 40, ["test_vars1 OK"])
+        did = rel["decision"]
+        mc.verify_release(self.repo_path, SK["b"], did, "b", checks=ok)
+        _, rel2 = mc.release(self.repo_path, SK["m"], "b" * 40, ["test_vars1 OK"])
+        mc.verify_release(self.repo_path, SK["b"], rel2["decision"], "b", checks=ok)
+        pid = rel2["projection"]
+
+        repo = V.GitVarsRepo(self.repo_path)
+        unsigned_frame = PS.build_frame_attestation(repo, mc.SCOPE, did, pid)
+        full_att = V.export_attestation(repo, mc.SCOPE, did, pid)
+        self.assertEqual(unsigned_frame["format"], MV.FRAME_ATTESTATION_FORMAT)
+        frame_bytes = len(json.dumps(unsigned_frame, separators=(",", ":")).encode())
+        full_bytes = len(json.dumps(full_att, separators=(",", ":")).encode())
+        self.assertLess(frame_bytes, full_bytes)
+
+        # Without a signed revindex root, verify_frame_attestation refuses `accepted` and reports `accepted_unless_refuted`.
+        r_unsig = MV.verify_frame_attestation(unsigned_frame, require=[PK["m"], PK["b"]])
+        self.assertTrue(r_unsig["accepted_unless_refuted"] and r_unsig["clean_cone"] and r_unsig["projection_witnessed"])
+        self.assertFalse(r_unsig["root_signed"])
+        self.assertFalse(r_unsig["accepted"])
+
+        # Signing the revindex root binds (root, size, tip) to the trusted keys.
+        rev_meta = unsigned_frame["revindex"]
+        frame_att = PS.build_frame_attestation(
+            repo, mc.SCOPE, did, pid,
+            root_seals=[
+                MV.sign_revindex_root(SK["m"], rev_meta["root"], rev_meta["size"], unsigned_frame["tip"]),
+                MV.sign_revindex_root(SK["b"], rev_meta["root"], rev_meta["size"], unsigned_frame["tip"]),
+            ],
+        )
+        r_ok = MV.verify_frame_attestation(frame_att, require=[PK["m"], PK["b"]])
+        self.assertTrue(r_ok["accepted"] and r_ok["root_signed"] and r_ok["accepted_unless_refuted"])
+        r_miss = MV.verify_frame_attestation(frame_att, require=[PK["m"], PK["c"]])
+        self.assertFalse(r_miss["accepted"])
+        self.assertIn(PK["c"].hex(), r_miss["required_missing"])
+
+        # Tampered root seal signature must be refused.
+        bad_sig = json.loads(json.dumps(frame_att))
+        s0 = bad_sig["root_seals"][0]["sig"]
+        bad_sig["root_seals"][0]["sig"] = ("00" if not s0.startswith("00") else "01") + s0[2:]
+        with self.assertRaises(MV.VarsError):
+            MV.verify_frame_attestation(bad_sig, require=[PK["m"]])
+
+        # Tampered Merkle leaf path must be refused.
+        bad_leaf = json.loads(json.dumps(frame_att))
+        p0 = bad_leaf["revindex"]["leaves"][0]["path"][0]
+        bad_leaf["revindex"]["leaves"][0]["path"][0] = ("00" if not p0.startswith("00") else "01") + p0[2:]
+        with self.assertRaises(MV.VarsError):
+            MV.verify_frame_attestation(bad_leaf, require=[PK["m"]])
+
+        # Unchained rogue scope cell appended to `scopes` must be refused.
+        bad_scope = json.loads(json.dumps(frame_att))
+        bad_scope["scopes"].append(bad_scope["scopes"][0])
+        with self.assertRaises(MV.VarsError):
+            MV.verify_frame_attestation(bad_scope, require=[PK["m"]])
+
+        # Portable fraud proof: omitted verdict & fabricated edge in a lying revindex tree.
+        T = FR.Tip(V, repo, mc.SCOPE)
+        real_entries = RX.reverse(T)
+        liar_omit = {k: {kk: list(vv) for kk, vv in ent.items()} for k, ent in real_entries.items()}
+        liar_omit[did]["payload"] = []
+        ix_omit = RX.Index(T, liar_omit)
+        fraud_omit = PS.build_portable_fraud(T, ix_omit, RX.refute(T, ix_omit.leaf(did)))
+        self.assertTrue(MV.judge_portable(fraud_omit)["refuted"])
+
+        liar_list = {k: {kk: list(vv) for kk, vv in ent.items()} for k, ent in real_entries.items()}
+        fake_seal = next(iter(T.seals))
+        liar_list[did]["invalidates"] = [fake_seal]
+        ix_list = RX.Index(T, liar_list)
+        fraud_list = PS.build_portable_fraud(T, ix_list, RX.refute(T, ix_list.leaf(did)))
+        self.assertTrue(MV.judge_portable(fraud_list)["refuted"])
+
+        bad_fraud = json.loads(json.dumps(fraud_omit))
+        bad_fraud["root"] = "ff" * 32
+        self.assertFalse(MV.judge_portable(bad_fraud)["refuted"])
+
+        # Red tests (claude review on PR #152): a host builds a lying revindex omitting (1) an eviction or
+        # (2) a withdrawal verdict at a witnessed tip; verify-frame must fail (exit != 0, no `accepted`) while
+        # judge-fraud passes (exit 0).
+        def build_witnessed_liar_case(scope_name: str, omit_withdrawal: bool):
+            ch = self._small(scope=scope_name, members=("a", "b"), adm=1, acc=1)
+            at: dict[bytes, bytes] = {}
+            pol = ch.policy(at, 1, ["a", "b"])
+            d_cell = ch.decision("d", at, pol)
+            ch.commit(at, [d_cell], [("a", d_cell)])
+            at = {}
+            va = ch.verdict("va", at, d_cell.id, V.H_ATTESTED, "a-v")
+            ch.commit(at, [va], [("a", va)])
+            at = {}
+            if omit_withdrawal:
+                liar_cell = ch.verdict("wx", at, d_cell.id, V.H_VERDICT_INVALID, "a-v")
+                ch.commit(at, [liar_cell], [("a", liar_cell)])
+            else:
+                liar_cell = V.Cell(V.H_SCHEMA["axiom"], ch.put(at, V.atom_utf8(f"{scope_name}/ev")),
+                                   ch.put(at, V.atom_utf8("evict")),
+                                   h_invalidates=ch.put(at, V.atom_hvec([d_cell.id])))
+                ch.commit(at, [liar_cell], [("a", liar_cell)])
+            tip_liar = ch.tip
+            h_in, h_state = repo.projection_digests(scope_name, tip_liar)
+            at_p: dict[bytes, bytes] = {}
+            pr_cell = V.Cell(V.H_SCHEMA["projection"], ch.put(at_p, V.atom_utf8(f"{scope_name}/proj")),
+                             V.H_EMPTY, slots=(ch.put(at_p, V.atom_utf8(tip_liar)), ch.s.slots[2], h_in, h_state, pol))
+            ch.commit(at_p, [pr_cell], [("a", pr_cell), ("b", pr_cell)])
+            T_l = FR.Tip(V, repo, scope_name, tip_liar)
+            entries_l = RX.reverse(T_l)
+            liar_ent = {k: {kk: list(vv) for kk, vv in ent.items()} for k, ent in entries_l.items()}
+            if omit_withdrawal:
+                liar_ent[d_cell.id]["payload"] = [x for x in liar_ent[d_cell.id]["payload"] if x != liar_cell.id]
+                liar_ent[d_cell.id]["attests"] = [x for x in liar_ent[d_cell.id]["attests"] if x != liar_cell.id]
+            else:
+                liar_ent[d_cell.id]["invalidates"] = []
+            ix_l = RX.Index(T_l, liar_ent)
+            fr_l = FR.frame(T_l, d_cell.id)
+            if omit_withdrawal:
+                for fk in ("judges", "guard", "watch", "evaluated"):
+                    fr_l[fk] = [x for x in fr_l[fk] if x != liar_cell.id]
+            part_l = RX.closed_part(T_l, ix_l, fr_l)
+            part_l["format"] = MV.REVINDEX_FORMAT
+            base_frame = PS.build_frame_attestation(repo, scope_name, d_cell.id, pr_cell.id, tip=tip_liar)
+            base_frame["revindex"] = part_l
+            base_frame["root_seals"] = []
+            fraud_l = PS.build_portable_fraud(T_l, ix_l, RX.refute(T_l, ix_l.leaf(d_cell.id)))
+            return base_frame, fraud_l
+
+        ev_frame, ev_fraud = build_witnessed_liar_case("red-evict", omit_withdrawal=False)
+        wd_frame, wd_fraud = build_witnessed_liar_case("red-withdraw", omit_withdrawal=True)
+
+        # CLI verbs recorded as shared vectors against minds_verify.mjs (basenames inside cwd).
+        td = Path(self.tmp.name) / "cli_frame"
+        td.mkdir()
+        (td / "frame.json").write_text(json.dumps(frame_att))
+        (td / "uframe.json").write_text(json.dumps(unsigned_frame))
+        (td / "badsig.json").write_text(json.dumps(bad_sig))
+        (td / "badleaf.json").write_text(json.dumps(bad_leaf))
+        (td / "fraud.json").write_text(json.dumps(fraud_omit))
+        (td / "badfraud.json").write_text(json.dumps(bad_fraud))
+        (td / "evframe.json").write_text(json.dumps(ev_frame))
+        (td / "evfraud.json").write_text(json.dumps(ev_fraud))
+        (td / "wdframe.json").write_text(json.dumps(wd_frame))
+        (td / "wdfraud.json").write_text(json.dumps(wd_fraud))
+        cli = lambda *argv: subprocess.run(
+            [sys.executable, str(ROOT_DIR / "verify" / "minds_verify.py"), *argv],
+            cwd=td, capture_output=True, text=True,
+        )
+        c1 = cli("verify-frame", "frame.json", "--require", PK["m"].hex(), "--require", PK["b"].hex())
+        self.assertEqual(c1.returncode, 0, c1.stderr)
+        self.assertTrue(json.loads(c1.stdout)["accepted"])
+        c2 = cli("inspect-frame", "frame.json")
+        self.assertEqual(c2.returncode, 0, c2.stderr)
+        self.assertTrue(json.loads(c2.stdout)["accepted_under_own_policy"])
+        cu = cli("verify-frame", "uframe.json", "--require", PK["m"].hex(), "--require", PK["b"].hex())
+        self.assertEqual(cu.returncode, 1, cu.stderr)
+        cu_out = json.loads(cu.stdout)
+        self.assertNotIn("accepted", cu_out)
+        self.assertTrue(cu_out["accepted_unless_refuted"])
+        self.assertFalse(cu_out["root_signed"])
+        c_iu = cli("inspect-frame", "uframe.json")
+        self.assertEqual(c_iu.returncode, 1)
+        self.assertFalse(json.loads(c_iu.stdout)["accepted_under_own_policy"])
+        c3 = cli("verify-frame", "frame.json", "--require", PK["c"].hex())
+        self.assertEqual(c3.returncode, 1)
+        c_bs = cli("verify-frame", "badsig.json", "--require", PK["m"].hex())
+        self.assertEqual(c_bs.returncode, 2)
+        c4 = cli("verify-frame", "badleaf.json", "--require", PK["m"].hex())
+        self.assertEqual(c4.returncode, 2)
+        c5 = cli("judge-fraud", "fraud.json")
+        self.assertEqual(c5.returncode, 0, c5.stderr)
+        c6 = cli("judge-fraud", "badfraud.json")
+        self.assertEqual(c6.returncode, 1, c6.stderr)
+
+        for ff, fr in (("evframe.json", "evfraud.json"), ("wdframe.json", "wdfraud.json")):
+            cf = cli("verify-frame", ff, "--require", PK["a"].hex())
+            self.assertEqual(cf.returncode, 1, cf.stderr)
+            cf_out = json.loads(cf.stdout)
+            self.assertNotIn("accepted", cf_out)
+            self.assertFalse(cf_out["root_signed"])
+            cj = cli("judge-fraud", fr)
+            self.assertEqual(cj.returncode, 0, cj.stderr)
+            self.assertTrue(json.loads(cj.stdout)["refuted"])
+
+        # Live chain publish_site smoke check: emits verified frame-<did>.json beside attestation-<did>.json.
+        site_dir = Path(self.tmp.name) / "site_out"
+        site_dir.mkdir()
+        with unittest.mock.patch.object(PS, "ROOT", ROOT_DIR):
+            idx = PS.publish(site_dir)
+        self.assertIn("frame_attestation", idx)
+        self.assertTrue((site_dir / idx["frame_attestation"]["file"]).is_file())
+        self.assertLess(idx["frame_attestation"]["bytes"], (site_dir / idx["attestation"]["file"]).stat().st_size)
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)

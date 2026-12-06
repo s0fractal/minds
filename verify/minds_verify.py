@@ -1188,6 +1188,478 @@ def verify_attestation(bundle: Dict[str, object], require: Optional[List[bytes]]
     return result
 
 
+# ---------------------------------------------------------------------------
+# Portable frame attestations (~12 KB) & revindex fraud proofs (`55e769d6488c`)
+# ---------------------------------------------------------------------------
+REVINDEX_FORMAT = "minds.revindex@1"
+FRAME_ATTESTATION_FORMAT = "vars-1.frame-attestation@1"
+FRAUD_PROOF_FORMAT = "minds.revindex-fraud@1"
+REVINDEX_KINDS = ("attests", "payload", "named", "invalidates", "retires", "supersedes", "seals")
+REVINDEX_EVICT = ("invalidates", "retires", "supersedes")
+_WHERE = {"cell": "cells", "seal": "seals", "atom": "atoms"}
+
+
+def _revindex_leaf_hash(key: bytes, entry: Dict[str, List[bytes]]) -> bytes:
+    buf = bytearray(key)
+    for k in REVINDEX_KINDS:
+        items = entry[k]
+        if len(items) > 0xFFFF:
+            raise VarsError("revindex leaf count overflows uint16")
+        buf += struct.pack(">H", len(items)) + b"".join(items)
+    return sha256(b"\x00" + bytes(buf))
+
+
+def _verify_revindex_path(root: bytes, size: int, index: int, leaf: bytes, path: List[bytes]) -> bool:
+    if not (isinstance(index, int) and not isinstance(index, bool) and 0 <= index < size):
+        return False
+    fn, sn, r = index, size - 1, leaf
+    for p in path:
+        if len(p) != 32 or sn == 0:
+            return False
+        if (fn & 1) or fn == sn:
+            r = sha256(b"\x01" + p + r)
+            while (fn & 1) == 0 and fn != 0:
+                fn >>= 1
+                sn >>= 1
+        else:
+            r = sha256(b"\x01" + r + p)
+        fn >>= 1
+        sn >>= 1
+    return sn == 0 and r == root
+
+
+def _hex32(text: object, what: str) -> bytes:
+    if not isinstance(text, str) or len(text) != 64:
+        raise VarsError(f"{what} must be a 64-hex string")
+    raw = bytes.fromhex(text)
+    if len(raw) != 32:
+        raise VarsError(f"{what} must be a 64-hex string")
+    return raw
+
+
+def _hex64(text: object, what: str) -> bytes:
+    if not isinstance(text, str) or len(text) != 128:
+        raise VarsError(f"{what} must be a 128-hex string")
+    raw = bytes.fromhex(text)
+    if len(raw) != 64:
+        raise VarsError(f"{what} must be a 128-hex string")
+    return raw
+
+
+REVINDEX_SEAL_DOMAIN = b"REVINDEX"
+
+
+def revindex_root_message(root_hex: str, size: int, tip: str) -> bytes:
+    """Canonical bytes signed to bind a `minds.revindex@1` root and leaf count to a tip commit."""
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        raise VarsError("revindex size must be a non-negative integer")
+    if not isinstance(tip, str) or len(tip) != 40:
+        raise VarsError("revindex tip must be a 40-hex commit id")
+    tip_bytes = bytes.fromhex(tip)
+    if len(tip_bytes) != 20:
+        raise VarsError("revindex tip must be a 40-hex commit id")
+    return REVINDEX_SEAL_DOMAIN + _hex32(root_hex, "revindex root") + struct.pack(">Q", size) + tip_bytes
+
+
+def sign_revindex_root(sk: bytes, root_hex: str, size: int, tip: str) -> Dict[str, str]:
+    """Sign a revindex root commitment with Ed25519 secret key `sk`."""
+    return {
+        "key": ed25519_pubkey(sk).hex(),
+        "sig": ed25519_sign(sk, revindex_root_message(root_hex, size, tip)).hex(),
+    }
+
+
+def _decode_revindex_frame(part: Dict[str, object], decision_hex: str, grounded: bool = False) -> Tuple[Dict[str, object], dict]:
+    if not isinstance(part, dict) or part.get("format") != REVINDEX_FORMAT:
+        raise VarsError("unknown revindex format")
+    root = _hex32(part.get("root"), "revindex root")
+    size = part.get("size")
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        raise VarsError("revindex size must be a non-negative integer")
+    d = _hex32(decision_hex, "decision id")
+    leaves: Dict[bytes, Dict[str, List[bytes]]] = {}
+    for lf in part["leaves"]:
+        if not isinstance(lf, dict):
+            raise VarsError("revindex leaf must be an object")
+        key = _hex32(lf.get("key"), "revindex leaf key")
+        entry = {k: [_hex32(x, f"revindex leaf {k}") for x in lf[k]] for k in REVINDEX_KINDS}
+        idx = lf.get("index")
+        path = [_hex32(p, "revindex path node") for p in lf["path"]]
+        if not _verify_revindex_path(root, size, idx, _revindex_leaf_hash(key, entry), path):
+            raise VarsError(f"the leaf of {key.hex()[:12]} does not lead to the root")
+        leaves[key] = entry
+    cells: Dict[bytes, Cell] = {}
+    for ch in part["cells"]:
+        c = Cell.decode(bytes.fromhex(ch))
+        cells[c.id] = c
+    atoms: Dict[bytes, bytes] = {}
+    for ah in part["atoms"]:
+        raw = bytes.fromhex(ah)
+        validate_atom(raw)
+        atoms[sha256(raw)] = raw
+    seals: Dict[bytes, Seal] = {}
+    for sh in part["seals"]:
+        s = Seal.decode(bytes.fromhex(sh))
+        seals[s.id] = s
+
+    def leaf(v: bytes) -> Dict[str, List[bytes]]:
+        if v not in leaves:
+            raise VarsError(f"no leaf for {v.hex()[:12]}")
+        return leaves[v]
+
+    def cell(v: bytes) -> Cell:
+        if v not in cells:
+            raise VarsError(f"no cell {v.hex()[:12]}")
+        return cells[v]
+
+    def hv(h: bytes) -> List[bytes]:
+        if h == H_EMPTY:
+            return []
+        if h not in atoms:
+            raise VarsError(f"no atom {h.hex()[:12]}")
+        return parse_hvec(atoms[h], require_sorted=True)
+
+    def judges_of(v: bytes) -> Tuple[Set[bytes], Set[bytes]]:
+        direct = set(leaf(v)["attests"]) | set(leaf(v)["payload"])
+        named: Set[bytes] = set()
+        for w in direct:
+            wc = cell(w)
+            if wc.h_schema == H_SCHEMA["verdict"] and wc.slots[0] != H_EMPTY:
+                named.add(wc.slots[0])
+        return direct | {b for n in named for b in leaf(n)["named"]}, {n for n in named if n in cells}
+
+    def down(roots: Iterable[bytes]) -> Set[bytes]:
+        out, todo = set(roots), list(roots)
+        while todo:
+            for r in hv(cell(todo.pop()).h_relies):
+                if r not in out:
+                    out.add(r)
+                    todo.append(r)
+        return out
+
+    is_evaluated = lambda c: c.h_schema in (H_SCHEMA["contract"], H_SCHEMA["decision"], H_SCHEMA["question"])
+    own = lambda c: c.slots[1] if c.h_schema == H_SCHEMA["question"] else c.slots[3]
+    into = lambda x: {y for k in REVINDEX_EVICT for y in leaf(x)[k]}
+
+    judges, named = judges_of(d)
+    ev: Set[bytes] = {d}
+    read = down({d} | judges | named)
+    while grounded:
+        more = {v for v in read if is_evaluated(cell(v))} - ev
+        if not more:
+            break
+        ev |= more
+        for v in more:
+            j, n = judges_of(v)
+            judges |= j
+            named |= n
+        read = down(read | judges | named)
+    guard, todo = set(read), list(read)
+    while todo:
+        x = todo.pop()
+        for y in into(x) | set(hv(cell(x).h_supersedes)):
+            if y not in guard:
+                guard.add(y)
+                todo.append(y)
+    sources = {w for x in guard for w in into(x)}
+    latching = {x for x in guard if cell(x).h_schema in (H_META_SCHEMA, H_SCHEMA["acceptance"], H_SCHEMA["scope"])}
+    watch = judges | sources | latching
+    on_watch = {s for w in watch for s in leaf(w)["seals"]}
+    if not on_watch <= set(seals):
+        raise VarsError("a seal on a watched cell is not in the revindex frame")
+    summary = {
+        "decision": d.hex(),
+        "grounded": bool(grounded),
+        "root": root.hex(),
+        "size": size,
+        "read": [x.hex() for x in sorted(read)],
+        "guard": [x.hex() for x in sorted(guard)],
+        "judges": [x.hex() for x in sorted(judges)],
+        "named": [x.hex() for x in sorted(named)],
+        "sources": [x.hex() for x in sorted(sources)],
+        "evaluated": [x.hex() for x in sorted(ev)],
+        "watch": [x.hex() for x in sorted(watch)],
+        "fallback": [v.hex() for v in sorted(ev) if own(cell(v)) == H_EMPTY],
+        "seals": [x.hex() for x in sorted(on_watch)],
+    }
+    return summary, {"d": d, "leaves": leaves, "cells": cells, "atoms": atoms, "seals": seals}
+
+
+def verify_revindex_frame(part: Dict[str, object], decision_hex: str, grounded: bool = False) -> Dict[str, object]:
+    """Verify a closed-world `minds.revindex@1` frame against its Merkle root and decode its frame sets."""
+    return _decode_revindex_frame(part, decision_hex, grounded=grounded)[0]
+
+
+def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[bytes]] = None,
+                             kernels: Iterable[bytes] = (), timeout: float = KERNEL_TIMEOUT) -> Dict[str, object]:
+    """Verify a compact portable `vars-1.frame-attestation@1` (~12 KB) without input/output dumps."""
+    if not isinstance(bundle, dict) or bundle.get("format") != FRAME_ATTESTATION_FORMAT:
+        raise VarsError("unknown frame attestation bundle format")
+    tip = bundle.get("tip")
+    if not isinstance(tip, str) or len(tip) != 40:
+        raise VarsError("frame attestation tip must be a 40-hex commit id")
+    bytes.fromhex(tip)
+    if not isinstance(bundle.get("scope"), str) or not bundle["scope"]:
+        raise VarsError("frame attestation scope must be a non-empty string")
+    epoch = _hex32(bundle.get("epoch"), "frame epoch")
+    rules_id = _hex32(bundle.get("rules"), "frame rules")
+    rev_part = bundle["revindex"]
+    if not isinstance(rev_part, dict) or rev_part.get("tip") != tip:
+        raise VarsError("revindex tip disagrees with frame attestation tip")
+    rev, ctx = _decode_revindex_frame(rev_part, bundle["decision"], grounded=bool(bundle.get("grounded", False)))
+    d_id, leaves, cells, atoms, seals = ctx["d"], ctx["leaves"], ctx["cells"], ctx["atoms"], ctx["seals"]
+    for ah in bundle["extra_atoms"]:
+        raw = bytes.fromhex(ah)
+        validate_atom(raw)
+        atoms[sha256(raw)] = raw
+    scopes = [Cell.decode(bytes.fromhex(sh)) for sh in bundle["scopes"]]
+    if not scopes or scopes[0].id != epoch:
+        raise VarsError("frame scopes must start at the governing epoch")
+    rosters: Dict[bytes, Set[bytes]] = {}
+    for idx_sc, sc in enumerate(scopes):
+        if sc.h_schema != H_SCHEMA["scope"] or len(sc.slots) != 3:
+            raise VarsError("frame scope cell is malformed")
+        if idx_sc > 0:
+            prev_sc = scopes[idx_sc - 1]
+            if prev_sc.h_supersedes == H_EMPTY or prev_sc.h_supersedes not in atoms \
+                    or sc.id not in parse_hvec(atoms[prev_sc.h_supersedes], require_sorted=True):
+                raise VarsError("frame scope chain is broken")
+        try:
+            sthr, skh = parse_pol1(atoms[sc.slots[0]])
+            skeys = set(parse_hvec(atoms[skh], require_sorted=True))
+        except KeyError:
+            raise VarsError("frame lacks scope admission policy atoms") from None
+        if any(weak_public_key(k) for k in skeys) or not 1 <= sthr <= len(skeys):
+            raise VarsError("scope admission policy is malformed or names a weak key")
+        rosters[sc.id] = skeys
+    if scopes[0].slots[2] != rules_id:
+        raise VarsError("governing scope rules disagree with frame attestation rules")
+    d = cells[d_id]
+    if d.h_schema not in (H_SCHEMA["contract"], H_SCHEMA["decision"]) or len(d.slots) != 4:
+        raise VarsError("frame decision cell is not a contract or decision")
+    if d.slots[1] != H_EMPTY:
+        raise VarsError("a decision that requires a computation needs replay, hence the repository")
+    pol = d.slots[3] if d.slots[3] != H_EMPTY else scopes[0].slots[0]
+    try:
+        thr, hvec_h = parse_pol1(atoms[pol])
+        keys = set(parse_hvec(atoms[hvec_h], require_sorted=True))
+    except KeyError:
+        raise VarsError("frame lacks the evaluator policy atoms") from None
+    if any(weak_public_key(k) for k in keys) or not 1 <= thr <= len(keys):
+        raise VarsError("evaluator policy is malformed or names a weak key")
+
+    verdicts = {cid: c for cid, c in cells.items() if c.h_schema == H_SCHEMA["verdict"] and c.h_payload == d_id}
+    signers: Dict[bytes, Set[bytes]] = {wid: set() for wid in verdicts}
+    for s in seals.values():
+        if s.h_target in signers and s.actor_pubkey in rosters.get(s.h_scope_ctx, set()):
+            signers[s.h_target].add(s.actor_pubkey)
+    withdrawn = {(w.slots[2], k) for wid, w in verdicts.items() if w.slots[1] == H_VERDICT_INVALID
+                 for k in signers[wid] & keys}
+    attests = lambda w: w.h_attests in atoms and d_id in parse_hvec(atoms[w.h_attests], require_sorted=True)
+    counted = {wid: {k for k in signers[wid] & keys if (w.slots[2], k) not in withdrawn}
+               for wid, w in verdicts.items() if attests(w) and w.slots[0] == H_EMPTY and w.slots[1] == H_ATTESTED}
+    endorsers = set().union(*counted.values()) if counted else set()
+
+    def cone_evicted(root_id: bytes) -> bool:
+        seen, todo = set(), [root_id]
+        while todo:
+            cur = todo.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if any(leaves[cur][k] for k in REVINDEX_EVICT):
+                return True
+            rh = cells[cur].h_relies
+            if rh != H_EMPTY:
+                todo.extend(parse_hvec(atoms[rh], require_sorted=True))
+        return False
+
+    clean_endorsers = set().union(*(ks for wid, ks in counted.items() if ks and not cone_evicted(wid))) if counted else set()
+    clean_cone = (not any(leaves[d_id][k] for k in REVINDEX_EVICT)) and len(clean_endorsers) >= thr
+
+    root_seals_raw = bundle.get("root_seals")
+    if root_seals_raw is None:
+        root_seals_raw = []
+    if not isinstance(root_seals_raw, list):
+        raise VarsError("frame root_seals must be a list")
+    root_msg = revindex_root_message(rev["root"], rev["size"], tip)
+    root_signers_set: Set[str] = set()
+    for rs in root_seals_raw:
+        if not isinstance(rs, dict):
+            raise VarsError("frame root seal must be an object")
+        pk = _hex32(rs.get("key"), "root seal key")
+        sig = _hex64(rs.get("sig"), "root seal signature")
+        if not ed25519_verify(pk, root_msg, sig):
+            raise VarsError("revindex root seal signature invalid")
+        root_signers_set.add(pk.hex())
+
+    projection_witnessed = None
+    witnesses: List[str] = []
+    proj_thr: Optional[int] = None
+    if "projection" in bundle and bundle["projection"] is not None:
+        pb = bundle["projection"]
+        if not isinstance(pb, dict):
+            raise VarsError("frame projection must be an object")
+        pr = verify_projection(pb, kernels=kernels, timeout=timeout)
+        if pr["tip"] != tip or pr["rules"] != rules_id.hex():
+            raise VarsError("frame projection disagrees with frame tip or rules")
+        projection_witnessed = pr["witnessed"]
+        witnesses = pr["witnesses"]
+        proj_thr = pr["threshold"]
+
+    end_hex = sorted(k.hex() for k in endorsers)
+    clean_hex = {k.hex() for k in clean_endorsers}
+    witness_set = set(witnesses)
+    req_missing_frame = [kh for k in (require or []) for kh in (k.hex(),)
+                         if kh not in clean_hex or (projection_witnessed is not True) or kh not in witness_set]
+    req_missing_root = [kh for k in (require or []) for kh in (k.hex(),) if kh not in root_signers_set]
+    req_missing = sorted(set(req_missing_frame) | set(req_missing_root))
+    root_signed = bool(projection_witnessed is True and proj_thr is not None
+                       and len(root_signers_set & witness_set) >= proj_thr and not req_missing_root)
+    accepted_unless_refuted = bool(len(endorsers) >= thr and clean_cone
+                                   and projection_witnessed is True and not req_missing_frame)
+
+    def verifier(h: bytes) -> str:
+        try:
+            return parse_utf8(atoms[h])
+        except (KeyError, VarsError):
+            return h.hex()
+
+    return {
+        "format": FRAME_ATTESTATION_FORMAT,
+        "decision": d_id.hex(),
+        "statement": parse_utf8(atoms[d.h_payload]) if d.h_payload in atoms else None,
+        "scope": bundle["scope"],
+        "tip": tip,
+        "epoch": epoch.hex(),
+        "rules": rules_id.hex(),
+        "revindex_root": rev["root"],
+        "revindex_size": rev["size"],
+        "root_signers": sorted(root_signers_set),
+        "root_signed": root_signed,
+        "frame_cells": len(rev["guard"]),
+        "frame_leaves": len(rev_part["leaves"]),
+        "threshold": thr,
+        "policy_keys": sorted(k.hex() for k in keys),
+        "endorsers": end_hex,
+        "withdrawn": sorted(({"verifier": verifier(v), "key": k.hex()} for v, k in withdrawn),
+                            key=lambda x: (x["verifier"], x["key"])),
+        "attested": len(endorsers) >= thr,
+        "clean_cone": clean_cone,
+        "projection_witnessed": projection_witnessed,
+        "witnesses": witnesses,
+        "required_missing": req_missing,
+        "accepted_unless_refuted": accepted_unless_refuted,
+        "accepted": bool(accepted_unless_refuted and root_signed),
+    }
+
+
+def _git_id(kind: str, raw: bytes) -> bytes:
+    return hashlib.sha1(f"{kind} {len(raw)}\0".encode() + raw).digest()
+
+
+def _git_tree_entry(raw: bytes, name: str) -> Optional[bytes]:
+    i, want = 0, name.encode()
+    while i < len(raw):
+        sp = raw.index(b" ", i)
+        nul = raw.index(b"\0", i)
+        if raw[sp + 1:nul] == want:
+            return raw[nul + 1:nul + 21]
+        i = nul + 21
+    return None
+
+
+def _verify_git_object(tip: str, proof: Dict[str, object]) -> Optional[bytes]:
+    commit = bytes.fromhex(proof["commit"])
+    if _git_id("commit", commit).hex() != tip or len(commit) < 46 or not commit.startswith(b"tree ") or commit[45:46] != b"\n":
+        raise ValueError("the commit is not the tip")
+    h = proof.get("id")
+    if not isinstance(h, str) or len(h) != 64 or proof.get("where") not in _WHERE:
+        raise ValueError("git object proof id or kind is malformed")
+    trees = [bytes.fromhex(t) for t in proof["trees"]]
+    cur = bytes.fromhex(commit[5:45].decode())
+    names = ("cas", _WHERE[proof["where"]], h[:2], h[2:])
+    for i, name in enumerate(names):
+        if i >= len(trees) or _git_id("tree", trees[i]) != cur:
+            raise ValueError(f"tree {i} does not chain")
+        nxt = _git_tree_entry(trees[i], name)
+        if nxt is None:
+            if i != len(trees) - 1 or "object" in proof:
+                raise ValueError("an absence must end the path")
+            return None
+        cur = nxt
+    if len(trees) != len(names) or "object" not in proof:
+        raise ValueError("the path ends without its object")
+    obj = bytes.fromhex(proof["object"])
+    if _git_id("blob", obj) != cur or sha256(obj).hex() != h:
+        raise ValueError("the object is not the one named")
+    return obj
+
+
+def judge_portable(bundle: Dict[str, object], require: Optional[List[bytes]] = None,
+                   kernels: Iterable[bytes] = (), timeout: float = KERNEL_TIMEOUT) -> Dict[str, object]:
+    """Refute a lying revindex root offline using one git-Merkle object proof and no store."""
+    if not isinstance(bundle, dict) or bundle.get("format") != FRAUD_PROOF_FORMAT:
+        raise VarsError("unknown revindex fraud proof format")
+    tip = bundle.get("tip")
+    if not isinstance(tip, str) or len(tip) != 40:
+        raise VarsError("fraud proof tip must be a 40-hex commit id")
+    bytes.fromhex(tip)
+    root = _hex32(bundle.get("root"), "fraud proof root")
+    size = bundle.get("size")
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        raise VarsError("fraud proof size must be a non-negative integer")
+    fraud = bundle["fraud"]
+    if not isinstance(fraud, dict):
+        raise VarsError("fraud payload must be an object")
+    lf, k, oid = fraud["leaf"], fraud["kind"], _hex32(fraud.get("id"), "fraud object id")
+    if k not in REVINDEX_KINDS:
+        raise VarsError(f"unknown revindex kind: {k}")
+    omits = bool(fraud["omits"])
+    key = _hex32(lf.get("key"), "fraud leaf key")
+    entry = {kk: [_hex32(x, f"fraud leaf {kk}") for x in lf[kk]] for kk in REVINDEX_KINDS}
+    refuted = False
+    if _verify_revindex_path(root, size, lf["index"], _revindex_leaf_hash(key, entry),
+                             [_hex32(p, "fraud leaf path") for p in lf["path"]]):
+        try:
+            shown = {(p["where"], p["id"]): _verify_git_object(tip, p) for p in fraud["proofs"]}
+            where = "seal" if k == "seals" else "cell"
+            if (where, oid.hex()) in shown:
+                obj = shown[(where, oid.hex())]
+                if obj is None:
+                    points = False
+                elif where == "seal":
+                    points = Seal.decode(obj).h_target == key
+                else:
+                    c = Cell.decode(obj)
+                    if k == "payload":
+                        points = c.h_schema == H_SCHEMA["verdict"] and c.h_payload == key
+                    elif k == "named":
+                        points = c.h_schema == H_SCHEMA["verdict"] and c.slots[0] == key
+                    else:
+                        h = getattr(c, "h_" + k)
+                        if h == H_EMPTY:
+                            points = False
+                        elif shown.get(("atom", h.hex())) is None:
+                            points = None
+                        else:
+                            points = key in parse_hvec(shown[("atom", h.hex())], require_sorted=True)
+                if points is not None:
+                    refuted = (oid not in entry[k] and points) if omits else (oid in entry[k] and not points)
+        except (VarsError, ValueError, KeyError, IndexError, UnicodeDecodeError):
+            refuted = False
+    return {
+        "format": FRAUD_PROOF_FORMAT,
+        "tip": tip,
+        "root": root.hex(),
+        "size": size,
+        "kind": k,
+        "id": oid.hex(),
+        "omits": omits,
+        "refuted": bool(refuted),
+    }
+
+
 def _genesis(ki: Dict[str, object]) -> bytes:
     """The scope cell a kernel input's chain began with: what names the chain, whatever its scope is called."""
     first = [c["id"] for c in ki["cells"] if c["origin"] == 0 and c["schema"] == H_SCHEMA["scope"] and c["birth"] == 0]
@@ -1281,9 +1753,16 @@ def compare_projections(a: Dict[str, object], b: Dict[str, object]) -> Dict[str,
 
 USAGE = """usage: minds_verify.py COMMAND BUNDLE.json [--require PUBKEY]... [--kernel RULES.wasm]...
        minds_verify.py verify-equivocation|verify-extends BUNDLE.json BUNDLE.json
+       minds_verify.py verify-frame|inspect-frame FRAME.json [--require PUBKEY]...
+       minds_verify.py judge-fraud FRAUD.json
   verify-projection   exit 0 iff every pinned key witnessed it, its data matches, and its rules are known
   verify-attestation  exit 0 iff it is settled and grounded at a witnessed tip and every pinned key endorsed and
                       witnessed it
+  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, root-signed,
+                      and meets --require; if the revindex root is unsigned, says `accepted_unless_refuted`
+                      (never `accepted`) with exit 1
+  inspect-frame       exit 0 iff the root-signed frame attestation is accepted under its own policy (no trust claimed)
+  judge-fraud         exit 0 iff the portable revindex fraud proof refutes the claimed Merkle root
   inspect-projection  exit 0 iff it is consistent and witnessed under its own policy (no trust claimed)
   inspect-attestation exit 0 iff it is accepted under the bundle's own scope policy (no trust claimed); its result
                       says `accepted_under_own_policy`, never `accepted`, the word of verify-attestation
@@ -1324,6 +1803,14 @@ def main(argv: List[str]) -> int:
 
 
 def _run(argv: List[str]) -> int:
+    if len(argv) == 2 and argv[0] == "judge-fraud":
+        try:
+            result = judge_portable(read_bundle(Path(argv[1]).read_bytes()))
+        except (VarsError, ValueError, KeyError, TypeError, OSError) as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["refuted"] else 1
     if len(argv) == 3 and argv[0] in ("verify-equivocation", "verify-extends"):
         try:
             result = compare_projections(read_bundle(Path(argv[1]).read_bytes()), read_bundle(Path(argv[2]).read_bytes()))
@@ -1334,7 +1821,8 @@ def _run(argv: List[str]) -> int:
         if argv[0] == "verify-equivocation":
             return 0 if result["equivocation"] else 4 if result["relation"] == "forked" else 1
         return 0 if result["relation"] in ("same", "extends") else 1
-    cmds = ("verify-projection", "verify-attestation", "inspect-projection", "inspect-attestation")
+    cmds = ("verify-projection", "verify-attestation", "verify-frame",
+            "inspect-projection", "inspect-attestation", "inspect-frame")
     opts = list(zip(argv[2::2], argv[3::2]))
     if len(argv) < 2 or argv[0] not in cmds or len(argv) % 2 \
             or not all(k in ("--require", "--kernel") for k, _ in opts):
@@ -1343,6 +1831,9 @@ def _run(argv: List[str]) -> int:
     cmd = argv[0]
     pins = [v for k, v in opts if k == "--require"]
     modules = [v for k, v in opts if k == "--kernel"]
+    if cmd.endswith("-frame") and modules:
+        print(USAGE, file=sys.stderr)
+        return 2
     if cmd.startswith("verify-") and not pins:
         print("refused: verify needs --require PUBKEY, keys you trust; inspect-* checks consistency only",
               file=sys.stderr)
@@ -1353,23 +1844,27 @@ def _run(argv: List[str]) -> int:
         kernels = [Path(m).read_bytes() for m in modules]
         if cmd.endswith("-projection"):
             result = verify_projection(bundle, require=keys, kernels=kernels)
+        elif cmd.endswith("-frame"):
+            result = verify_frame_attestation(bundle, require=keys)
         else:
             result = verify_attestation(bundle, require=keys, kernels=kernels)
     except (VarsError, ValueError, KeyError, TypeError, OSError) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
-    if cmd == "inspect-attestation":  # the bundle's own policy is no trust anchor, so its acceptance has its own word
+    if cmd in ("inspect-attestation", "inspect-frame"):  # the bundle's own policy is no trust anchor, so its acceptance has its own word
         result["accepted_under_own_policy"] = result.pop("accepted")
+    elif cmd == "verify-frame" and not result["root_signed"]:
+        result.pop("accepted")
     print(json.dumps(result, indent=2, sort_keys=True))
     if cmd == "inspect-projection":
         ok = result["witnessed"] and result["data_ok"] in (True, None) and result["rules_status"] == "known"
     elif cmd == "verify-projection":
         ok = (result["witnessed"] and result["data_ok"] is True and result["rules_status"] == "known"
               and not result["required_missing"])
-    elif cmd == "inspect-attestation":
+    elif cmd in ("inspect-attestation", "inspect-frame"):
         ok = result["accepted_under_own_policy"]
     else:
-        ok = result["accepted"]
+        ok = result.get("accepted", False)
     if modules:  # the reader asked for the output to be checked here: the witnesses' word is not enough
         ok = ok and result["kernel"] == "verified_here"
     return 0 if ok else 1

@@ -65,8 +65,9 @@ OFFLINE_TESTS = (
     "test_122_two_tips_at_one_count_are_not_one_tip",
     "test_123_a_spoiled_bundle_is_refused_and_no_crash",
     "test_130_a_release_settles_on_a_majority_and_a_pin_keeps_a_veto",
+    "test_144_portable_frame_attestation_and_fraud_proof",
 )
-FUNCTIONS = ("verify_projection", "verify_attestation", "compare_projections", "parse_kernel_input")
+FUNCTIONS = ("verify_projection", "verify_attestation", "verify_frame_attestation", "judge_portable", "compare_projections", "parse_kernel_input")
 
 
 def _sha(data: bytes) -> str:
@@ -293,11 +294,16 @@ def _live(rec: Recorder, folder: Path) -> None:
     both = [x for k in roster if k in index["attestation"]["endorsers"] and k in index["projection"]["witnesses"]
             for x in ("--require", k)]  # the page's default: keys that endorsed the release and witnessed the projection
     singles = [["verify-attestation", "attestation.json", "--require", k] for k in roster]
-    for argv in (["inspect-attestation", "attestation.json"], ["verify-attestation", "attestation.json", *pins],
-                 ["verify-attestation", "attestation.json", *both], *singles,
-                 ["inspect-projection", "projection.json"], ["verify-projection", "projection.json", *pins],
-                 ["verify-extends", "projection.json", "attestation.json"],
-                 ["verify-equivocation", "projection.json", "attestation.json"]):
+    cmds = [["inspect-attestation", "attestation.json"], ["verify-attestation", "attestation.json", *pins],
+            ["verify-attestation", "attestation.json", *both], *singles,
+            ["inspect-projection", "projection.json"], ["verify-projection", "projection.json", *pins],
+            ["verify-extends", "projection.json", "attestation.json"],
+            ["verify-equivocation", "projection.json", "attestation.json"]]
+    if "frame_attestation" in index:
+        files["frame.json"] = rec.blob((folder / index["frame_attestation"]["file"]).read_bytes())
+        cmds.extend([["inspect-frame", "frame.json"], ["verify-frame", "frame.json", *pins],
+                     ["verify-frame", "frame.json", *both]])
+    for argv in cmds:
         rec.add({"kind": "command", "argv": argv, "files": {a: files[a] for a in argv if a in files}, "source": "live"})
 
 
