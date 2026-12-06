@@ -44,7 +44,8 @@ RULES_FILES = {V.H_LENS_KERNEL: ROOT / "kernel" / "lens.wasm", V.H_LENS_KERNEL_V
 
 
 def build_frame_attestation(repo: V.GitVarsRepo, scope: str, decision_id: bytes,
-                            pid: Optional[bytes] = None, tip: Optional[str] = None) -> dict:
+                            pid: Optional[bytes] = None, tip: Optional[str] = None,
+                            root_seals: Optional[list] = None) -> dict:
     """Build a compact (~12 KB) `vars-1.frame-attestation@1` packet for `decision_id` at `tip` (or `pid`'s tip)."""
     if pid is not None and tip is None:
         _, root_cells, _ = repo.read_cas_tree(repo.ref_commit(scope))
@@ -85,6 +86,7 @@ def build_frame_attestation(repo: V.GitVarsRepo, scope: str, decision_id: bytes,
         "epoch": T.governing.hex(),
         "rules": T.rules.hex(),
         "revindex": part,
+        "root_seals": list(root_seals or []),
         "scopes": [sc.encode().hex() for sc in scopes],
         "extra_atoms": extra_atoms,
     }
@@ -146,7 +148,7 @@ def publish(out: Path) -> dict:
     did, att, r = chosen
     frame_att = build_frame_attestation(repo, SCOPE, did, pid)
     frame_check = MV.verify_frame_attestation(frame_att)
-    if not frame_check["accepted"]:
+    if not frame_check["accepted_unless_refuted"]:
         raise SystemExit(f"published frame attestation did not verify for {did.hex()}")
     frame_bytes = (json.dumps(frame_att, indent=1, sort_keys=True) + "\n").encode()
     tip_atoms, tip_cells, tip_seals = repo.read_cas_tree(chain[-1])
@@ -168,7 +170,8 @@ def publish(out: Path) -> dict:
         "attestation": {"decision": did.hex(), "statement": r["statement"], "endorsers": r["endorsers_at_tip"],
                         **_write(out, f"bundles/attestation-{did.hex()}.json", (json.dumps(att, indent=1) + "\n").encode())},
         "frame_attestation": {"decision": did.hex(), "revindex_root": frame_check["revindex_root"],
-                              "revindex_size": frame_check["revindex_size"], "bytes": len(frame_bytes),
+                              "revindex_size": frame_check["revindex_size"], "root_signed": frame_check["root_signed"],
+                              "bytes": len(frame_bytes),
                               **_write(out, f"bundles/frame-{did.hex()}.json", frame_bytes)},
         "roster": roster,
         "rules": [{"id": h.hex(), **_write(out, f"rules/{h.hex()}.wasm", p.read_bytes())} for h, p in RULES_FILES.items()],

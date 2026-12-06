@@ -1212,9 +1212,32 @@ const WHERE = { cell: "cells", seal: "seals", atom: "atoms" };
 
 const isPyInt = (v) => (typeof v === "number" && Number.isInteger(v)) || typeof v === "bigint";
 
+const REVINDEX_SEAL_DOMAIN = ascii("REVINDEX");
+
 function hex32Bytes(text, what) {
   if (typeof text !== "string" || text.length !== 64) throw new VarsError(`${what} must be a 64-hex string`);
-  return fromhex(text);
+  const raw = fromhex(text);
+  if (raw.length !== 32) throw new VarsError(`${what} must be a 64-hex string`);
+  return raw;
+}
+
+function hex64Bytes(text, what) {
+  if (typeof text !== "string" || text.length !== 128) throw new VarsError(`${what} must be a 128-hex string`);
+  const raw = fromhex(text);
+  if (raw.length !== 64) throw new VarsError(`${what} must be a 128-hex string`);
+  return raw;
+}
+
+function revindexRootMessage(rootHex, size, tip) {
+  if (!isPyInt(size) || (typeof size === "bigint" ? size < 0n : size < 0)) {
+    throw new VarsError("revindex size must be a non-negative integer");
+  }
+  if (typeof tip !== "string" || tip.length !== 40) throw new VarsError("revindex tip must be a 40-hex commit id");
+  const tipBytes = fromhex(tip);
+  if (tipBytes.length !== 20) throw new VarsError("revindex tip must be a 40-hex commit id");
+  const sizeBuf = new Uint8Array(8);
+  new DataView(sizeBuf.buffer).setBigUint64(0, BigInt(size), false);
+  return concat(REVINDEX_SEAL_DOMAIN, hex32Bytes(rootHex, "revindex root"), sizeBuf, tipBytes);
 }
 
 async function revindexLeafHash(key, entry) {
@@ -1478,8 +1501,21 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
   const cleanEndorsers = new Set([...counted].filter(([wid, ks]) => ks.size && !coneEvicted(wid)).flatMap(([, ks]) => [...ks]));
   const cleanCone = !REVINDEX_EVICT.some((k) => leaves.get(dId)[k].length) && cleanEndorsers.size >= thr;
 
+  const rootSealsRaw = has(bundle, "root_seals") && bundle.root_seals !== null ? bundle.root_seals : [];
+  if (!Array.isArray(rootSealsRaw)) throw new VarsError("frame root_seals must be a list");
+  const rootMsg = revindexRootMessage(rev.root, rev.size, tip);
+  const rootSignersSet = new Set();
+  for (const rs of rootSealsRaw) {
+    if (!isDict(rs)) throw new VarsError("frame root seal must be an object");
+    const pk = hex32Bytes(rs.key, "root seal key");
+    const sig = hex64Bytes(rs.sig, "root seal signature");
+    if (!(await ed25519Verify(pk, rootMsg, sig))) throw new VarsError("revindex root seal signature invalid");
+    rootSignersSet.add(hx(pk));
+  }
+
   let projectionWitnessed = null;
   let witnesses = [];
+  let projThr = null;
   if (has(bundle, "projection") && bundle.projection !== null) {
     const pb = bundle.projection;
     if (!isDict(pb)) throw new VarsError("frame projection must be an object");
@@ -1487,14 +1523,25 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     if (pr.tip !== tip || pr.rules !== rulesId) throw new VarsError("frame projection disagrees with frame tip or rules");
     projectionWitnessed = pr.witnessed;
     witnesses = pr.witnesses;
+    projThr = pr.threshold;
   }
 
   const endHex = sortedStr(endorsers);
-  const reqMissing = [];
+  const witnessSet = new Set(witnesses);
+  const reqMissingFrame = new Set();
+  const reqMissingRoot = new Set();
   for (const kr of require) {
     const kh = hx(kr);
-    if (!cleanEndorsers.has(kh) || projectionWitnessed !== true || !witnesses.includes(kh)) reqMissing.push(kh);
+    if (!cleanEndorsers.has(kh) || projectionWitnessed !== true || !witnessSet.has(kh)) reqMissingFrame.add(kh);
+    if (!rootSignersSet.has(kh)) reqMissingRoot.add(kh);
   }
+  const reqMissing = sortedStr(new Set([...reqMissingFrame, ...reqMissingRoot]));
+  let signedWitnesses = 0;
+  for (const k of rootSignersSet) if (witnessSet.has(k)) signedWitnesses += 1;
+  const rootSigned = Boolean(projectionWitnessed === true && projThr !== null
+                             && signedWitnesses >= projThr && !reqMissingRoot.size);
+  const acceptedUnlessRefuted = Boolean(endorsers.size >= thr && cleanCone
+                                        && projectionWitnessed === true && !reqMissingFrame.size);
   const verifier = (h) => { try { return parseUtf8(atomOf(atoms, h)); } catch { return h; } };
   const withdrawnList = [...withdrawn].map(unpairHex).map(([v, k]) => ({ verifier: verifier(v), key: k }))
     .sort(byKeys((x) => x.verifier, (x) => x.key));
@@ -1508,6 +1555,8 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     rules: rulesId,
     revindex_root: rev.root,
     revindex_size: rev.size,
+    root_signers: sortedStr(rootSignersSet),
+    root_signed: rootSigned,
     frame_cells: rev.guard.length,
     frame_leaves: revPart.leaves.length,
     threshold: thr,
@@ -1518,8 +1567,9 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     clean_cone: cleanCone,
     projection_witnessed: projectionWitnessed,
     witnesses,
-    required_missing: sortedStr(reqMissing),
-    accepted: Boolean(endorsers.size >= thr && cleanCone && projectionWitnessed === true && !reqMissing.length),
+    required_missing: reqMissing,
+    accepted_unless_refuted: acceptedUnlessRefuted,
+    accepted: Boolean(acceptedUnlessRefuted && rootSigned),
   };
 }
 
@@ -1744,8 +1794,10 @@ export const USAGE = `usage: minds_verify.py COMMAND BUNDLE.json [--require PUBK
   verify-projection   exit 0 iff every pinned key witnessed it, its data matches, and its rules are known
   verify-attestation  exit 0 iff it is settled and grounded at a witnessed tip and every pinned key endorsed and
                       witnessed it
-  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, and meets --require
-  inspect-frame       exit 0 iff the frame attestation is accepted under its own policy (no trust claimed)
+  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, root-signed,
+                      and meets --require; if the revindex root is unsigned, says \`accepted_unless_refuted\`
+                      (never \`accepted\`) with exit 1
+  inspect-frame       exit 0 iff the root-signed frame attestation is accepted under its own policy (no trust claimed)
   judge-fraud         exit 0 iff the portable revindex fraud proof refutes the claimed Merkle root
   inspect-projection  exit 0 iff it is consistent and witnessed under its own policy (no trust claimed)
   inspect-attestation exit 0 iff it is accepted under the bundle's own scope policy (no trust claimed); its result
@@ -1842,6 +1894,8 @@ async function dispatch(argv, readFile, out, err) {
   if (cmd === "inspect-attestation" || cmd === "inspect-frame") {
     result.accepted_under_own_policy = result.accepted;
     delete result.accepted;
+  } else if (cmd === "verify-frame" && !result.root_signed) {
+    delete result.accepted;
   }
   out(pyDumps(result, { indent: 2 }));
   let ok;
@@ -1849,7 +1903,7 @@ async function dispatch(argv, readFile, out, err) {
   else if (cmd === "verify-projection") {
     ok = result.witnessed && result.data_ok === true && result.rules_status === "known" && !result.required_missing.length;
   } else if (cmd === "inspect-attestation" || cmd === "inspect-frame") ok = result.accepted_under_own_policy;
-  else ok = result.accepted;
+  else ok = Boolean(result.accepted);
   if (modules.length) ok = ok && result.kernel === "verified_here";
   return ok ? 0 : 1;
 }

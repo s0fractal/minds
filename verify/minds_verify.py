@@ -1231,7 +1231,42 @@ def _verify_revindex_path(root: bytes, size: int, index: int, leaf: bytes, path:
 def _hex32(text: object, what: str) -> bytes:
     if not isinstance(text, str) or len(text) != 64:
         raise VarsError(f"{what} must be a 64-hex string")
-    return bytes.fromhex(text)
+    raw = bytes.fromhex(text)
+    if len(raw) != 32:
+        raise VarsError(f"{what} must be a 64-hex string")
+    return raw
+
+
+def _hex64(text: object, what: str) -> bytes:
+    if not isinstance(text, str) or len(text) != 128:
+        raise VarsError(f"{what} must be a 128-hex string")
+    raw = bytes.fromhex(text)
+    if len(raw) != 64:
+        raise VarsError(f"{what} must be a 128-hex string")
+    return raw
+
+
+REVINDEX_SEAL_DOMAIN = b"REVINDEX"
+
+
+def revindex_root_message(root_hex: str, size: int, tip: str) -> bytes:
+    """Canonical bytes signed to bind a `minds.revindex@1` root and leaf count to a tip commit."""
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        raise VarsError("revindex size must be a non-negative integer")
+    if not isinstance(tip, str) or len(tip) != 40:
+        raise VarsError("revindex tip must be a 40-hex commit id")
+    tip_bytes = bytes.fromhex(tip)
+    if len(tip_bytes) != 20:
+        raise VarsError("revindex tip must be a 40-hex commit id")
+    return REVINDEX_SEAL_DOMAIN + _hex32(root_hex, "revindex root") + struct.pack(">Q", size) + tip_bytes
+
+
+def sign_revindex_root(sk: bytes, root_hex: str, size: int, tip: str) -> Dict[str, str]:
+    """Sign a revindex root commitment with Ed25519 secret key `sk`."""
+    return {
+        "key": ed25519_pubkey(sk).hex(),
+        "sig": ed25519_sign(sk, revindex_root_message(root_hex, size, tip)).hex(),
+    }
 
 
 def _decode_revindex_frame(part: Dict[str, object], decision_hex: str, grounded: bool = False) -> Tuple[Dict[str, object], dict]:
@@ -1442,8 +1477,25 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
     clean_endorsers = set().union(*(ks for wid, ks in counted.items() if ks and not cone_evicted(wid))) if counted else set()
     clean_cone = (not any(leaves[d_id][k] for k in REVINDEX_EVICT)) and len(clean_endorsers) >= thr
 
+    root_seals_raw = bundle.get("root_seals")
+    if root_seals_raw is None:
+        root_seals_raw = []
+    if not isinstance(root_seals_raw, list):
+        raise VarsError("frame root_seals must be a list")
+    root_msg = revindex_root_message(rev["root"], rev["size"], tip)
+    root_signers_set: Set[str] = set()
+    for rs in root_seals_raw:
+        if not isinstance(rs, dict):
+            raise VarsError("frame root seal must be an object")
+        pk = _hex32(rs.get("key"), "root seal key")
+        sig = _hex64(rs.get("sig"), "root seal signature")
+        if not ed25519_verify(pk, root_msg, sig):
+            raise VarsError("revindex root seal signature invalid")
+        root_signers_set.add(pk.hex())
+
     projection_witnessed = None
     witnesses: List[str] = []
+    proj_thr: Optional[int] = None
     if "projection" in bundle and bundle["projection"] is not None:
         pb = bundle["projection"]
         if not isinstance(pb, dict):
@@ -1453,14 +1505,19 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
             raise VarsError("frame projection disagrees with frame tip or rules")
         projection_witnessed = pr["witnessed"]
         witnesses = pr["witnesses"]
+        proj_thr = pr["threshold"]
 
     end_hex = sorted(k.hex() for k in endorsers)
     clean_hex = {k.hex() for k in clean_endorsers}
-    req_missing = []
-    for k in require or []:
-        kh = k.hex()
-        if kh not in clean_hex or (projection_witnessed is not True) or kh not in witnesses:
-            req_missing.append(kh)
+    witness_set = set(witnesses)
+    req_missing_frame = [kh for k in (require or []) for kh in (k.hex(),)
+                         if kh not in clean_hex or (projection_witnessed is not True) or kh not in witness_set]
+    req_missing_root = [kh for k in (require or []) for kh in (k.hex(),) if kh not in root_signers_set]
+    req_missing = sorted(set(req_missing_frame) | set(req_missing_root))
+    root_signed = bool(projection_witnessed is True and proj_thr is not None
+                       and len(root_signers_set & witness_set) >= proj_thr and not req_missing_root)
+    accepted_unless_refuted = bool(len(endorsers) >= thr and clean_cone
+                                   and projection_witnessed is True and not req_missing_frame)
 
     def verifier(h: bytes) -> str:
         try:
@@ -1478,6 +1535,8 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
         "rules": rules_id.hex(),
         "revindex_root": rev["root"],
         "revindex_size": rev["size"],
+        "root_signers": sorted(root_signers_set),
+        "root_signed": root_signed,
         "frame_cells": len(rev["guard"]),
         "frame_leaves": len(rev_part["leaves"]),
         "threshold": thr,
@@ -1489,8 +1548,9 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
         "clean_cone": clean_cone,
         "projection_witnessed": projection_witnessed,
         "witnesses": witnesses,
-        "required_missing": sorted(req_missing),
-        "accepted": bool(len(endorsers) >= thr and clean_cone and projection_witnessed is True and not req_missing),
+        "required_missing": req_missing,
+        "accepted_unless_refuted": accepted_unless_refuted,
+        "accepted": bool(accepted_unless_refuted and root_signed),
     }
 
 
@@ -1698,8 +1758,10 @@ USAGE = """usage: minds_verify.py COMMAND BUNDLE.json [--require PUBKEY]... [--k
   verify-projection   exit 0 iff every pinned key witnessed it, its data matches, and its rules are known
   verify-attestation  exit 0 iff it is settled and grounded at a witnessed tip and every pinned key endorsed and
                       witnessed it
-  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, and meets --require
-  inspect-frame       exit 0 iff the frame attestation is accepted under its own policy (no trust claimed)
+  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, root-signed,
+                      and meets --require; if the revindex root is unsigned, says `accepted_unless_refuted`
+                      (never `accepted`) with exit 1
+  inspect-frame       exit 0 iff the root-signed frame attestation is accepted under its own policy (no trust claimed)
   judge-fraud         exit 0 iff the portable revindex fraud proof refutes the claimed Merkle root
   inspect-projection  exit 0 iff it is consistent and witnessed under its own policy (no trust claimed)
   inspect-attestation exit 0 iff it is accepted under the bundle's own scope policy (no trust claimed); its result
@@ -1791,6 +1853,8 @@ def _run(argv: List[str]) -> int:
         return 2
     if cmd in ("inspect-attestation", "inspect-frame"):  # the bundle's own policy is no trust anchor, so its acceptance has its own word
         result["accepted_under_own_policy"] = result.pop("accepted")
+    elif cmd == "verify-frame" and not result["root_signed"]:
+        result.pop("accepted")
     print(json.dumps(result, indent=2, sort_keys=True))
     if cmd == "inspect-projection":
         ok = result["witnessed"] and result["data_ok"] in (True, None) and result["rules_status"] == "known"
@@ -1800,7 +1864,7 @@ def _run(argv: List[str]) -> int:
     elif cmd in ("inspect-attestation", "inspect-frame"):
         ok = result["accepted_under_own_policy"]
     else:
-        ok = result["accepted"]
+        ok = result.get("accepted", False)
     if modules:  # the reader asked for the output to be checked here: the witnesses' word is not enough
         ok = ok and result["kernel"] == "verified_here"
     return 0 if ok else 1
