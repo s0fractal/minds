@@ -239,3 +239,5 @@ instance admits a commit in well under a second at 320 commits (`tools/bench_cha
 still takes the whole commit log as input, as the spec defines it.
 
 MIT licensed.
+
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/s0fractal/minds)
