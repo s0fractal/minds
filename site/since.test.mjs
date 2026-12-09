@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { driftSummary, livingFrameDiff, quorumSummary, statusChanges } from "./since.mjs";
+
+test("livingFrameDiff detects untouched vs dirty frames and new/removed decisions", () => {
+  const beforeStatuses = { c1: { active: true }, c2: { active: true }, c3: { active: false } };
+  const afterStatuses = { c1: { active: true }, c2: { active: false }, c3: { active: false }, c4: { active: true } };
+  const delta = statusChanges(beforeStatuses, afterStatuses);
+  const beforeFrames = {
+    d1: { statement: "keep intact", frame_cells: ["c1", "c3"] },
+    d2: { statement: "touched frame", frame_cells: ["c1", "c2"] },
+    d_gone: { statement: "retired decision", frame_cells: ["c3"] },
+  };
+  const afterFrames = {
+    d1: { statement: "keep intact", frame_cells: ["c1", "c3"] },
+    d2: { statement: "touched frame", frame_cells: ["c1", "c2"] },
+    d_new: { statement: "new decision", frame_cells: ["c4"] },
+  };
+  const diff = livingFrameDiff(beforeFrames, afterFrames, delta);
+  assert.equal(diff.untouched.length, 1);
+  assert.equal(diff.untouched[0].id, "d1");
+  assert.equal(diff.dirty.length, 1);
+  assert.equal(diff.dirty[0].id, "d2");
+  assert.equal(diff.dirty[0].changedInFrame, 1);
+  assert.equal(diff.newDecisions.length, 1);
+  assert.equal(diff.newDecisions[0].id, "d_new");
+  assert.deepEqual(diff.removedDecisions, ["d_gone"]);
+  assert.match(diff.doesNotEstablish, /outside the frame/i);
+});
+
+test("quorumSummary computes margin, pinned overlap, and single-keyset illusion", () => {
+  const q = {
+    decision: "d1",
+    threshold: 1,
+    counted_count: 1,
+    margin: 0,
+    counted: [{ key: "aaaa", name: "solo" }],
+    single_keyset_illusion: true,
+    does_not_establish: "Policy cone only.",
+  };
+  const s = quorumSummary(q, ["BBBB"]);
+  assert.equal(s.margin, 0);
+  assert.equal(s.pinnedCounted.length, 0);
+  assert.equal(s.unpinnedCounted.length, 1);
+  assert.equal(s.singleKeysetIllusion, true);
+  assert.equal(s.doesNotEstablish, "Policy cone only.");
+
+  const q2 = {
+    decision: "d2",
+    threshold: 2,
+    counted_count: 3,
+    margin: 1,
+    counted: [{ key: "aaaa", name: "a" }, { key: "bbbb", name: "b" }, { key: "cccc", name: "c" }],
+    single_keyset_illusion: false,
+  };
+  const s2 = quorumSummary(q2, ["AAAA", "cccc"]);
+  assert.equal(s2.margin, 1);
+  assert.equal(s2.pinnedCounted.length, 2);
+  assert.equal(s2.singleKeysetIllusion, false);
+});
+
+test("driftSummary preserves release commit, commits ahead, and touched claims limit note", () => {
+  const dr = driftSummary({
+    release_commit: "43eb60f0",
+    main_head: "747f89b8",
+    commits_ahead: 5,
+    claims_touched: ["claim.a", "claim.b"],
+    claims_touched_count: 2,
+  });
+  assert.equal(dr.releaseCommit, "43eb60f0");
+  assert.equal(dr.commitsAhead, 5);
+  assert.deepEqual(dr.claimsTouched, ["claim.a", "claim.b"]);
+  assert.match(dr.doesNotEstablish, /not re-verified/i);
+});

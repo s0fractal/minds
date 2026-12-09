@@ -25,10 +25,12 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "verify"), str(ROOT / "experiments" / "witness")]
@@ -106,6 +108,139 @@ def build_portable_fraud(T: F.Tip, ix: RX.Index, fraud: dict) -> dict:
     }
 
 
+_RELEASE_COMMIT_RE = re.compile(r"\bmain@([0-9a-f]{7,40})\b")
+
+
+def _extract_release_commit(statement: str) -> str | None:
+    m = _RELEASE_COMMIT_RE.search(statement or "")
+    return m.group(1) if m else None
+
+
+def _claims_touched_by(files: list[str], claims_path: Path) -> list[str]:
+    if not files or not claims_path.is_file():
+        return []
+    claims = json.loads(claims_path.read_text()).get("claims", [])
+    tokens = set()
+    for f in files:
+        p = Path(f)
+        tokens.add(f)
+        tokens.add(p.name)
+        if p.stem and len(p.stem) >= 4:
+            tokens.add(p.stem)
+    touched = []
+    for c in claims:
+        hay = " ".join([
+            str(c.get("id") or ""),
+            str(c.get("source") or ""),
+            *[str(w) for w in (c.get("witnesses") or [])],
+        ])
+        if any(t in hay for t in tokens):
+            touched.append(c["id"])
+    return sorted(set(touched))
+
+
+def _frame_reads_meta(repo: V.GitVarsRepo, scope: str, proj: dict, did: bytes, r: dict) -> dict:
+    T = F.Tip(V, repo, scope)
+    statuses = MV.verify_projection(proj).get("statuses") or {}
+    reads = {}
+    for cid_hex in sorted(statuses):
+        if len(cid_hex) != 64:
+            continue
+        d = bytes.fromhex(cid_hex)
+        cell = T.cells.get(d)
+        if cell is None or cell.h_schema != V.H_SCHEMA["decision"]:
+            continue
+        fr = F.frame(T, d)
+        try:
+            stmt = V.parse_utf8(T.atoms[cell.h_payload])
+        except Exception:
+            stmt = ""
+        reads[cid_hex] = {
+            "statement": stmt[:240],
+            "frame_cells": sorted(x.hex() for x in fr["read"]),
+            "epoch": fr["rules"].hex(),
+            "settled": (d == did) or bool((statuses.get(cid_hex) or {}).get("active")),
+        }
+    if did.hex() not in reads and did in T.cells:
+        fr = F.frame(T, did)
+        reads[did.hex()] = {
+            "statement": str(r.get("statement") or "")[:240],
+            "frame_cells": sorted(x.hex() for x in fr["read"]),
+            "epoch": fr["rules"].hex(),
+            "settled": True,
+        }
+    return {
+        "decisions": reads,
+        "does_not_establish": (
+            "Frame membership records what this decision's witnesses read at the projection tip; silence outside "
+            "the frame (unfetched stores, unindexed branches, or keys outside this policy cone) is not checked."
+        ),
+    }
+
+
+def _quorum_meta(did: bytes, r: dict, roster: list, att_check: dict | None) -> dict:
+    explain = (att_check or {}).get("explain") or {}
+    policy = explain.get("policy") or {}
+    at_tip = explain.get("at_tip") or {}
+    counted = sorted(set(at_tip.get("endorsers") or r.get("endorsers_at_tip") or []))
+    policy_keys = sorted(set(policy.get("keys") or counted))
+    threshold = int(policy.get("threshold") or len(counted))
+    names = {x["key"]: x["name"] for x in roster if isinstance(x, dict) and "key" in x}
+    return {
+        "decision": did.hex(),
+        "threshold": threshold,
+        "counted": [{"key": k, "name": names.get(k, k[:12])} for k in counted],
+        "counted_count": len(counted),
+        "margin": len(counted) - threshold,
+        "unique_keys": len(counted),
+        "policy_keys": len(policy_keys),
+        "single_keyset_illusion": len(counted) <= 1 or len(policy_keys) <= 1,
+        "does_not_establish": (
+            "Quorum margin counts distinct keys under this bundle's chosen evaluator policy only; distinct key hashes "
+            "may share one operator, and keys outside this policy cone are not counted."
+        ),
+    }
+
+
+def _git_output(root: Path, *args: str) -> str | None:
+    res = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+def _main_drift_meta(root: Path, statement: str) -> dict:
+    rel = _extract_release_commit(statement)
+    head = _git_output(root, "rev-parse", "HEAD")
+    ahead, touched = None, []
+    if rel and head and _git_output(root, "rev-parse", "--verify", f"{rel}^{{commit}}"):
+        cnt = _git_output(root, "rev-list", "--count", f"{rel}..{head}")
+        ahead = int(cnt) if cnt is not None and cnt.isdigit() else None
+        diff = _git_output(root, "diff", "--name-only", f"{rel}..{head}")
+        files = [ln for ln in (diff or "").splitlines() if ln]
+        touched = _claims_touched_by(files, root / "claims.json")
+    return {
+        "release_commit": rel,
+        "main_head": head,
+        "commits_ahead": ahead,
+        "claims_touched": touched[:40],
+        "claims_touched_count": len(touched),
+        "does_not_establish": (
+            "Commits ahead and touched claims count changes on main since the attested release commit; untouched "
+            "claims on main are not re-verified until a witness attests main's commit."
+        ),
+    }
+
+
+def build_living_projection_meta(repo: V.GitVarsRepo, scope: str, proj: dict, pid: bytes, did: bytes,
+                                 r: dict, roster: list, att_check: dict | None = None) -> dict:
+    """Deterministic metadata for the living projection view (frame reads, quorum margin, main drift)."""
+    _ = pid
+    return {
+        "frame_reads": _frame_reads_meta(repo, scope, proj, did, r),
+        "quorum": _quorum_meta(did, r, roster, att_check),
+        "main_drift": _main_drift_meta(Path(getattr(repo, "repo_dir", ROOT)), str(r.get("statement") or "")),
+    }
+
+
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -178,6 +313,7 @@ def publish(out: Path) -> dict:
         "verifier": {"main": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
                                             check=True).stdout.strip(),
                      **_write(out, "minds_verify.mjs", (ROOT / "verify" / "minds_verify.mjs").read_bytes())},
+        "living": build_living_projection_meta(repo, SCOPE, proj, pid, did, r, roster, MV.verify_attestation(att)),
     }
     for h, entry in zip(RULES_FILES, index["rules"]):
         if entry["sha256"] != h.hex():

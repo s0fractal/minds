@@ -72,4 +72,5 @@ button { font: inherit; padding: 8px 18px; border-radius: 6px; border: 1px solid
 .reasons li { margin: 4px 0; overflow-wrap: anywhere; }
 details { margin-top: 18px; }
 pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; max-height: 480px; white-space: pre; }
+.limit-note { font-style: italic; }
 footer { border-top: 1px solid var(--line); margin-top: 40px; padding-bottom: 32px; }

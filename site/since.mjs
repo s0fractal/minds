@@ -13,3 +13,79 @@ export function statusChanges(before, after) {
   }
   return { same, changed, added, gone: Object.keys(before).filter((cid) => !(cid in after)) };
 }
+
+export function livingFrameDiff(beforeFrames, afterFrames, statusDelta) {
+  const dirty = new Set();
+  for (const item of statusDelta?.changed ?? []) dirty.add(item.cid);
+  for (const cid of statusDelta?.added ?? []) dirty.add(cid);
+  for (const cid of statusDelta?.gone ?? []) dirty.add(cid);
+  const untouched = [];
+  const changedFrames = [];
+  const newDecisions = [];
+  const removedDecisions = [];
+  const before = beforeFrames ?? {};
+  const after = afterFrames ?? {};
+  for (const [did, cur] of Object.entries(after)) {
+    const prev = before[did];
+    if (!prev) {
+      newDecisions.push({ id: did, statement: cur.statement ?? "", frameSize: (cur.frame_cells ?? []).length });
+      continue;
+    }
+    const prevSet = new Set(prev.frame_cells ?? []);
+    const curCells = cur.frame_cells ?? [];
+    const curSet = new Set(curCells);
+    const touchedInFrame = curCells.filter((c) => dirty.has(c));
+    const frameChanged = prevSet.size !== curSet.size || curCells.some((c) => !prevSet.has(c));
+    if (!frameChanged && touchedInFrame.length === 0) {
+      untouched.push({ id: did, statement: cur.statement ?? "", frameSize: curCells.length });
+    } else {
+      changedFrames.push({ id: did, statement: cur.statement ?? "", changedInFrame: touchedInFrame.length, frameChanged });
+    }
+  }
+  for (const did of Object.keys(before)) {
+    if (!after[did]) removedDecisions.push(did);
+  }
+  return {
+    untouched,
+    dirty: changedFrames,
+    newDecisions,
+    removedDecisions,
+    doesNotEstablish:
+      "Untouched frames mean no cell inside that decision's witness frame changed status between stored visits; silence outside the frame stays unknown.",
+  };
+}
+
+export function quorumSummary(quorum, pinnedKeys) {
+  const pinned = new Set((pinnedKeys ?? []).map((k) => String(k).toLowerCase()));
+  const counted = quorum?.counted ?? [];
+  const threshold = Number(quorum?.threshold ?? 0);
+  const countedCount = Number(quorum?.counted_count ?? counted.length);
+  const margin = Number(quorum?.margin ?? countedCount - threshold);
+  const pinnedCounted = counted.filter((x) => pinned.has(String(x.key).toLowerCase()));
+  return {
+    decision: quorum?.decision ?? null,
+    threshold,
+    countedCount,
+    margin,
+    counted,
+    pinnedCounted,
+    unpinnedCounted: counted.filter((x) => !pinned.has(String(x.key).toLowerCase())),
+    singleKeysetIllusion: Boolean(quorum?.single_keyset_illusion ?? countedCount <= 1),
+    doesNotEstablish:
+      quorum?.does_not_establish ??
+      "Quorum margin measures signatures under this bundle's chosen policy cone only; shared operators and outside keys are not ruled out.",
+  };
+}
+
+export function driftSummary(drift) {
+  return {
+    releaseCommit: drift?.release_commit ?? null,
+    mainHead: drift?.main_head ?? null,
+    commitsAhead: drift?.commits_ahead ?? null,
+    claimsTouched: drift?.claims_touched ?? [],
+    claimsTouchedCount: Number(drift?.claims_touched_count ?? (drift?.claims_touched ?? []).length),
+    doesNotEstablish:
+      drift?.does_not_establish ??
+      "Commits ahead and touched claims count changes on main since the attested release commit only; untouched claims are not re-verified here.",
+  };
+}

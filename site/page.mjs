@@ -2,7 +2,7 @@
 // verifier's own command line on them here (minds_verify.mjs, held to minds_verify.py by verify/vectors.json). Every
 // word of a verdict below is the verifier's: its exit code, its `explain` fields, its refusal. Text is set as text.
 import { compareProjections, readBundle, runCommand, sha256, toHex, verifyProjection } from "./minds_verify.mjs";
-import { statusChanges } from "./since.mjs";
+import { driftSummary, livingFrameDiff, quorumSummary, statusChanges } from "./since.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -206,26 +206,91 @@ async function history(cmd, bundleBytes) {
   await sinceLastVisit(projection);
 }
 
+function selectedKeys() {
+  const checked = Array.from(document.querySelectorAll("#roster input:checked")).map((n) => n.value);
+  const extra = ($("extra")?.value ?? "").split(/\s+/).map((x) => x.trim()).filter(Boolean);
+  return [...checked, ...extra];
+}
+
+async function fetchLivingIndex() {
+  try {
+    const res = await fetch("index.json", { cache: "no-store" });
+    if (!res.ok) return null;
+    const idx = await res.json();
+    return idx?.living ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function renderLivingSection(living, diff) {
+  if (!living) return;
+  $("living").hidden = false;
+  const framesList = $("living-frames");
+  framesList.textContent = "";
+  if (diff) {
+    $("living-silence").textContent =
+      `Untouched frames: ${diff.untouched.length}, dirty: ${diff.dirty.length}, new: ${diff.newDecisions.length}`
+      + (diff.removedDecisions.length ? `, gone: ${diff.removedDecisions.length}` : "") + ".";
+    for (const u of diff.untouched.slice(0, 12)) {
+      framesList.appendChild(el("li", `${u.id.slice(0, 12)} untouched (${u.frameSize} cells): ${u.statement}`));
+    }
+    for (const c of diff.dirty.slice(0, 12)) {
+      framesList.appendChild(el("li", `${c.id.slice(0, 12)} dirty (${c.changedInFrame} changed cell(s)): ${c.statement}`));
+    }
+    $("living-silence-limit").textContent = diff.doesNotEstablish;
+  } else {
+    $("living-silence").textContent = "Recorded this visit's frame snapshot as baseline for your next visit.";
+    $("living-silence-limit").textContent = living.frame_reads?.does_not_establish ?? "";
+  }
+  const q = quorumSummary(living.quorum, selectedKeys());
+  const qdl = $("living-quorum");
+  qdl.textContent = "";
+  fact(qdl, "Counted / threshold", `${q.countedCount} / ${q.threshold} (margin ${q.margin >= 0 ? "+" + q.margin : q.margin})`);
+  fact(qdl, "Whose keys count", q.counted.map((x) => `${x.name} (${x.key.slice(0, 12)})`).join(", ") || "none");
+  fact(qdl, "Pinned by you", `${q.pinnedCounted.length} of ${q.countedCount}`);
+  if (q.singleKeysetIllusion) fact(qdl, "Policy cone warning", "single-keyset or threshold-1 quorum illusion");
+  $("living-quorum-limit").textContent = q.doesNotEstablish;
+  const dr = driftSummary(living.main_drift);
+  const ddl = $("living-drift");
+  ddl.textContent = "";
+  fact(ddl, "Latest release commit", dr.releaseCommit ?? "unknown");
+  fact(ddl, "Main head", dr.mainHead ? dr.mainHead.slice(0, 12) : "unknown");
+  fact(ddl, "Commits ahead", dr.commitsAhead === null ? "unknown" : String(dr.commitsAhead));
+  fact(ddl, "Claims touched", dr.claimsTouched.length ? dr.claimsTouched.slice(0, 10).join(", ") : "none");
+  $("living-drift-limit").textContent = dr.doesNotEstablish;
+}
+
 async function sinceLastVisit(projection) {
   let now;
   try {
     now = (await verifyProjection(projection)).statuses;
   } catch { return; }
   if (!now) return;
+  const living = await fetchLivingIndex();
+  const afterFrames = living?.frame_reads?.decisions ?? null;
   const last = store.get("minds.last-statuses");
-  store.set("minds.last-statuses", JSON.stringify({ tip: projection.tip ?? null, statuses: now }));
-  if (!last) return;
-  let before;
-  try { before = JSON.parse(last); } catch { return; }
-  const d = statusChanges(before.statuses ?? {}, now);
-  const short = (c) => c.slice(0, 12);
-  const lines = [`Since your last visit: ${d.same} cell(s) read the same, ${d.changed.length} changed, ${d.added.length} new`
-    + (d.gone.length ? `, ${d.gone.length} no longer in the projection` : "") + "."];
-  for (const c of d.changed.slice(0, 20)) {
-    lines.push(`${short(c.cid)}: ${[...c.gained.map((k) => "+" + k), ...c.lost.map((k) => "−" + k)].join(" ")}`);
+  store.set("minds.last-statuses", JSON.stringify({ tip: projection.tip ?? null, statuses: now, frames: afterFrames }));
+  let frameDiff = null;
+  if (last) {
+    let before;
+    try { before = JSON.parse(last); } catch { before = null; }
+    if (before) {
+      const d = statusChanges(before.statuses ?? {}, now);
+      if (afterFrames && before.frames) {
+        frameDiff = livingFrameDiff(before.frames, afterFrames, d);
+      }
+      const short = (c) => c.slice(0, 12);
+      const lines = [`Since your last visit: ${d.same} cell(s) read the same, ${d.changed.length} changed, ${d.added.length} new`
+        + (d.gone.length ? `, ${d.gone.length} no longer in the projection` : "") + "."];
+      for (const c of d.changed.slice(0, 20)) {
+        lines.push(`${short(c.cid)}: ${[...c.gained.map((k) => "+" + k), ...c.lost.map((k) => "−" + k)].join(" ")}`);
+      }
+      if (d.changed.length > 20) lines.push(`… and ${d.changed.length - 20} more`);
+      $("since").textContent = lines.join("\n");
+    }
   }
-  if (d.changed.length > 20) lines.push(`… and ${d.changed.length - 20} more`);
-  $("since").textContent = lines.join("\n");
+  renderLivingSection(living, frameDiff);
 }
 
 $("check").addEventListener("click", () => { check().catch((e) => status(`Error: ${e.message}`)); });
