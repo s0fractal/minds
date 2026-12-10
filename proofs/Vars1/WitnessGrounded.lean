@@ -60,6 +60,7 @@ theorem grounded_dn {v : C} (h : GΦ W X wmax cnt (fun c => ¬¬ Grounded W X wm
   cases hs : (W.info v).schema <;> simp only [hs] at hk
   case metaSchema => exact hn ⟨hl, hrG, by simp only [hs]; exact hk⟩
   case scope => exact hn ⟨hl, hrG, by simp only [hs]; exact hk⟩
+  case projection => exact hn ⟨hl, hrG, by simp only [hs]; exact hk⟩
   all_goals first
     | (obtain ⟨E, hq, hE⟩ := hk
        refine dn_forall_mem E (Q := fun k => ∃ u ∈ wmax v, Grounded W X wmax cnt u ∧ k ∈ cnt v u)
@@ -163,7 +164,7 @@ def gpairs (pr : C → List (C × K)) (G : List C) (c : C) : List (C × K) := (p
 def groundStep (pr : C → List (C × K)) (G : List C) (c : C) : Bool :=
   (S.relies c).all (fun r => decide (r ∈ G)) &&
     match S.schema c with
-    | .scope | .metaSchema | .question => false
+    | .scope | .metaSchema | .question | .projection => false
     | .contract | .decision => decide (S.req c = none) && decide (evalPol S c ∈ S.pols) &&
         decide (S.thr (evalPol S c) ≤ (dedup ((gpairs pr G c).map Prod.snd)).length)
     | _ => true
@@ -491,7 +492,7 @@ inductive Support (W : World C K P) (X : Pass3In C K P) (wmax : C → List C) (d
 structure GFragment (W : World C K P) (X : Pass3In C K P) (Inv : C → Prop) (wmax : C → List C) (d : C) : Prop where
   frag : ∀ c, Support W X wmax d c → Live X c → Fragment S W X Inv c
   schema : ∀ c, Support W X wmax d c → Live X c →
-    S.schema c ≠ .scope ∧ S.schema c ≠ .metaSchema ∧ S.schema c ≠ .question
+    S.schema c ≠ .scope ∧ S.schema c ≠ .metaSchema ∧ S.schema c ≠ .question ∧ S.schema c ≠ .projection
 
 /-- The cells `ground` may read next from `c`: what it relies on, and the cells whose payload it is. -/
 def next (c : C) : List C := S.relies c ++ S.cells.filter fun w => decide (S.payload w = some c)
@@ -581,12 +582,12 @@ theorem support_mem (pin : Pin S W AE Present isIntrinsic Auth Inv Eff Ret Acc X
     intro _
     have hc := live_mem pin hlc
     obtain ⟨hwc, -, -, hrest⟩ := (hwmax c w).mp hw
-    obtain ⟨-, -, hq⟩ := hg.schema c hsup hlc
+    obtain ⟨-, -, hq, hpj⟩ := hg.schema c hsup hlc
     have hp : S.payload w = some c := by
       rw [pin.schema c hc] at hrest
-      cases hs : S.schema c <;> simp only [hs] at hrest hq
+      cases hs : S.schema c <;> simp only [hs] at hrest hq hpj
       case contract | decision => exact (pin.payload w hwc c hc).mp hrest.2.1
-      all_goals first | exact absurd rfl hq | exact hrest.elim
+      all_goals first | exact absurd rfl hq | exact absurd rfl hpj | exact hrest.elim
     exact hU c (ih hlc) w (List.mem_append_right _ (List.mem_filter.mpr ⟨hwc, by simp [hp]⟩))
 
 /-- The candidates hold every live cell Grounded reads. -/
@@ -616,14 +617,14 @@ theorem grounded_round (pin : Pin S W AE Present isIntrinsic Auth Inv Eff Ret Ac
     have hvU := hU v hsup hl
     have hpr := (hC v hvU).2.2
     have hf := hg.frag v hsup hl
-    obtain ⟨hs1, hs2, hs3⟩ := hg.schema v hsup hl
+    obtain ⟨hs1, hs2, hs3, hs4⟩ := hg.schema v hsup hl
     obtain ⟨R1, hR1⟩ := exists_round (Q := fun R r => r ∈ groundSet S pr U R) (fun _ _ h => groundSet_mono S h)
       (S.relies v) (fun r hr' => by
         have hr'' : r ∈ (W.info v).relies := (pin.relies v hv).symm ▸ hr'
         exact hrel r hr'' (Support.relies hsup hl hr'') (pin.reliesLive v r hl.1 hl.2 hr''))
     -- the round after `R` holds `v` once its relies and its quorum's verdicts are in round `R`
     have step : ∀ R, R1 ≤ R → (match S.schema v with
-        | .scope | .metaSchema | .question => false
+        | .scope | .metaSchema | .question | .projection => false
         | .contract | .decision => decide (S.req v = none) && decide (evalPol S v ∈ S.pols) &&
             decide (S.thr (evalPol S v) ≤ (dedup ((gpairs pr (groundSet S pr U R) v).map Prod.snd)).length)
         | _ => true) = true → ∃ R', v ∈ groundSet S pr U R' := by
@@ -633,7 +634,7 @@ theorem grounded_round (pin : Pin S W AE Present isIntrinsic Auth Inv Eff Ret Ac
       simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
       exact ⟨fun r hr => groundSet_mono_le S hle (hR1 r hr), hm⟩
     rw [pin.schema v hv] at hk
-    cases hs : S.schema v <;> simp only [hs] at hk hs1 hs2 hs3
+    cases hs : S.schema v <;> simp only [hs] at hk hs1 hs2 hs3 hs4
     case contract | decision =>
       have hsch : S.schema v = .decision ∨ S.schema v = .contract := by simp [hs]
       have hep : Vars1.evalPol W X v = Witness.evalPol S v := by
@@ -659,6 +660,7 @@ theorem grounded_round (pin : Pin S W AE Present isIntrinsic Auth Inv Eff Ret Ac
       | exact absurd rfl hs1
       | exact absurd rfl hs2
       | exact absurd rfl hs3
+      | exact absurd rfl hs4
       | exact step R1 (Nat.le_refl _) (by simp [hs])
   exact grounded_least W X wmax cnt T hT d h Support.self ((grounded_fixed W X wmax cnt d).mpr h).1
 

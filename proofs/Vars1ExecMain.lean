@@ -1,51 +1,160 @@
 import Vars1.Exec
+import Vars1.ExecPass3
 
-/-! `vars1exec`: one line of facts in, one line of status bytes out (see `Vars1.Exec`).
+/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`).
 
-Line: `N`, then per cell `isLocal isAcc isVerdict verdictInvalid origin authorized payload+1`,
-`relies`, `refs` (count, items), and `sup`, `ret`, `inv` (count, `dst auth` pairs). -/
+* Base mode (`N ...`): outputs Passes 1–2 `statusByte` (`0..127`) per cell (`Vars1.Exec.statuses`).
+* Pass 3 mode (`P3 N P S scopeTip R ...`): outputs Passes 1–2 `statusByte` + bits `128` (`Settled`), `256`
+  (`Provisional`), `512` (`Grounded`) per cell (`Vars1.Exec.statuses3`). -/
 
+open Vars1
 open Vars1.Exec
 
-partial def parseCells (ts : List Nat) (k : Nat) (acc : Array CellF) : Option (Array CellF) := do
-  if k = 0 then return acc
-  let b (x : Nat) : Bool := x != 0
-  match ts with
-  | l :: a :: vd :: vi :: o :: au :: p :: rest =>
-    let (relies, rest) ← takeList rest
-    let (refs, rest) ← takeList rest
-    let (sup, rest) ← takeEdges rest
-    let (ret, rest) ← takeEdges rest
-    let (inv, rest) ← takeEdges rest
-    let pay : Option Nat := if p = 0 then none else some (p - 1)
-    let c : CellF := ⟨b l, b a, b vd, b vi, o, b au, pay, relies, refs, sup, ret, inv⟩
-    parseCells rest (k - 1) (acc.push c)
+abbrev Parser := StateT (List Nat) Option
+
+def pNat : Parser Nat := fun xs =>
+  match xs with
+  | x :: rest => some (x, rest)
+  | [] => none
+
+def pBool : Parser Bool := do
+  return (← pNat) != 0
+
+def pOpt : Parser (Option Nat) := do
+  let x ← pNat
+  return if x = 0 then none else some (x - 1)
+
+def pListOf {α : Type} (p : Parser α) : Parser (List α) := do
+  let n ← pNat
+  let rec go : Nat → List α → Parser (List α)
+    | 0, acc => pure acc.reverse
+    | k + 1, acc => do go k ((← p) :: acc)
+  go n []
+
+def pEdge : Parser Edge := do
+  let dst ← pNat
+  let auth ← pBool
+  return { dst, auth }
+
+def pCellBase : Parser CellF := do
+  let isLocal ← pBool
+  let isAcc ← pBool
+  let isVerdict ← pBool
+  let verdictInvalid ← pBool
+  let origin ← pNat
+  let authorized ← pBool
+  let payload ← pOpt
+  let relies ← pListOf pNat
+  let refs ← pListOf pNat
+  let sup ← pListOf pEdge
+  let ret ← pListOf pEdge
+  let inv ← pListOf pEdge
+  return ⟨isLocal, isAcc, isVerdict, verdictInvalid, origin, authorized, payload, relies, refs, sup, ret, inv⟩
+
+def schemaOfCode : Nat → Option Vars1.Schema
+  | 0 => some .scope
+  | 1 => some .acceptance
+  | 2 => some .contract
+  | 3 => some .decision
+  | 4 => some .question
+  | 5 => some .verdict
+  | 6 => some .metaSchema
+  | 7 => some .checkpoint
+  | 8 => some .cycleWitness
+  | 9 => some .computation
+  | 10 => some .axiom
+  | 11 => some .other
+  | 12 => some .projection
   | _ => none
-where
-  takeList : List Nat → Option (List Nat × List Nat)
-    | n :: rest => if rest.length < n then none else some (rest.take n, rest.drop n)
-    | [] => none
-  takeEdges : List Nat → Option (List Edge × List Nat)
-    | n :: rest =>
-      if rest.length < 2 * n then none
-      else
-        let xs := rest.take (2 * n)
-        let rec pairs : List Nat → List Edge
-          | d :: a :: t => { dst := d, auth := a != 0 } :: pairs t
-          | _ => []
-        some (pairs xs, rest.drop (2 * n))
-    | [] => none
+
+def pSchema : Parser Vars1.Schema := do
+  match schemaOfCode (← pNat) with
+  | some s => pure s
+  | none => fun _ => none
+
+def pCell3 : Parser CellP3 := do
+  let schema ← pSchema
+  let customPol ← pOpt
+  let pol0 ← pNat
+  let accScope ← pOpt
+  let req ← pBool
+  let expectedSchema ← pSchema
+  let attested ← pBool
+  let replayed ← pBool
+  let witness ← pOpt
+  let verifier ← pNat
+  let attests ← pListOf pNat
+  return { schema, attests, customPol, pol0, accScope, req, expectedSchema, attested, replayed, witness, verifier }
+
+def pPol : Parser PolF := do
+  let thr ← pNat
+  let keys ← pListOf pNat
+  return { thr, keys }
+
+def pSeal : Parser SealF := do
+  let target ← pNat
+  let ctx ← pNat
+  let key ← pNat
+  return { target, ctx, key }
+
+def pPair : Parser (Nat × Nat) := do
+  return (← pNat, ← pNat)
+
+def pCount (k : Nat) {α : Type} (p : Parser α) : Parser (Array α) := do
+  let rec go : Nat → Array α → Parser (Array α)
+    | 0, acc => pure acc
+    | m + 1, acc => do go m (acc.push (← p))
+  go k #[]
+
+def parseBase (ts : List Nat) : Option (Array CellF) :=
+  match ts with
+  | n :: rest => do
+      let (cells, rem) ← (pCount n pCellBase).run rest
+      if rem.isEmpty then pure cells else none
+  | [] => none
+
+def parseP3 (ts : List Nat) : Option Facts3 := do
+  let ((n, scopeTip, pols, baseArr, c3Arr, sealsArr, replayArr), rem) ← (do
+    let n ← pNat
+    let pCnt ← pNat
+    let sCnt ← pNat
+    let scopeTip ← pNat
+    let rCnt ← pNat
+    let pols ← pCount pCnt pPol
+    let both ← pCount n (do
+      let b ← pCellBase
+      let c ← pCell3
+      return (b, c))
+    let sealsArr ← pCount sCnt pSeal
+    let replayArr ← pCount rCnt pPair
+    return (n, scopeTip, pols, both.map Prod.fst, both.map Prod.snd, sealsArr, replayArr)).run ts
+  if !rem.isEmpty then none
+  else
+    let base : Facts := { n, cell := fun w => baseArr.getD w default }
+    pure {
+      base
+      cell3 := fun w => c3Arr.getD w default
+      pols
+      seals := sealsArr.toList
+      scopeTip
+      replayOK := replayArr.toList
+    }
 
 def evalLine (line : String) : String :=
-  let ts := (line.splitOn " ").filter (· ≠ "") |>.map String.toNat!
-  match ts with
-  | n :: rest =>
-    match parseCells rest n #[] with
-    | some cells =>
-      let F : Facts := { n, cell := fun w => cells.getD w default }
-      " ".intercalate ((statuses F).map toString)
-    | none => "E"
-  | [] => "E"
+  let raw := (line.splitOn " ").filter (· ≠ "")
+  match raw with
+  | "P3" :: rest =>
+      let ts := rest.map String.toNat!
+      match parseP3 ts with
+      | some F3 => " ".intercalate ((statuses3 F3).map toString)
+      | none => "E"
+  | _ =>
+      let ts := raw.map String.toNat!
+      match parseBase ts with
+      | some cells =>
+          let F : Facts := { n := cells.size, cell := fun w => cells.getD w default }
+          " ".intercalate ((statuses F).map toString)
+      | none => "E"
 
 partial def loop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit := do
   let line ← stdin.getLine

@@ -198,13 +198,15 @@ variable {W : World C K P} {X X' : Pass3In C K P} {wmax wmax' : C → List C} {c
 which only removes witnesses or counted keys only removes Grounded cells. -/
 theorem grounded_mono (hlive : ∀ v, Live X v → Live X' v) (hauth : ∀ v, X.authorized v → X'.authorized v)
     (hpol : ∀ v, evalPol W X v = evalPol W X' v) (hw : ∀ v w, w ∈ wmax v → w ∈ wmax' v)
-    (hc : ∀ v w k, k ∈ cnt v w → k ∈ cnt' v w) :
+    (hc : ∀ v w k, k ∈ cnt v w → k ∈ cnt' v w)
+    (hproj : ∀ v, (W.info v).schema = .projection → ProjMet W X v → ProjMet W X' v) :
     Sub (Grounded W X wmax cnt) (Grounded W X' wmax' cnt') := by
   refine grounded_least W X wmax cnt _ (fun v ⟨hl, hr, hk⟩ => (grounded_fixed W X' wmax' cnt' v).mp ?_)
   refine ⟨hlive v hl, hr, ?_⟩
   cases hs : (W.info v).schema <;> simp only [hs] at hk ⊢
   case metaSchema => exact hauth v hk
   case scope => exact hauth v hk
+  case projection => exact hproj v hs hk
   all_goals first
     | trivial
     | (obtain ⟨E, hq, hE⟩ := hk
@@ -217,14 +219,16 @@ is Grounded after it, and each cell of `S` satisfies its equation once `u` and w
 every cell of `S` is Grounded after the act. -/
 theorem decisive_cascade_grounded (hlive : ∀ v, Live X v → Live X' v) (hauth : ∀ v, X.authorized v → X'.authorized v)
     (hpol : ∀ v, evalPol W X v = evalPol W X' v) (hw : ∀ v w, w ∈ wmax v → w ∈ wmax' v)
-    (hc : ∀ v w k, k ∈ cnt v w → k ∈ cnt' v w) {u : C} (hu : Grounded W X' wmax' cnt' u) {S : List C}
+    (hc : ∀ v w k, k ∈ cnt v w → k ∈ cnt' v w)
+    (hproj : ∀ v, (W.info v).schema = .projection → ProjMet W X v → ProjMet W X' v)
+    {u : C} (hu : Grounded W X' wmax' cnt' u) {S : List C}
     (hS : ∀ d ∈ S, GΦ W X' wmax' cnt' (fun c => c = u ∨ Grounded W X wmax cnt c) d) :
     ∀ d ∈ S, Grounded W X' wmax' cnt' d := by
   have hsub : Sub (fun c => c = u ∨ Grounded W X wmax cnt c) (Grounded W X' wmax' cnt') := by
     intro c hc'
     rcases hc' with rfl | hg
     · exact hu
-    · exact grounded_mono hlive hauth hpol hw hc c hg
+    · exact grounded_mono hlive hauth hpol hw hc hproj c hg
   intro d hd
   exact (grounded_fixed W X' wmax' cnt' d).mp (GΦ_mono W X' wmax' cnt' _ _ hsub d (hS d hd))
 

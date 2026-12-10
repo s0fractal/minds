@@ -9810,6 +9810,36 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertTrue((site_dir / idx["frame_attestation"]["file"]).is_file())
         self.assertLess(idx["frame_attestation"]["bytes"], (site_dir / idx["attestation"]["file"]).stat().st_size)
 
+    def test_145_non_live_contract_or_decision_is_never_provisional(self) -> None:
+        """Pass3.Provisional := Live ∧ ¬Settled: a superseded decision is neither Settled nor Provisional."""
+        c0, s0, _ = self._bootstrap_genesis("core", adm_threshold=1, acc_threshold=1)
+        atoms: dict[bytes, bytes] = {V.H_PROVISIONAL: V.atom_utf8("provisional")}
+        d0 = V.Cell(
+            h_schema=V.H_SCHEMA["decision"],
+            h_slot_name=self._put_atom(atoms, V.atom_utf8("core/dec.x")),
+            h_payload=self._put_atom(atoms, V.atom_utf8("dec v0")),
+            slots=(V.H_PROVISIONAL, V.H_EMPTY, V.H_EMPTY, V.H_EMPTY),
+        )
+        c1 = self._admit(atoms, [d0], [V.Seal.sign(self.sk1, d0.id, s0.id)], c0)
+        l1 = self.repo.lens("core")
+        self.assertTrue(l1["active"][d0.id] and not l1["stale"][d0.id])
+        self.assertTrue(l1["provisional"][d0.id])
+
+        d1 = V.Cell(
+            h_schema=V.H_SCHEMA["decision"],
+            h_slot_name=self._put_atom(atoms, V.atom_utf8("core/dec.x")),
+            h_payload=self._put_atom(atoms, V.atom_utf8("dec v1")),
+            h_supersedes=self._hv(atoms, [d0.id]),
+            h_loss=self._put_atom(atoms, V.atom_utf8("loss: superseded")),
+            slots=(V.H_PROVISIONAL, V.H_EMPTY, V.H_EMPTY, V.H_EMPTY),
+        )
+        self._admit(atoms, [d1], [V.Seal.sign(self.sk1, d1.id, s0.id)], c1)
+        l2 = self.repo.lens("core")
+        self.assertFalse(l2["active"][d0.id])
+        self.assertFalse(l2["settled"][d0.id])
+        self.assertFalse(l2["provisional"][d0.id])
+        self.assertTrue(l2["provisional"][d1.id])
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)

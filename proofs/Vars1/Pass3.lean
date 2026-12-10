@@ -90,12 +90,19 @@ def Counts (cells : List C) (v w : C) (k : K) : Prop :=
   | .contract | .decision => ¬ Withdrawn W X cells v w k
   | _ => True
 
+/-- `ProjMet(v)` (§4.2 Pass 3): a projection's cumulative endorsers meet its witness policy `slots[4]`. -/
+def ProjMet (v : C) : Prop :=
+  match (W.info v).customPol with
+  | some p => W.quorum (witnessEndorsers W X v) p = true
+  | none => False
+
 /-- `Settled(v)` (§4.2 Pass 3). `QuorumMet` is counted over the keys that count through witnesses that satisfy
 `InWmax` (passed as `wmax` and `cnt`, a decidable presentation). -/
 def Settled (wmax : C → List C) (cnt : C → C → List K) (v : C) : Prop :=
   Live X v ∧
   match (W.info v).schema with
   | .metaSchema | .scope => X.authorized v
+  | .projection => ProjMet W X v
   | .contract | .decision | .question =>
       W.quorum ((wmax v).flatMap (cnt v)) (evalPol W X v) = true
   | _ => True

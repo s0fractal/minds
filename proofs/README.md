@@ -48,6 +48,9 @@ and, for some theorems, `Classical.choice`.
 | `SigmaEval/ResumeLink.lean` (sigma-glyph) | `book_cycle_no_normal_form` | for Book I: an accepted cycle witness means `_run` of `EvalMachine.step` from the start, at any budget, stops at a term that is a normal form at no budget (no Book I term with a state cycle is known) |
 | `ExecProof.lean` | `pass1_correct` | the executable Pass 1 (`Exec.lean`) satisfies `IsPass1`, and its `sup`/`act` bits are the model's `Superseded`/`Active`, on the world its facts describe |
 | | `stale_correct` | the executable Pass 2 is the model's `Stale = lfp Φ` |
+| `ExecPass3.lean`, `ExecPass3Proof.lean` | `sealsOn_eq_fast`, `groundedOf_eq_fast` | `@[csimp]` array seal bucketing (`O(N + |seals|)`) and early-stop `repeatFix` equal the logical definitions |
+| | `wmax_faithful`, `cnt_faithful` | the executable candidate witness sets and non-withdrawn endorser lists match `InWmax` and `Counts` |
+| | `settled_correct`, `provisional_correct`, `grounded_correct` | `vars1exec`'s Pass 3 and Grounded bits equal the model's `Pass3.Settled`, `Pass3.Provisional`, and `Grounded.Grounded` (incl. `ProjMet` for projections) on `world3 F3` / `pass3In F3 hS`, linked to Passes 1–2 via `pass1_correct` and `stale_correct` |
 | `Grounded.lean` | `GΦ_mono`, `grounded_fixed`, `grounded_least` | the operator of Grounded is monotone, and Grounded is its least fixed point |
 | | `grounded_settled`, `grounded_rests`, `lost_quorum_collapses` | Grounded implies Settled; everything a Grounded cell rests on along `relies` is Grounded and Settled; a cell resting on one not Settled is not Grounded |
 | | `settled_not_hereditary` | on a world with faithful presentations, a decision is Settled, relies on a decision no one attested, and is not Grounded |
@@ -183,8 +186,7 @@ about, not trusted. A mutant of the model that changes a verdict but not soundne
 
 ## Not linked
 
-- Pass 3 and Grounded of `vars1.py` and `verify/minds_verify.py` to `Pass3.lean` and `Grounded.lean`: no Lean executable
-  computes them. They are held to the spec by the property suite's own oracle (I11, I13), not by the model.
+- `ExecPass3.lean` / `I9` (`Settled`, `Provisional`, `Grounded`) is linked end-to-end across generated v1/v2 chains and every tip of the live chain (`vars1exec` `"P3 "` mode vs `vars1.py` and `verify/minds_verify.py`); what remains outside the Lean model are the Book I replay oracle pairs `replayOK` supplied by `verify_checkpoint_replay` / `cycle_witness_answers` (the verifier itself is linked via `Replay.lean` / `Vars1Sigma/Link.lean`) and `verify/minds_verify.py`'s `assume_replay=True` optimistic upper bound.
 - `Morphism.lean`'s two worlds are hypotheses on two scopes' readings of one set of cells (`SameBytes`, `Faithful`), not two chains folded
   side by side, and no theorem reaches Pass 3 across scopes: tests 127 and 128 hold what Settled does, and `vars1.lag` has no model.
 - `confinement` does not state that the fold's `Present` and the Pass 1 equations hold of a given chain: as with `Pin`,

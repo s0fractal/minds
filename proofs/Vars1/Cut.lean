@@ -77,9 +77,10 @@ theorem grounded_keeps_of_no_cut (hlive : ∀ v, Stay v = true → Live X v → 
     (hauth : ∀ v, Stay v = true → X.authorized v → X'.authorized v)
     (hpol : ∀ v, evalPol W X v = evalPol W X' v)
     (hwit : ∀ v w, Stay w = true → w ∈ wmax v → w ∈ wmax' v)
-    (hcnt : ∀ v w k, k ∈ cnt v w → Co k = false → k ∈ cnt' v w) :
+    (hcnt : ∀ v w k, k ∈ cnt v w → Co k = false → k ∈ cnt' v w)
+    (hproj : ∀ v, (W.info v).schema = .projection → ProjMet W (cutPass3 X Stay) v → ProjMet W X' v) :
     Sub (GroundedCut W X wmax cnt Stay Co) (Grounded W X' wmax' cnt') := by
-  refine grounded_mono (fun v hl => ?_) (fun v ha => ?_) (fun v => hpol v) (fun v w hw => ?_) (fun v w k hk => ?_)
+  refine grounded_mono (fun v hl => ?_) (fun v ha => ?_) (fun v => hpol v) (fun v w hw => ?_) (fun v w k hk => ?_) hproj
   · obtain ⟨hl, hs⟩ := live_cut.mp hl
     exact hlive v hs hl
   · exact hauth v ha.2 ha.1
@@ -95,10 +96,11 @@ theorem grounded_cut_attained (hlive : ∀ v, Live X' v → Live X v ∧ Stay v 
     (hauth : ∀ v, X'.authorized v → X.authorized v ∧ Stay v = true)
     (hpol : ∀ v, evalPol W X' v = evalPol W X v)
     (hwit : ∀ v w, w ∈ wmax' v → w ∈ wmax v ∧ Stay w = true)
-    (hcnt : ∀ v w k, k ∈ cnt' v w → k ∈ cnt v w ∧ Co k = false) :
+    (hcnt : ∀ v w k, k ∈ cnt' v w → k ∈ cnt v w ∧ Co k = false)
+    (hproj : ∀ v, (W.info v).schema = .projection → ProjMet W X' v → ProjMet W (cutPass3 X Stay) v) :
     Sub (Grounded W X' wmax' cnt') (GroundedCut W X wmax cnt Stay Co) := by
   refine grounded_mono (fun v hl => live_cut.mpr (hlive v hl)) (fun v ha => hauth v ha) (fun v => hpol v)
-    (fun v w hw => ?_) (fun v w k hk => ?_)
+    (fun v w hw => ?_) (fun v w k hk => ?_) hproj
   · obtain ⟨h, hs⟩ := hwit v w hw
     exact List.mem_filter.mpr ⟨h, hs⟩
   · obtain ⟨h, hc⟩ := hcnt v w k hk
@@ -112,6 +114,7 @@ def GainΦ (X : Pass3In C K P) (wmax : C → List C) (cnt : C → C → List K) 
   Live X v ∧ (∀ d ∈ (W.info v).relies, G d) ∧
   match (W.info v).schema with
   | .metaSchema | .scope => X.authorized v
+  | .projection => ProjMet W X v
   | .contract | .decision | .question =>
       ∃ E : List K, W.quorum E (evalPol W X v) = true ∧ ∀ k ∈ E, Co k = true ∨ ∃ w ∈ wmax v, G w ∧ k ∈ cnt v w
   | _ => True
@@ -122,6 +125,7 @@ theorem GainΦ_mono : Mono (GainΦ W X wmax cnt Co) := by
   cases hs : (W.info v).schema <;> simp only [hs] at hk ⊢
   case metaSchema => exact hk
   case scope => exact hk
+  case projection => exact hk
   all_goals first
     | trivial
     | (obtain ⟨E, hq, hE⟩ := hk
@@ -137,13 +141,15 @@ was there, the policies stay, and a key that counts through a witness is the coa
 witness before, every cell Grounded after them is in `GroundedGain`. -/
 theorem grounded_needs_gain (hlive : ∀ v, Live X' v → Live X v) (hauth : ∀ v, X'.authorized v → X.authorized v)
     (hpol : ∀ v, evalPol W X' v = evalPol W X v)
-    (hwit : ∀ v w k, w ∈ wmax' v → k ∈ cnt' v w → Co k = true ∨ (w ∈ wmax v ∧ k ∈ cnt v w)) :
+    (hwit : ∀ v w k, w ∈ wmax' v → k ∈ cnt' v w → Co k = true ∨ (w ∈ wmax v ∧ k ∈ cnt v w))
+    (hproj : ∀ v, (W.info v).schema = .projection → ProjMet W X' v → ProjMet W X v) :
     Sub (Grounded W X' wmax' cnt') (GroundedGain W X wmax cnt Co) := by
   refine grounded_least W X' wmax' cnt' _ (fun v ⟨hl, hr, hk⟩ => (lfp_fixed GainΦ_mono v).mp ?_)
   refine ⟨hlive v hl, hr, ?_⟩
   cases hs : (W.info v).schema <;> simp only [hs] at hk ⊢
   case metaSchema => exact hauth v hk
   case scope => exact hauth v hk
+  case projection => exact hproj v hs hk
   all_goals first
     | trivial
     | (obtain ⟨E, hq, hE⟩ := hk
@@ -159,6 +165,7 @@ for every cell and key of the coalition a live verdict that relies on nothing co
 theorem grounded_gain_attained (hlive : ∀ v, Live X v → Live X' v) (hauth : ∀ v, X.authorized v → X'.authorized v)
     (hpol : ∀ v, evalPol W X v = evalPol W X' v) (hw : ∀ v w, w ∈ wmax v → w ∈ wmax' v)
     (hc : ∀ v w k, k ∈ cnt v w → k ∈ cnt' v w)
+    (hproj : ∀ v, (W.info v).schema = .projection → ProjMet W X v → ProjMet W X' v)
     (hfresh : ∀ v k, Co k = true → ∃ f ∈ wmax' v, Live X' f ∧ (W.info f).relies = [] ∧
       (W.info f).schema = .verdict ∧ k ∈ cnt' v f) :
     Sub (GroundedGain W X wmax cnt Co) (Grounded W X' wmax' cnt') := by
@@ -167,6 +174,7 @@ theorem grounded_gain_attained (hlive : ∀ v, Live X v → Live X' v) (hauth : 
   cases hs : (W.info v).schema <;> simp only [hs] at hk ⊢
   case metaSchema => exact hauth v hk
   case scope => exact hauth v hk
+  case projection => exact hproj v hs hk
   all_goals first
     | trivial
     | (obtain ⟨E, hq, hE⟩ := hk

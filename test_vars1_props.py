@@ -38,7 +38,7 @@ checks:
       computation expecting `H_CYCLE_PROVEN`
 
 A second run writes sequences whose genesis names H_LENS_KERNEL_V2 and checks I0-I11 (I9 reads the v2 input's typed
-references; I10 runs the model's v2 fold, `proofs/Vars1/Fold2.lean`). The interpreter keeps the rotation delay of §4.1 latch 4a from the spec's words, so the oracles
+references and checks Passes 1–3 and Grounded via `vars1exec` against both `verify/minds_verify.py` and `vars1.py`; I10 runs the model's v2 fold, `proofs/Vars1/Fold2.lean`). The interpreter keeps the rotation delay of §4.1 latch 4a from the spec's words, so the oracles
 see the governing scope; the Stale oracle reads typed references; and the generator adds v2-only variants (a peer
 contract naming a foreign verdict in a `hash` slot, consent seals, early rotations) that a v1 seed never draws.
 
@@ -59,7 +59,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT_DIR))
@@ -1227,6 +1227,124 @@ def exec_statuses(line: str) -> List[int]:
     return [int(x) for x in out.split()]
 
 
+_P3_SCHEMA_CODES = {
+    V.H_SCHEMA["scope"]: 0,
+    V.H_SCHEMA["acceptance"]: 1,
+    V.H_SCHEMA["contract"]: 2,
+    V.H_SCHEMA["decision"]: 3,
+    V.H_SCHEMA["question"]: 4,
+    V.H_SCHEMA["verdict"]: 5,
+    V.H_META_SCHEMA: 6,
+    V.H_SCHEMA["checkpoint"]: 7,
+    V.H_SCHEMA["cycle_witness"]: 8,
+    V.H_SCHEMA["computation"]: 9,
+    V.H_SCHEMA["axiom"]: 10,
+    V.H_SCHEMA["projection"]: 12,
+}
+
+
+def exec_facts_pass3(kernel_input: bytes, kernel_output: bytes,
+                     replay_ok: Sequence[Tuple[int, int]] = ()) -> Tuple[str, bytes]:
+    """The Pass 3 + Grounded facts line (`P3 ...`) for `vars1exec` (`proofs/Vars1/ExecPass3.lean`), built from
+    `kernel_input`, `kernel_output`, and optional verified Book I replay `(witness_idx, target_idx)` pairs."""
+    v2, pols, cells, seals, _C = read_kernel_input(kernel_input)
+    N = len(cells)
+    index = {c[0]: i for i, c in enumerate(cells)}
+    pol_ix: Dict[bytes, int] = {}
+    words = lambda off, k=1: struct.unpack_from(f"<{k}I", kernel_input, off)
+    off = 4 if v2 else 0
+    P = words(off + 12)[0]; off += 16
+    for i in range(P):
+        pol_ix[kernel_input[off:off + 32]] = i
+        off += 40 + 4 * words(off + 36)[0]
+
+    scope_tip = struct.unpack_from("<I", kernel_output, 0)[0]
+    status = kernel_output[4:4 + N]
+    auth = kernel_output[4 + N:4 + 2 * N]
+    flags = kernel_output[4 + 2 * N:]
+    pos = 0
+    verifier_ix: Dict[bytes, int] = {}
+    parts = ["P3", str(N), str(len(pols)), str(len(seals)), str(scope_tip), str(len(replay_ok))]
+    for thr, keys in pols:
+        parts += [str(thr), str(len(keys)), *map(str, keys)]
+    for i, (cid, schema, payload, origin, _birth, slots, edges, typed) in enumerate(cells):
+        rel, att, sup, ret, inv = edges
+        latch = {}
+        for kind, lst in (("inv", inv), ("ret", ret), ("sup", sup)):
+            latch[kind] = [(d, flags[pos + j]) for j, d in enumerate(lst)]
+            pos += len(lst)
+        is_verdict = schema == V.H_SCHEMA["verdict"]
+        pay = index.get(payload)
+        by_value = [index[h] for h in (payload, *slots) if h in index] if typed is None else typed
+        refs = sorted({*rel, *att, *sup, *ret, *inv, *by_value})
+        parts += [str(int(origin == 0 or cid in V.STD_SCHEMA_IDS)), str(int(schema == V.H_SCHEMA["acceptance"])),
+                  str(int(is_verdict)), str(int(is_verdict and len(slots) > 1 and slots[1] == V.H_VERDICT_INVALID)),
+                  str(origin), str(auth[i]), str(0 if pay is None else pay + 1),
+                  str(len(rel)), *map(str, rel), str(len(refs)), *map(str, refs)]
+        for kind in ("sup", "ret", "inv"):
+            parts.append(str(len(latch[kind])))
+            for d, a in latch[kind]:
+                parts += [str(d), str(a)]
+
+        sc = _P3_SCHEMA_CODES.get(schema, 11)
+        cpol_hash: Optional[bytes] = None
+        if sc in (2, 3) and len(slots) > 3 and slots[3] != V.H_EMPTY:
+            cpol_hash = slots[3]
+        elif sc == 4 and len(slots) > 1 and slots[1] != V.H_EMPTY:
+            cpol_hash = slots[1]
+        elif sc == 12 and len(slots) > 4:
+            cpol_hash = slots[4]
+        custom_pol_enc = 0 if cpol_hash is None else pol_ix.get(cpol_hash, len(pols)) + 1
+        pol0_enc = pol_ix.get(slots[0], len(pols)) if sc == 0 and slots else 0
+        acc_scope_idx = index.get(slots[1]) if sc == 1 and len(slots) > 1 else None
+        acc_scope_enc = 0 if acc_scope_idx is None else acc_scope_idx + 1
+        req_flag = int(sc in (2, 3) and len(slots) > 1 and slots[1] != V.H_EMPTY)
+        exp_sc = _P3_SCHEMA_CODES.get(slots[0], 11) if sc == 4 and slots else 11
+        attested = int(is_verdict and len(slots) > 1 and slots[1] == V.H_ATTESTED)
+        replayed = int(is_verdict and len(slots) > 1 and slots[1] == V.H_REPLAYED)
+        wit_enc = 0
+        if is_verdict and len(slots) > 0 and slots[0] != V.H_EMPTY:
+            wit_enc = (index[slots[0]] + 1) if slots[0] in index else (N + 1)
+        ver_enc = verifier_ix.setdefault(slots[2], len(verifier_ix)) if is_verdict and len(slots) > 2 else 0
+        parts += [str(sc), str(custom_pol_enc), str(pol0_enc), str(acc_scope_enc),
+                  str(req_flag), str(exp_sc), str(attested), str(replayed),
+                  str(wit_enc), str(ver_enc), str(len(att)), *map(str, att)]
+    for t, ctx, k, _commit in seals:
+        parts += [str(t), str(ctx), str(k)]
+    for c_idx, v_idx in replay_ok:
+        parts += [str(c_idx), str(v_idx)]
+    return " ".join(parts), bytes(status)
+
+
+def compute_replay_ok(ki: Dict[str, object], lens: Dict[str, object]) -> List[Tuple[int, int]]:
+    """Verify `(witness_idx, target_idx)` replay pairs independently of `lens["counted_witnesses"]`."""
+    cells, atoms = lens["cells"], lens["atoms"]
+    kc = ki["cells"]
+    replay_memo: Dict[bytes, str] = {}
+    pairs: Set[Tuple[int, int]] = set()
+    for vi, c in enumerate(kc):
+        if c["schema"] not in (V.H_SCHEMA["contract"], V.H_SCHEMA["decision"]) or c["slots"][1] == V.H_EMPTY:
+            continue
+        req, exp = c["slots"][1], c["slots"][2]
+        for ci, cw in enumerate(kc):
+            if cw["schema"] == V.H_SCHEMA["checkpoint"]:
+                cc = cells[cw["id"]]
+                if cc.slots[0] != req or cc.slots[4] != V.H_NORMAL_FORM:
+                    continue
+                try:
+                    if V.verify_checkpoint_replay(cc, atoms, cells, gate_mode=False, memo=replay_memo) != "REPLAYED":
+                        continue
+                except V.VarsError:
+                    continue
+                _, th = V.sgs1_term_hash(atoms[cc.h_payload])
+                if th == exp:
+                    pairs.add((ci, vi))
+            elif cw["schema"] == V.H_SCHEMA["cycle_witness"]:
+                if V.cycle_witness_answers(cells[cw["id"]], req, exp, atoms):
+                    pairs.add((ci, vi))
+    return sorted(pairs)
+
+
 FOLD_BIN = Path(__file__).resolve().parent / "proofs" / ".lake" / "build" / "bin" / "vars1fold"
 _FOLD: Optional[subprocess.Popen] = None
 
@@ -1287,16 +1405,19 @@ def model_fold(line: str) -> List[int]:
     return [int(x) for x in out.split()]
 
 
-def lean_checks(kernel_input: bytes, raw: bytes) -> List[Tuple[str, str]]:
+def lean_checks(kernel_input: bytes, raw: bytes, lens: Optional[Dict[str, object]] = None) -> List[Tuple[str, str]]:
     """I9 and I10 on one kernel input and the rules kernel's output for it, in either encoding.
 
-    I9: the proved executable lens (proofs/Vars1/Exec.lean, compiled) computes the kernel's own status bytes from the
-    kernel's input and its fold's authority output. I10: the model's own fold (proofs/Vars1/Fold.lean, compiled; under
-    v2 Fold2.lean, with the rotation delay and rules-change quarantine of §4.1 latches 4a and 4b) reproduces the
-    kernel's governing scope, Authorized bits and edge authorizations from the kernel's input alone."""
+    I9: the proved executable lens (proofs/Vars1/Exec.lean & ExecPass3.lean, compiled) computes the kernel's own
+    status bytes from the kernel's input and fold output, matches `minds_verify` (`pass3_at_tip`, `grounded_at_tip`),
+    and when `lens` is given matches `vars1.py`'s `settled`, `provisional`, and `grounded` for every cell.
+    I10: the model's own fold (proofs/Vars1/Fold.lean, compiled; under v2 Fold2.lean, with the rotation delay and
+    rules-change quarantine of §4.1 latches 4a and 4b) reproduces the kernel's governing scope, Authorized bits and
+    edge authorizations from the kernel's input alone."""
     out: List[Tuple[str, str]] = []
-    line, kstatus = exec_facts(kernel_input, raw)
-    estatus = exec_statuses(line)
+    line_p3, kstatus = exec_facts_pass3(kernel_input, raw)
+    ep3 = exec_statuses(line_p3)
+    estatus = [w & 127 for w in ep3]
     n = len(kstatus)
     mfold = model_fold(fold_facts(kernel_input))
     kfold = [int.from_bytes(raw[:4], "little"), *raw[4 + n:4 + 2 * n], *raw[4 + 2 * n:]]
@@ -1308,6 +1429,35 @@ def lean_checks(kernel_input: bytes, raw: bytes) -> List[Tuple[str, str]]:
     if list(kstatus) != estatus:
         i = next(i for i, (a, b) in enumerate(zip(kstatus, estatus)) if a != b)
         out.append(("I9", f"Lean exec disagrees with the kernel at cell {i}: kernel={kstatus[i]} exec={estatus[i]}"))
+    encoding = V.KNOWN_RULES[lens["rules"]] if lens is not None else (
+        "v2" if len(kernel_input) >= 4 and struct.unpack_from("<I", kernel_input, 0)[0] == V.KERNEL2_MAGIC else "v1")
+    ki = V.parse_kernel_input(kernel_input, encoding)
+    g_low = V.grounded_at_tip(ki, raw, assume_replay=False)
+    for i, c in enumerate(ki["cells"]):
+        if c["schema"] in (V.H_SCHEMA["contract"], V.H_SCHEMA["decision"]) and c["slots"][1] == V.H_EMPTY:
+            want_s = V.pass3_at_tip(ki, raw, i)[0]
+            got_s = bool(ep3[i] & 128)
+            if got_s != want_s:
+                out.append(("I9", f"Lean Pass 3 disagrees with minds_verify pass3_at_tip at cell {i}: "
+                                   f"exec={got_s} verify={want_s}"))
+                break
+        got_g = bool(ep3[i] & 512)
+        if got_g != g_low[i]:
+            out.append(("I9", f"Lean Grounded disagrees with minds_verify grounded_at_tip at cell {i}: "
+                               f"exec={got_g} verify={g_low[i]}"))
+            break
+    if lens is not None:
+        rok = compute_replay_ok(ki, lens)
+        ep3_full = exec_statuses(exec_facts_pass3(kernel_input, raw, rok)[0]) if rok else ep3
+        for i, c in enumerate(ki["cells"]):
+            cid = c["id"]
+            for bit, key in ((128, "settled"), (256, "provisional"), (512, "grounded")):
+                got_v = bool(ep3_full[i] & bit)
+                want_v = bool(lens[key][cid])
+                if got_v != want_v:
+                    out.append(("I9", f"Lean {key} disagrees with vars1 at cell {i} ({cid.hex()[:10]}): "
+                                       f"exec={got_v} lens={want_v}"))
+                    return out
     return out
 
 
@@ -1505,7 +1655,7 @@ def check_tip(it: Interp, prev_latches: Optional[Dict[str, Set]], rng: random.Ra
         out.append(("I8", str(e)))
 
     raw = kernel_runner(lens["rules"]).run(lens["kernel_input"])
-    out += lean_checks(lens["kernel_input"], raw)
+    out += lean_checks(lens["kernel_input"], raw, lens)
 
     # I11: a client's Pass 3 from the kernel input (in its rules' encoding) and output alone equals the lens's Settled
     try:
@@ -1998,7 +2148,7 @@ class TestVars1Properties(unittest.TestCase):
             encoding = V.KNOWN_RULES[lens["rules"]]
             seen[encoding] = seen.get(encoding, 0) + 1
             raw = kernel_runner(lens["rules"]).run(lens["kernel_input"])
-            found += [f"{inv} at {commit[:10]}: {detail}" for inv, detail in lean_checks(lens["kernel_input"], raw)]
+            found += [f"{inv} at {commit[:10]}: {detail}" for inv, detail in lean_checks(lens["kernel_input"], raw, lens)]
         self.assertEqual(found, [])
         self.assertEqual(set(seen), {"v1", "v2"}, f"the live chain has epochs of both rules: {seen}")
 

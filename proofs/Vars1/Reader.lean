@@ -203,7 +203,8 @@ theorem grounded_sub {wmax wmax' : C → List C} {cnt cnt' : C → C → List K}
     (hrel : ∀ v, Pr v → ∀ u ∈ (W.info v).relies, Pr u)
     (hauth : ∀ v, Pr v → X.authorized v → X'.authorized v)
     (hpol : ∀ v, Pr v → Evaluated W v → evalPol W X v = evalPol W X' v)
-    (hwit : ∀ v, Pr v → ∀ w ∈ wmax v, Pr w ∧ w ∈ wmax' v ∧ ∀ k ∈ cnt v w, k ∈ cnt' v w) :
+    (hwit : ∀ v, Pr v → ∀ w ∈ wmax v, Pr w ∧ w ∈ wmax' v ∧ ∀ k ∈ cnt v w, k ∈ cnt' v w)
+    (hproj : ∀ v, Pr v → (W.info v).schema = .projection → ProjMet W X v → ProjMet W X' v) :
     ∀ v, Pr v → Grounded W X wmax cnt v → Grounded W X' wmax' cnt' v := by
   have hpre : Sub (GΦ W X wmax cnt (fun v => Pr v → Grounded W X' wmax' cnt' v))
       (fun v => Pr v → Grounded W X' wmax' cnt' v) := by
@@ -221,6 +222,7 @@ theorem grounded_sub {wmax wmax' : C → List C} {cnt cnt' : C → C → List K}
     cases hs : (W.info v).schema <;> simp only [hs] at hk ⊢
     case metaSchema => exact hauth v hv hk
     case scope => exact hauth v hv hk
+    case projection => exact hproj v hv hs hk
     case contract => exact key hk (Or.inl hs)
     case decision => exact key hk (Or.inr (Or.inl hs))
     case question => exact key hk (Or.inr (Or.inr hs))
@@ -239,6 +241,7 @@ theorem grounded_frame {wmax wmax' : C → List C} {cnt cnt' : C → C → List 
     (hauth : ∀ v, Pr v → (X.authorized v ↔ X'.authorized v))
     (hup : ∀ v, Pr v → ∀ w, InWmax W X cells v w → Pr w)
     (hreads : ∀ v, Pr v → Evaluated W v → Reads W X X' cells cells' Pr v)
+    (hproj : ∀ v, Pr v → (W.info v).schema = .projection → (ProjMet W X v ↔ ProjMet W X' v))
     {v : C} (hv : Pr v) : Grounded W X wmax cnt v ↔ Grounded W X' wmax' cnt' v := by
   have hnone : ∀ u w, ¬ Evaluated W u → ¬ InWmax W X cells u w := by
     rintro u w hne ⟨-, -, -, hm⟩
@@ -254,14 +257,16 @@ theorem grounded_frame {wmax wmax' : C → List C} {cnt cnt' : C → C → List 
     case question => exact hne (Or.inr (Or.inr hs))
   constructor
   · refine grounded_sub (fun u hu => (hlive u hu).mp) hrel (fun u hu => (hauth u hu).mp)
-      (fun u hu he => evalPol_frame he (hreads u hu he)) (fun u hu w hwm => ?_) v hv
+      (fun u hu he => evalPol_frame he (hreads u hu he)) (fun u hu w hwm => ?_)
+      (fun u hu hs => (hproj u hu hs).mp) v hv
     have hI := (hw u w).mp hwm
     have he : Evaluated W u := Classical.byContradiction fun hne => hnone u w hne hI
     have hr := hreads u hu he
     exact ⟨hup u hu w hI, (hw' u w).mpr ((inWmax_frame hr w).mp hI),
       fun k hk => (hc' u w k).mpr ((counts_frame hr hI.2.2.1 hI.1 k).mp ((hc u w k).mp hk))⟩
   · refine grounded_sub (fun u hu => (hlive u hu).mpr) hrel (fun u hu => (hauth u hu).mpr)
-      (fun u hu he => (evalPol_frame he (hreads u hu he)).symm) (fun u hu w hwm => ?_) v hv
+      (fun u hu he => (evalPol_frame he (hreads u hu he)).symm) (fun u hu w hwm => ?_)
+      (fun u hu hs => (hproj u hu hs).mpr) v hv
     have hI' := (hw' u w).mp hwm
     have he : Evaluated W u := Classical.byContradiction fun hne => hnone' u w hne hI'
     have hr := hreads u hu he
