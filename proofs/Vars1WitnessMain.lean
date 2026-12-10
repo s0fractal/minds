@@ -55,7 +55,7 @@ def schema : Parser Schema := do
   | 0 => pure .scope | 1 => pure .acceptance | 2 => pure .contract | 3 => pure .decision
   | 4 => pure .question | 5 => pure .verdict | 6 => pure .metaSchema | 7 => pure .checkpoint
   | 8 => pure .cycleWitness | 9 => pure .computation | 10 => pure .axiom | 11 => pure .other
-  | _ => failure
+  | 12 => pure .projection | _ => failure
 
 structure Row where
   schema : Schema := .other

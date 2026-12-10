@@ -12,6 +12,8 @@ import Vars1.Pass3Replay
 import Vars1.Cycle
 import Vars1.Exec
 import Vars1.ExecProof
+import Vars1.ExecPass3
+import Vars1.ExecPass3Proof
 import Vars1.Scope
 import Vars1.Mask
 import Vars1.Witness

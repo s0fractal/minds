@@ -2619,7 +2619,7 @@ class GitVarsRepo:
                         invalidators[cid] |= witness_endorsers(wid) & p_pks
             is_set = live and len(valid_endorsers) >= p_thr
             settled[cid] = is_set
-            provisional[cid] = not is_set
+            provisional[cid] = live and not is_set
 
         grounded = grounded_lfp(forward_order, settled, lambda cid: hvec_items(cells[cid].h_relies), counted_witnesses,
                                 evaluators)

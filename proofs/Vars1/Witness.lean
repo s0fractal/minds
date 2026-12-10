@@ -269,7 +269,7 @@ def groundOK (d : C) (prem : List (Concl C K)) : Bool :=
   decide (d ∈ S.cells) && decide (Concl.stands d ∈ prem) &&
     ((S.relies d).all fun r => decide (Concl.grounded r ∈ prem)) &&
     match S.schema d with
-    | .scope | .metaSchema | .question => false
+    | .scope | .metaSchema | .question | .projection => false
     | .contract | .decision => groundQuorum S d prem
     | _ => true
 

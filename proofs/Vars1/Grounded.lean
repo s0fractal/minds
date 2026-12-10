@@ -38,6 +38,7 @@ def GΦ (G : C → Prop) (v : C) : Prop :=
   Live X v ∧ (∀ d ∈ (W.info v).relies, G d) ∧
   match (W.info v).schema with
   | .metaSchema | .scope => X.authorized v
+  | .projection => ProjMet W X v
   | .contract | .decision | .question =>
       ∃ E : List K, W.quorum E (evalPol W X v) = true ∧ ∀ k ∈ E, ∃ w ∈ wmax v, G w ∧ k ∈ cnt v w
   | _ => True
@@ -52,6 +53,7 @@ theorem GΦ_mono : Mono (GΦ W X wmax cnt) := by
   cases hs : (W.info v).schema <;> simp only [hs] at hk ⊢
   case metaSchema => exact hk
   case scope => exact hk
+  case projection => exact hk
   all_goals first
     | trivial
     | (obtain ⟨E, hq, hE⟩ := hk
@@ -76,6 +78,7 @@ theorem grounded_settled (hq : QuorumMono W) : Sub (Grounded W X wmax cnt) (Sett
   cases hs : (W.info v).schema <;> simp only [hs] at hk ⊢
   case metaSchema => exact hk
   case scope => exact hk
+  case projection => exact hk
   all_goals first
     | trivial
     | (obtain ⟨E, hE, hmem⟩ := hk

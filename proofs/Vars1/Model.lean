@@ -15,7 +15,7 @@ namespace Vars1
 /-- The schema families that §4.1/§4.2 distinguish. Everything else is `other`. -/
 inductive Schema where
   | scope | acceptance | contract | decision | question | verdict
-  | metaSchema | checkpoint | cycleWitness | computation | axiom | other
+  | metaSchema | checkpoint | cycleWitness | computation | axiom | other | projection
   deriving DecidableEq, Repr
 
 /-- The three eviction edge kinds that §4.1 step 3 latches. -/
@@ -26,7 +26,7 @@ inductive Kind where
 /-- The part of a cell that §4 reads. `isLocal` is `origin(c) = scope`
 (intrinsic standard schemas count as local). `ownerPol` is `slots[0] = H_OWNER`
 for contract/decision cells (`false` = `H_PROVISIONAL`). `customPol` is
-`slots[3]` (contract/decision) or `slots[1]` (question) when not `H_EMPTY`.
+`slots[3]` (contract/decision), `slots[1]` (question), or `slots[4]` (projection) when not `H_EMPTY`.
 For a scope cell, `pol0`/`pol1` are `slots[0]`/`slots[1]`.
 `payload` is `H_payload` when it names a cell; `refs` are every cell the cell
 references (all five morphism fields, payload, cell-valued slots). -/

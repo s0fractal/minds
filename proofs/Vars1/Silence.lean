@@ -84,8 +84,15 @@ theorem silence_outside_reads (hext : QuorumExt W) {wmax wmax' : C → List C} {
   have hFo := hF o ho
   have hQo := hQ o ho
   refine ⟨settled_frame hext hw hc hw' hc' he (reads_of_outside hFo hQo h hFo.self he), ?_⟩
-  exact grounded_frame hw hc hw' hc' (fun v hv => h.live v (hQo v hv)) hFo.relies
-    (fun v hv => h.authorized v (hQo v hv)) hFo.wmax (fun v hv hev => reads_of_outside hFo hQo h hv hev) hFo.self
+  refine grounded_frame hw hc hw' hc' (fun v hv => h.live v (hQo v hv)) hFo.relies
+    (fun v hv => h.authorized v (hQo v hv)) hFo.wmax (fun v hv hev => reads_of_outside hFo hQo h hv hev)
+    (fun v hv _ => ?_) hFo.self
+  unfold ProjMet
+  cases hp : (W.info v).customPol with
+  | none => exact Iff.rfl
+  | some p =>
+    simp only
+    rw [hext (witnessEndorsers W X v) (witnessEndorsers W X' v) p (h.endorsers v (hQo v hv))]
 
 /-- **Silence by slack.** If the keys that count through a goal's witnesses other than `q` meet its policy, and those
 witnesses and their keys are the same at both tips, then at each tip the goal is Settled exactly when it is live:
