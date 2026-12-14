@@ -7932,6 +7932,7 @@ class TestVars1Conformance(unittest.TestCase):
         publish()
         answered = fresh_run()
         self.assertEqual([x["verdict"] for x in answered], ["ATTESTED"])
+        settled_r1_tip = git(origin, "rev-parse", "refs/vars/heads/minds")
         git(self.repo_path, "fetch", "-q", str(origin), "+refs/vars/heads/minds:refs/vars/heads/minds")
         repo = V.GitVarsRepo(self.repo_path)
         ch = SmallChain.attach(repo, "minds", mc.governing_scope(repo))
@@ -7948,7 +7949,7 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(fresh_run(), [])
 
         # the chain is rewritten on the remote below what the key sealed, and nothing is waiting for it
-        below = git(origin, "rev-parse", f"{before_rewrite}^")
+        below = settled_r1_tip
         git(origin, "update-ref", "refs/vars/heads/minds", below)
         tip = git(origin, "rev-parse", "refs/vars/heads/minds")
         self.assertEqual(mc.awaiting(fresh_clone(), PK["b"]), [])
@@ -9839,6 +9840,111 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertFalse(l2["settled"][d0.id])
         self.assertFalse(l2["provisional"][d0.id])
         self.assertTrue(l2["provisional"][d1.id])
+
+    def test_146_latest_settled_release_is_verifiable_offline(self) -> None:
+        """Obligation ba1c174a: the newest Settled release gets a covering projection once settled, and
+        offline verification (`verify-attestation`, `verify-frame`, `publish_site`) accepts it with no N+1 release."""
+        import importlib.util
+        import verify.minds_verify as MV
+        ps_spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(ps_spec)
+        ps_spec.loader.exec_module(PS)
+
+        mc = self._minds_chain()
+        main1 = self._commit_files({"claims.json": b'{"claims": []}\n'}, "main1")
+        repo = V.GitVarsRepo(self.repo_path)
+        mc.init(self.repo_path, SK["m"])
+        mc.join(self.repo_path, SK["m"], PK["b"], "github-actions")
+        ok = lambda *a, **kw: (["test_vars1 OK"], True)
+        _, rel1 = mc.release(self.repo_path, SK["m"], main1, ["test_vars1 OK"])
+        did1 = rel1["decision"]
+
+        # Release 1 is unsettled; once witness verifies it, `witness` also emits P_new.
+        done = mc.witness(self.repo_path, SK["b"], "github-actions", checks=ok)
+        self.assertEqual([x["verdict"] for x in done], ["ATTESTED"])
+        lens = repo.lens("minds")
+        self.assertTrue(lens["settled"][did1])
+        cov = mc.covering_projection(repo, did1)
+        self.assertIsNotNone(cov)
+        self.assertNotEqual(cov, rel1["projection"], "covering_projection prefers the post-verdict tip")
+        self.assertFalse(lens["settled"][cov], "one member emitted and sealed P_new; quorum still awaits co-witness")
+        st_mid = mc.status(self.repo_path)
+        self.assertIn(f"minds/release/{main1[:12]}", st_mid["uncovered_settled_releases"])
+
+        # Maintainer co-witnesses via CLI `project --key`: settles P_new and is idempotent on repeat.
+        key_m = self.repo_path / "m.seed"
+        key_m.write_text(SK["m"].hex())
+        with unittest.mock.patch.object(mc, "ROOT", self.repo_path), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = mc._main(["project", "--key", str(key_m)])
+        self.assertEqual(code, 0)
+        res = json.loads(out.getvalue())
+        self.assertIsNone(res["projection"], "did not emit a duplicate projection")
+        self.assertIn(cov.hex(), res["witnessed"])
+        self.assertTrue(repo.lens("minds")["settled"][cov])
+        self.assertEqual(mc.status(self.repo_path)["uncovered_settled_releases"], [])
+        tip_after = repo.ref_commit("minds")
+        self.assertIsNone(mc.project(self.repo_path, SK["m"]), "project is idempotent when settled releases are covered")
+        self.assertEqual(repo.ref_commit("minds"), tip_after)
+
+        # Publish site from the fixture chain (borrowing compiled wasm/verifier/site assets from ROOT_DIR).
+        site_dir = Path(self.tmp.name) / "site_146"
+        site_dir.mkdir()
+        rules_files = {k: ROOT_DIR / p.relative_to(ROOT_DIR) for k, p in PS.RULES_FILES.items()}
+        with unittest.mock.patch.object(PS, "ROOT", self.repo_path), \
+                unittest.mock.patch.object(PS, "RULES_FILES", rules_files), \
+                unittest.mock.patch("shutil.copy", side_effect=lambda src, dst: shutil.copyfile(
+                    ROOT_DIR / "site" / Path(src).name, dst)):
+            # copy verify/minds_verify.mjs via temporary path in self.repo_path
+            (self.repo_path / "verify").mkdir(exist_ok=True)
+            (self.repo_path / "verify" / "minds_verify.mjs").write_bytes((ROOT_DIR / "verify" / "minds_verify.mjs").read_bytes())
+            idx = PS.publish(site_dir)
+        self.assertEqual(idx["projection"]["id"], cov.hex())
+        self.assertEqual(idx["attestation"]["decision"], did1.hex())
+        pub_att = json.loads((site_dir / idx["attestation"]["file"]).read_text())
+        r_att = MV.verify_attestation(pub_att, require=[PK["m"], PK["b"]])
+        self.assertTrue(r_att["accepted"], f"published newest settled release must verify offline: {r_att}")
+
+        # Build signed frame attestation for the same covering projection and check verify-frame accepts it.
+        frame_att = PS.build_frame_attestation(repo, mc.SCOPE, did1, cov)
+        rev = frame_att["revindex"]
+        frame_signed = PS.build_frame_attestation(
+            repo, mc.SCOPE, did1, cov,
+            root_seals=[
+                MV.sign_revindex_root(SK["m"], rev["root"], rev["size"], frame_att["tip"]),
+                MV.sign_revindex_root(SK["b"], rev["root"], rev["size"], frame_att["tip"]),
+            ],
+        )
+        r_frame = MV.verify_frame_attestation(frame_signed, require=[PK["m"], PK["b"]])
+        self.assertTrue(r_frame["accepted"], r_frame)
+
+        # Reverse order on 3-key roster: member c verifies release 2 -> member m runs project -> witness b co-witnesses without running checks.
+        mc.set_threshold(self.repo_path, [SK["m"], SK["b"]], 2)
+        mc.join(self.repo_path, [SK["m"], SK["b"]], PK["c"], "charlie")
+        _, rel2 = mc.release(self.repo_path, SK["m"], "b" * 40, ["test_vars1 OK"])
+        did2 = rel2["decision"]
+        # Before did2 settles, a new unwitnessed projection that omits verdicts (or covers earlier state) cannot beat settled P_new2.
+        mc.verify_release(self.repo_path, SK["c"], did2, "charlie", checks=ok)
+        self.assertTrue(repo.lens("minds")["settled"][did2])
+        p_info = mc.project(self.repo_path, SK["m"])
+        self.assertIsNotNone(p_info["projection"])
+        p2 = bytes.fromhex(p_info["projection"])
+        self.assertEqual(mc.witness(self.repo_path, SK["b"], "github-actions", checks=lambda *a, **kw: self.fail("ran")), [])
+        self.assertTrue(repo.lens("minds")["settled"][p2])
+        self.assertEqual(mc.covering_projection(repo, did2), p2)
+        att2 = json.loads(json.dumps(V.export_attestation(repo, mc.SCOPE, did2, p2)))
+        self.assertTrue(V.verify_attestation(att2, require=[PK["m"]])["accepted"])
+        # Once charlie co-witnesses P2, both [m, c] endorsed did2 AND witnessed P2.
+        mc.project(self.repo_path, SK["c"])
+        att2_c = json.loads(json.dumps(V.export_attestation(repo, mc.SCOPE, did2, p2)))
+        self.assertTrue(V.verify_attestation(att2_c, require=[PK["m"], PK["c"]])["accepted"])
+
+        # Refusal checks: non-roster key is refused, and an unsealed projection whose digests fail recomputation is refused.
+        with self.assertRaisesRegex(V.VarsError, "not on the roster"):
+            mc.project(self.repo_path, b"\x09" * 32)
+        _, rel3 = mc.release(self.repo_path, SK["m"], "c" * 40, ["test_vars1 OK"])
+        with unittest.mock.patch.object(V.GitVarsRepo, "projection_digests", return_value=(b"\xaa" * 32, b"\xbb" * 32)):
+            with self.assertRaisesRegex(V.VarsError, "does not match this host's recomputation"):
+                mc.project(self.repo_path, SK["b"])
 
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
