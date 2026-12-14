@@ -7943,7 +7943,8 @@ class TestVars1Conformance(unittest.TestCase):
         publish()
         fresh_run()
         remembered = git(origin, "rev-parse", ref)
-        self.assertIn(remembered, V.GitVarsRepo(origin).commit_chain(git(origin, "rev-parse", "refs/vars/heads/minds")))
+        tip_after_r2 = git(origin, "rev-parse", "refs/vars/heads/minds")
+        self.assertIn(remembered, V.GitVarsRepo(origin).commit_chain(tip_after_r2))
         before_rewrite = remembered
         # nothing new to answer, on the honest chain: a run is quiet
         self.assertEqual(fresh_run(), [])
@@ -7960,18 +7961,25 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(git(origin, "rev-parse", ref), before_rewrite)
 
         # a key that has answered before starts with its memory, from what the chain shows it sealed
-        git(origin, "update-ref", "refs/vars/heads/minds", before_rewrite)
+        git(origin, "update-ref", "refs/vars/heads/minds", tip_after_r2)
         git(origin, "update-ref", "-d", ref)
         fresh_run()
         read_ref = lambda: subprocess.run(["git", "-C", str(origin), "rev-parse", "--verify", "--quiet", ref],
                                           capture_output=True, text=True).stdout.strip()
         derived = read_ref()
-        self.assertIn(derived, V.GitVarsRepo(origin).commit_chain(before_rewrite))
+        self.assertEqual(derived, before_rewrite)
+        self.assertIn(derived, V.GitVarsRepo(origin).commit_chain(tip_after_r2))
         # and the memory only moves on: at a further tip whose seals name no more, it stays where it was
-        git(origin, "update-ref", ref, before_rewrite)
+        git(self.repo_path, "fetch", "-q", str(origin), "+refs/vars/heads/minds:refs/vars/heads/minds")
+        at2: dict[bytes, bytes] = {}
+        further = ch.axiom("a-further-commit-beyond-sealed-tip", at2)
+        ch.commit(at2, [further], [("m", further)])
+        publish()
+        further_tip = git(origin, "rev-parse", "refs/vars/heads/minds")
+        git(origin, "update-ref", ref, further_tip)
         d = fresh_clone()
         self.assertEqual(mc.witness(d, SK["b"], "bot", checks=ok), [])
-        self.assertEqual(mc.witnessed_tip(d, PK["b"]), before_rewrite)
+        self.assertEqual(mc.witnessed_tip(d, PK["b"]), further_tip)
 
         # who can rewrite the memory with the chain defeats this: named in the spec, and shown here
         git(origin, "update-ref", "refs/vars/heads/minds", below)

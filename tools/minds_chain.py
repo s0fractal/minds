@@ -1975,11 +1975,11 @@ def witness(repo_dir: Path, sk: bytes, name: str, checks=checks_at) -> List[Dict
             continue
         out.append({"decision": d.hex(), "verdict": "ATTESTED" if ok else "INVALID", "commit": commit})
     if pk in roster(repo):
-        project(repo_dir, sk)
+        project(repo_dir, sk, _seed_memory=False)
     return out
 
 
-def project(repo_dir: Path, sk: bytes, force: bool = False) -> Optional[Dict[str, object]]:
+def project(repo_dir: Path, sk: bytes, force: bool = False, _seed_memory: bool = True) -> Optional[Dict[str, object]]:
     """As a roster member: witness unsealed projections naming `sk` (recomputing their digests first) and, if any
     Settled release has no covering projection whose tip settles it (or when `force`), emit and seal a projection at the
     current tip so the latest Settled release is offline-verifiable without waiting for the next release. Idempotent:
@@ -1994,9 +1994,10 @@ def project(repo_dir: Path, sk: bytes, force: bool = False) -> Optional[Dict[str
     keys = roster(repo)
     if pk not in keys:
         raise V.VarsError("this key is not on the roster; a member must `join` it first")
-    sealed_here = {V.parse_utf8(atoms[cells[x.h_target].slots[0]]) for x in seals.values()
-                   if x.actor_pubkey == pk and x.h_target in cells and cells[x.h_target].h_schema == V.H_SCHEMA["projection"]}
-    remember_witnessed(repo_dir, repo, pk, tip, sealed_here)
+    if _seed_memory:
+        sealed_here = {V.parse_utf8(atoms[cells[x.h_target].slots[0]]) for x in seals.values()
+                       if x.actor_pubkey == pk and x.h_target in cells and cells[x.h_target].h_schema == V.H_SCHEMA["projection"]}
+        remember_witnessed(repo_dir, repo, pk, tip, sealed_here)
     to_witness = _unsealed_projections(repo, atoms, cells, seals, pk)
     uncovered = uncovered_settled_releases(repo, require_witnessed=False)
     new_atoms: Dict[bytes, bytes] = {}
