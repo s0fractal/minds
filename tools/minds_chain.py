@@ -51,6 +51,9 @@ with one that has the commit's own installed (`interpreter_for`).
                                               # as a member: verify-release every release awaiting your key
                                               # (the GitHub Actions witness, .github/workflows/witness.yml); with
                                               # --checks-from, from precheck's lines, running no release's code
+    tools/minds_chain.py project --key FILE [--force]
+                                              # as a member: witness unsealed projections naming your key and emit a
+                                              # covering projection at the tip if any settled release lacks one
     tools/minds_chain.py precheck --pubkey HEX --out FILE
                                               # with no key: run the checks of every release awaiting HEX, write lines
     tools/minds_chain.py show                # releases and projections with their status
@@ -537,6 +540,33 @@ def check_cells(atoms: Dict[bytes, bytes], prefix: str, checks: List[str], sha: 
             for i, line in enumerate(checks)]
 
 
+def _build_projection_cell(repo: V.GitVarsRepo, atoms: Dict[bytes, bytes], tip: str, quorum: bytes) -> V.Cell:
+    h_in, h_state = repo.projection_digests(SCOPE, tip)
+    tip_rules = V.chain_rules(SCOPE, repo.chain_deltas(repo.commit_chain(tip)))  # the rules of the tip's epoch
+    return V.Cell(
+        h_schema=V.H_SCHEMA["projection"],
+        h_slot_name=_put(atoms, V.atom_utf8(f"{SCOPE}/projection/{tip[:12]}")),
+        h_payload=V.H_EMPTY,
+        slots=(_put(atoms, V.atom_utf8(tip)), tip_rules, h_in, h_state, quorum),
+    )
+
+
+def _unsealed_projections(repo: V.GitVarsRepo, atoms: Dict[bytes, bytes], cells: Dict[bytes, V.Cell],
+                          seals: Dict[bytes, V.Seal], pk: bytes) -> List[bytes]:
+    sealed_by_me = {x.h_target for x in seals.values() if x.actor_pubkey == pk}
+    witness = []
+    for cid, c in sorted(cells.items()):
+        if c.h_schema != V.H_SCHEMA["projection"] or cid in sealed_by_me:
+            continue
+        _, hv = V.parse_pol1(atoms[c.slots[4]])
+        if pk not in V.parse_hvec(atoms[hv], require_sorted=True):
+            continue
+        if repo.projection_digests(SCOPE, V.parse_utf8(atoms[c.slots[0]])) != (c.slots[2], c.slots[3]):
+            raise V.VarsError(f"projection {cid.hex()[:12]} does not match this host's recomputation")
+        witness.append(cid)
+    return witness
+
+
 def release(repo_dir: Path, sk: bytes, main_sha: str, checks: List[str],
             siblings: Optional[Dict[str, str]] = None, profile: Optional[str] = None) -> Tuple[str, Dict[str, bytes]]:
     """Record a release of `main_sha`: a decision stating it and the checks, the maintainer's ATTESTED verdict on it,
@@ -579,14 +609,7 @@ def release(repo_dir: Path, sk: bytes, main_sha: str, checks: List[str],
         h_attests=_put(atoms, V.atom_hvec([decision.id])),
         slots=(V.H_EMPTY, V.H_ATTESTED, _put(atoms, V.atom_utf8("minds-maintainer"))),
     )
-    h_in, h_state = repo.projection_digests(SCOPE, tip)
-    tip_rules = V.chain_rules(SCOPE, repo.chain_deltas(repo.commit_chain(tip)))  # the rules of the tip's epoch
-    projection = V.Cell(
-        h_schema=V.H_SCHEMA["projection"],
-        h_slot_name=_put(atoms, V.atom_utf8(f"{SCOPE}/projection/{tip[:12]}")),
-        h_payload=V.H_EMPTY,
-        slots=(_put(atoms, V.atom_utf8(tip)), tip_rules, h_in, h_state, quorum),
-    )
+    projection = _build_projection_cell(repo, atoms, tip, quorum)
     cells = [*grounds, decision, verdict, projection]
     c = repo.build_candidate_commit(SCOPE, atoms, cells, [V.Seal.sign(sk, x.id, s) for x in cells], parent_commit=tip)
     admit_sealing(repo_dir, repo, V.ed25519_pubkey(sk), tip, c, [tip])
@@ -1000,7 +1023,9 @@ def next_acts(repo_dir: Path, actor: Optional[str] = None) -> Dict[str, object]:
         if L["settled"].get(d) and t.judged(d):
             m = len(L["endorsers"][d]) - L["evaluators"][d][0]
             margins[m] = margins.get(m, 0) + 1
+    uncovered = [t.name(d) for d in uncovered_settled_releases(t.repo, require_witnessed=True, lens=L)]
     return {"tip": t.tip, "keys": [t.who(k) for k in keys], "considered": len(menu), "waiting": waiting,
+            "uncovered_settled_releases": uncovered,
             "margins": {str(m): n for m, n in sorted(margins.items())}, "acts": rows}
 
 
@@ -1035,6 +1060,9 @@ def next_text(doc: Dict[str, object], top: int = 12) -> str:
     for (act, who, what), names in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
         shown = ", ".join(names[:3]) + (f", ... ({len(names)})" if len(names) > 3 else "")
         out.append(f"  {act} by {who}: {len(names)} act(s), each {what} of one cell: {shown}")
+    if doc.get("uncovered_settled_releases"):
+        out.append("Settled releases awaiting a witnessed covering projection (`project --key FILE`): "
+                   + ", ".join(doc["uncovered_settled_releases"]))
     if doc["margins"]:
         out.append("Settled contracts and decisions by margin (keys counted beyond the threshold): " +
                    ", ".join(f"{m}: {n}" for m, n in doc["margins"].items())
@@ -1186,6 +1214,8 @@ def status(repo_dir: Path, main: str = "main") -> Dict[str, object]:
         "unverifiable": [r["name"] for r in releases if r.get("unreproducible")],
         "proposals": proposals_state(repo_dir, keys),
         "unwitnessed_projections": projections,
+        "uncovered_settled_releases": [V.parse_utf8(atoms[cells[d].h_slot_name])
+                                       for d in uncovered_settled_releases(repo, require_witnessed=True, lens=lens)],
         "rules_changes": len(evidence(repo_dir)["changes"]),
         "claims_at_main": dict(sorted(debt.items())),
     }
@@ -1215,22 +1245,72 @@ def proposals_state(repo_dir: Path, keys) -> List[Dict[str, object]]:
     return out
 
 
+def _tip_settled(repo: V.GitVarsRepo, tip: str, cache: Optional[Dict[str, Dict[bytes, bool]]] = None) -> Dict[bytes, bool]:
+    if cache is not None and tip in cache:
+        return cache[tip]
+    got = repo.lens(SCOPE, tip)["settled"]
+    if cache is not None:
+        cache[tip] = got
+    return got
+
+
+def settled_at_tip(repo: V.GitVarsRepo, tip: str, decision_id: bytes,
+                   cache: Optional[Dict[str, Dict[bytes, bool]]] = None) -> bool:
+    """Whether `decision_id` is already Settled at `tip` (so its settling verdicts lie in that tip's input)."""
+    return bool(_tip_settled(repo, tip, cache).get(decision_id))
+
+
+def uncovered_settled_releases(repo: V.GitVarsRepo, require_witnessed: bool = False,
+                               lens: Optional[Dict[str, object]] = None) -> List[bytes]:
+    """Settled release decisions at the tip that no projection (or no Settled projection when
+    `require_witnessed`) covers at a tip where the release is already Settled."""
+    tip = repo.ref_commit(SCOPE)
+    if tip is None:
+        return []
+    chain = repo.commit_chain(tip)
+    chain_pos = {c: idx for idx, c in enumerate(chain)}
+    L = repo.lens(SCOPE) if lens is None else lens
+    cells, atoms, settled = L["cells"], L["atoms"], L["settled"]
+    proj_tips = set()
+    for cid, c in cells.items():
+        if c.h_schema != V.H_SCHEMA["projection"]:
+            continue
+        if require_witnessed and not settled.get(cid):
+            continue
+        ptip = V.parse_utf8(atoms[c.slots[0]])
+        if ptip in chain_pos:
+            proj_tips.add(ptip)
+    ordered_tips = sorted(proj_tips, key=chain_pos.__getitem__, reverse=True)
+    tip_cache: Dict[str, Dict[bytes, bool]] = {}
+    uncovered = []
+    for cid, c in cells.items():
+        if c.h_schema != V.H_SCHEMA["decision"] or not settled.get(cid):
+            continue
+        if not V.parse_utf8(atoms[c.h_slot_name]).startswith(f"{SCOPE}/release/"):
+            continue
+        if not any(settled_at_tip(repo, ptip, cid, tip_cache) for ptip in ordered_tips):
+            uncovered.append(cid)
+    return sorted(uncovered)
+
+
 def covering_projection(repo: V.GitVarsRepo, decision_id: bytes) -> Optional[bytes]:
     """The latest projection whose tip already holds `decision_id` (so its statuses cover it), preferring one that is
-    witnessed (Settled), if any."""
+    witnessed (Settled) and whose tip already settles `decision_id`, if any."""
     chain = repo.commit_chain(repo.ref_commit(SCOPE))
     atoms, cells, _ = repo.read_cas_tree(chain[-1])
     settled = repo.lens(SCOPE)["settled"]
-    best: Optional[Tuple[bool, int, bytes]] = None
+    chain_pos = {c: idx for idx, c in enumerate(chain)}
+    tip_cache: Dict[str, Dict[bytes, bool]] = {}
+    best: Optional[Tuple[bool, bool, int, bytes]] = None
     for cid, c in cells.items():
         if c.h_schema != V.H_SCHEMA["projection"]:
             continue
         tip = V.parse_utf8(atoms[c.slots[0]])
-        if tip in chain and decision_id in repo.read_cas_tree(tip)[1]:
-            key = (bool(settled.get(cid)), chain.index(tip), cid)
+        if tip in chain_pos and decision_id in repo.read_cas_tree(tip)[1]:
+            key = (bool(settled.get(cid)), settled_at_tip(repo, tip, decision_id, tip_cache), chain_pos[tip], cid)
             if best is None or key > best:
                 best = key
-    return None if best is None else best[2]
+    return None if best is None else best[3]
 
 
 # Every rules module a commit may carry: the path whose presence says it carries it, the crate directory, cargo's
@@ -1656,19 +1736,9 @@ def verify_release(repo_dir: Path, sk: bytes, decision_id: bytes, name: str,
         raise V.VarsError("this key is not on the roster; a member must `join` it first (or verify-release --outside)")
     new, grounds, verdict, ok, lines = _judge(repo_dir, repo, atoms, cells, decision_id, name, checks)
     s = governing_scope(repo)
-    sealed_by_me = {x.h_target for x in seals.values() if x.actor_pubkey == pk}
     if verdict.id in cells:
         raise V.VarsError("this member already recorded this verdict")
-    witness = []
-    for cid, c in sorted(cells.items()):
-        if c.h_schema != V.H_SCHEMA["projection"] or cid in sealed_by_me:
-            continue
-        _, hv = V.parse_pol1(atoms[c.slots[4]])
-        if pk not in V.parse_hvec(atoms[hv], require_sorted=True):
-            continue
-        if repo.projection_digests(SCOPE, V.parse_utf8(atoms[c.slots[0]])) != (c.slots[2], c.slots[3]):
-            raise V.VarsError(f"projection {cid.hex()[:12]} does not match this host's recomputation")
-        witness.append(cid)
+    witness = _unsealed_projections(repo, atoms, cells, seals, pk)
     c = repo.build_candidate_commit(SCOPE, new, [*grounds, verdict],
                                     [V.Seal.sign(sk, x, s) for x in [*(g.id for g in grounds), verdict.id, *witness]],
                                     parent_commit=tip)
@@ -1904,7 +1974,56 @@ def witness(repo_dir: Path, sk: bytes, name: str, checks=checks_at) -> List[Dict
             out.append({"decision": d.hex(), "verdict": "UNREPRODUCIBLE", "commit": None, "why": str(e)})
             continue
         out.append({"decision": d.hex(), "verdict": "ATTESTED" if ok else "INVALID", "commit": commit})
+    if pk in roster(repo):
+        project(repo_dir, sk, _seed_memory=False)
     return out
+
+
+def project(repo_dir: Path, sk: bytes, force: bool = False, _seed_memory: bool = True) -> Optional[Dict[str, object]]:
+    """As a roster member: witness unsealed projections naming `sk` (recomputing their digests first) and, if any
+    Settled release has no covering projection whose tip settles it (or when `force`), emit and seal a projection at the
+    current tip so the latest Settled release is offline-verifiable without waiting for the next release. Idempotent:
+    returns None and writes nothing when nothing needs sealing or projecting."""
+    pk = V.ed25519_pubkey(sk)
+    repo = V.GitVarsRepo(repo_dir)
+    tip = repo.ref_commit(SCOPE)
+    if tip is None:
+        raise V.VarsError("run `init` first")
+    refuse_a_fork(repo_dir, pk, tip)
+    atoms, cells, seals = repo.read_cas_tree(tip)
+    keys = roster(repo)
+    if pk not in keys:
+        raise V.VarsError("this key is not on the roster; a member must `join` it first")
+    if _seed_memory:
+        sealed_here = {V.parse_utf8(atoms[cells[x.h_target].slots[0]]) for x in seals.values()
+                       if x.actor_pubkey == pk and x.h_target in cells and cells[x.h_target].h_schema == V.H_SCHEMA["projection"]}
+        remember_witnessed(repo_dir, repo, pk, tip, sealed_here)
+    to_witness = _unsealed_projections(repo, atoms, cells, seals, pk)
+    uncovered = uncovered_settled_releases(repo, require_witnessed=False)
+    new_atoms: Dict[bytes, bytes] = {}
+    new_cells: List[V.Cell] = []
+    named_tips = [V.parse_utf8(atoms[cells[x].slots[0]]) for x in to_witness]
+    if uncovered or force:
+        quorum = _policy(new_atoms, majority(len(keys)), keys)
+        candidate = _build_projection_cell(repo, new_atoms, tip, quorum)
+        if candidate.id not in cells:
+            new_cells.append(candidate)
+            named_tips.append(tip)
+        else:
+            new_atoms.clear()
+    if not to_witness and not new_cells:
+        return None
+    s = governing_scope(repo)
+    targets = [*to_witness, *(c.id for c in new_cells)]
+    commit = repo.build_candidate_commit(SCOPE, new_atoms, new_cells,
+                                         [V.Seal.sign(sk, x, s) for x in targets], parent_commit=tip)
+    admit_sealing(repo_dir, repo, pk, tip, commit, named_tips)
+    return {
+        "commit": commit,
+        "projection": new_cells[0].id.hex() if new_cells else None,
+        "witnessed": [x.hex() for x in to_witness],
+        "covered_releases": [d.hex() for d in uncovered],
+    }
 
 
 # The cosigner. At an admission threshold of 2 a rotation of the scope needs a second member's seal (§3 check 3). The
@@ -2313,6 +2432,11 @@ def _main(argv: List[str]) -> int:
         print(json.dumps(done, indent=2))
         # ANSWERED_BEFORE is the member's to answer; UNREPRODUCIBLE is no failure of the release, and waits as it is
         return 1 if any(x["verdict"] == "INVALID" for x in done) else 0
+    if cmd == "project" and len(argv) in (3, 4) and argv[1] == "--key" and argv[3:] in ([], ["--force"]):
+        sk = bytes.fromhex(Path(argv[2]).read_text().strip())
+        got = project(repo_dir, sk, force="--force" in argv[3:])
+        print(json.dumps({"noop": True} if got is None else got, indent=2))
+        return 0
     if cmd == "shadow" and len(argv) in (2, 4) and argv[2:3] in ([], ["--out"]):
         doc = json.dumps(shadow(repo_dir, bytes.fromhex(argv[1])), indent=2)
         if len(argv) == 4:
