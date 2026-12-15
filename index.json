@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "9821b0549495b8b385ffe1a15b22e0beaf901d68",
+  "main": "af821f7c89ef8478dd5fd200898b0226f659b0f5",
   "file": "minds_verify.mjs",
   "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  },
@@ -1702,8 +1702,8 @@
   },
   "main_drift": {
    "release_commit": "f9ed4d8ff85381da13fa48ba310a7c8d2aa5f2d5",
-   "main_head": "9821b0549495b8b385ffe1a15b22e0beaf901d68",
-   "commits_ahead": 63,
+   "main_head": "af821f7c89ef8478dd5fd200898b0226f659b0f5",
+   "commits_ahead": 70,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
@@ -1746,7 +1746,7 @@
     "assurance.spec-coverage",
     "assurance.statement-tail"
    ],
-   "claims_touched_count": 72,
+   "claims_touched_count": 86,
    "does_not_establish": "Commits ahead and touched claims count changes on main since the attested release commit; untouched claims on main are not re-verified until a witness attests main's commit."
   }
  }
