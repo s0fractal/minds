@@ -2,17 +2,17 @@
  "format": "minds.published-bundles@1",
  "about": "The latest release of s0fractal/minds and the projection that covers it, as published by tools/publish_site.py. The names and the roster are the publisher's word: pin the keys you trust.",
  "chain": "refs/vars/heads/minds",
- "chain_tip": "324248ef20d13efdc227ffa0185f08b4f53b64ae",
- "published": "2026-12-15T08:53:29Z",
+ "chain_tip": "85d7c7c26df9bc7c80ae574116bd01d82abc10db",
+ "published": "2026-12-15T19:45:34Z",
  "projection": {
-  "id": "acff7bc781ca87518cbadea9b2625e6d62803768e5511df103b0dac789454bd5",
-  "tip": "36d125f73d509ec2c9005dab58f57786ec7498c6",
+  "id": "9cbe9418f347054dfdbd4facd505ceec86ef9f110587376dd0487a746fc8a2e6",
+  "tip": "324248ef20d13efdc227ffa0185f08b4f53b64ae",
   "witnesses": [
    "1593c6d191e50a64b5f3982a3053d8703992fa64052395a0c70188cff648d0e4",
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
-  "file": "bundles/projection-acff7bc781ca87518cbadea9b2625e6d62803768e5511df103b0dac789454bd5.json",
-  "sha256": "7dc485ed6ba3959a3b496d1ec2640f07dcef693efaeebac1f59188fd4df57ef5"
+  "file": "bundles/projection-9cbe9418f347054dfdbd4facd505ceec86ef9f110587376dd0487a746fc8a2e6.json",
+  "sha256": "c92b2ee7a4cf80d2616023bd1a175db28e31c4bd2028dd245d1c1d3f1c3b7adb"
  },
  "attestation": {
   "decision": "2919ee4776852db89f4927da08f10b6aabee8d7dfa60f6b09606e368c7a953de",
@@ -22,16 +22,16 @@
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
   "file": "bundles/attestation-2919ee4776852db89f4927da08f10b6aabee8d7dfa60f6b09606e368c7a953de.json",
-  "sha256": "1efebd1f8a0f99cb831e37a2df3898531affbadb823ab32dbd3d014d235dbfe5"
+  "sha256": "704dbb1884b874851b253f91f22c48583e68c0947a257b74f9ac6df470b59461"
  },
  "frame_attestation": {
   "decision": "2919ee4776852db89f4927da08f10b6aabee8d7dfa60f6b09606e368c7a953de",
-  "revindex_root": "d82720f7eb0a726b5e91da60c1b4818eb4b1b7aa4dda50961e8114566bce01bd",
-  "revindex_size": 1257,
+  "revindex_root": "88d92424e487fa38b37221824e08e6d6d39d01266f747028182227342341db5f",
+  "revindex_size": 1258,
   "root_signed": false,
   "bytes": 60488,
   "file": "bundles/frame-2919ee4776852db89f4927da08f10b6aabee8d7dfa60f6b09606e368c7a953de.json",
-  "sha256": "d9a166379e0d65857d2fa2950642bf7f0e24b203fff9274992c626be62c2bf45"
+  "sha256": "565274a001e629a19e51e88e2572ce00765ff55c7a01e9b66ab39ae4f7e6477f"
  },
  "roster": [
   {
