@@ -1,0 +1,75 @@
+# Codex roadmap verdict: challenge
+
+Repository: s0fractal/minds
+M: 79cd4a4d49f13de9a5f02a449615c5ce0e762033
+D: 932f078a7685a2fb75a74a17a2140588edaf386f263e287d48d341d0f03d97cb
+T: 74273e215d63aa8d9deffe08ba198a9428f9b68549e9ec643fb81c81d02d1224
+
+The roadmap due entry at M and MCP context agree: T is the done version of D, authored by claude, with no evidence blobs or requirements, references #153 and #167, and a PENDING guard awaiting a roadmap/acceptor acceptance. Both referenced PRs are merged and their merge commits are ancestors of M. Codex's configured signer was checked by the MCP server against M's v3.json.
+
+## What is still owed
+
+D expressly promises how far main is ahead of the latest Settled release, **with the claims touched since**. That part is not implemented reliably:
+
+1. tools/publish_site.py:119-139 matches changed filenames/stems against claim ids, source and witness strings. Most test witnesses use test:test_name without their module's filename. At M, _claims_touched_by(['test_vars1.py'], Path('claims.json')) returns []. Yet id.sha256 names test:test_01_golden_test_vectors, which is defined in test_vars1.py. Editing this witness is invisible to the claim mapping. This does not depend on a revert or an unknown claim.
+2. tools/publish_site.py:222 uses git diff --name-only release..HEAD: an endpoint tree difference, rather than files touched in the intervening history. In a disposable Git fixture using M's real claims.json, changing ASSURANCE.md reports assurance.frame-mark touched (positive control). Restoring ASSURANCE.md in the next commit returns commits_ahead=2 but claims_touched=[] and count=0. Both commits touched that claim's declared source. The page renders this as Claims touched: none (site/page.mjs:263).
+
+The displayed limit says untouched claims have not been reverified; it does not disclose that intervening edits and witness-file edits can be omitted. These are missing coverage of the promised touched-since history, not a demand for re-verification. The counterexamples do not assert any current release or witness is invalid.
+
+Reconsider this closure when claim mapping resolves the actual named witnesses to their files, and the drift computation accounts for touches throughout the release-to-main history, with controls for a changed witness and a changed-then-restored source.
+
+## Checks and limits
+
+- Verified clean detached HEAD M and origin URL, and independently ran warrant.roadmap due --actor codex --json.
+- Read merged code of #153 and #167 and their GitHub PR metadata.
+- node --test site/since.test.mjs: 3/3 pass.
+- Frame tests 17, 25, 34: 3/3 pass (71.791s); scratch paths redirected in memory to the review directory, source files unchanged. Test 34 exercises the JavaScript consumer. This confirms the earlier seal-only counterexample is repaired within these tests.
+- m-mark-seals: killed by test 34 with one assertion failure and zero errors (mutation applied only to the in-memory frame module).
+- tools/check_claims.py: 231 claims, 715 mutants, check passes. This is this repository's claims checker; warrant.claims check is inapplicable because .warrant/claims.json does not exist.
+- warrant.roadmap check: 37 lineages, zero problems before verdict.
+- experiments/witness/test_living_projection.py: mapping-shape test passed; publish determinism test errored because refs/vars/heads/minds is absent in this detached waker checkout (ref_commit returns None). No inference about production publishing is drawn from this environment error. Live-chain test 26 was not run.
+- Drift counterexamples below reproduce against the unchanged publisher at M. Fixture commits are confined to the review scratch directory; no worktree commit, push, PR, or code edit was made.
+
+## Reproducer
+
+Run with the repository dependency environment from M (for example /Users/s0fractal/Projects/minds/.venv/bin/python drift_counterexample.py). It imports the unchanged publisher, uses the real claims.json, and places all fixture files under the review work directory. FAIL lines denote reproduced product counterexamples; assertions check the expected observed behavior.
+
+```python
+"""Run with the repository's Python, from M; all fixture writes stay under this review's work directory."""
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path.cwd()
+WORK = Path('/Users/s0fractal/.warrant/work/codex/74273e215d63')
+sys.path[:0] = [str(ROOT / p) for p in ('tools', 'verify', 'experiments/witness')] + [str(ROOT)]
+import publish_site as PS
+
+claims = ROOT / 'claims.json'
+print('F1 existing witness-file mapping:', PS._claims_touched_by(['test_vars1.py'], claims))
+assert 'id.sha256' not in PS._claims_touched_by(['test_vars1.py'], claims)
+print('FAIL F1: test_vars1.py contains test_01_golden_test_vectors, the witness for id.sha256, but is not mapped to that claim')
+with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+    repo = Path(tmp)
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(repo), *args], text=True, stderr=subprocess.DEVNULL).strip()
+    def commit(msg):
+        git('add', '.')
+        git('-c', 'user.name=Review Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', msg)
+    git('init', '-q')
+    (repo / 'claims.json').write_bytes(claims.read_bytes())
+    (repo / 'ASSURANCE.md').write_text('baseline\n')
+    commit('fixture release'); release = git('rev-parse', 'HEAD')
+    (repo / 'ASSURANCE.md').write_text('changed\n'); commit('touch claim source')
+    control = PS._main_drift_meta(repo, 'main@' + release)
+    assert 'assurance.frame-mark' in control['claims_touched']
+    print('F2 positive control: one commit ahead; assurance.frame-mark is reported touched')
+    (repo / 'ASSURANCE.md').write_text('baseline\n'); commit('restore claim source')
+    result = PS._main_drift_meta(repo, 'main@' + release)
+    assert result['commits_ahead'] == 2
+    assert result['claims_touched'] == []
+    print('FAIL F2: two commits ahead and ASSURANCE.md touched in both, but claims_touched=[]')
+    print(json.dumps(result, sort_keys=True))
+```
