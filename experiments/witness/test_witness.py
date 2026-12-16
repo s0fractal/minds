@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 
@@ -1786,6 +1787,28 @@ class T(unittest.TestCase):
                     py_dirty = DX.dirty(DX.Up(Ti, gr), atoms, cells, seals)
                     self.assertEqual(ln_dirty, py_dirty, (i, j, gr))
 
+    def test_33_lean_exec_frame_and_delta_match_python_on_any_graph(self):
+        """The same three answers on random graphs handed to `frame.py` and `delta.py` directly, not through the gate:
+        cells of every kind with any edges between them, verdicts that share a checkpoint no cell holds, payloads that
+        are gone, foreign cells, waiting rotations, and commits that touch any of it."""
+        need_exec(self)
+        touched = collections.Counter()
+        for seed in range(1500):
+            T, new, seals = random_graph(seed)
+            order, cidx, fparts = encode_frame_facts(T, T.V)
+            dparts = encode_delta_facts(T, cidx, T.atoms, new, seals, T.V)
+            for gr in (False, True):
+                dirty = lean_exec_dirty(order, fparts, dparts, gr)
+                self.assertEqual(dirty, DX.dirty(DX.Up(T, gr), T.atoms, new, seals), (seed, gr))
+                for d in (x for x in order if FR.evaluated(T.V, T.cells[x])):
+                    py = FR.frame(T, d, gr)
+                    ln = lean_exec_frame(order, cidx, fparts, d, gr)
+                    self.assertEqual(ln, {k: py[k] for k in ln}, (seed, gr, d))
+                    hit = FR.touches(T, py, T.atoms, new, seals) is not None
+                    self.assertEqual(d in dirty, hit, (seed, gr, d))
+                    touched[hit] += 1
+        self.assertGreater(min(touched[True], touched[False]), 1000)
+
     def test_24_a_fraud_proof_carries_its_own_evidence(self):
         """`portable` puts into `refute`'s proof the git objects from the tip's commit down to the object it names (and
         to the edge list that object's field names), and `judge_portable` decides it from the signed root and the tip's
@@ -1908,6 +1931,53 @@ def dirty_pairs(test, Ts, per, schemas=("contract", "decision", "question"), sta
                 seen["dirty"] += len(dirt)
                 seen["clean"] += len(subjects) - len(dirt)
     return seen
+
+
+class _OwnAtoms(dict):
+    """Atoms of a random graph: an edge field holds the list of cells itself, so it is its own atom."""
+
+    def __contains__(self, h) -> bool:
+        return True
+
+    def __missing__(self, h):
+        return h
+
+
+def random_graph(seed: int):
+    """(a tip, new cells, new seals) with any edges between cells of any kind: what `frame.py` and `delta.py` read of a
+    store, without a store. The `V` of the tip names the schemas and reads an edge field as the list it is."""
+    rnd = random.Random(seed)
+    kinds = ("contract", "decision", "question", "verdict", "acceptance", "scope", "axiom")
+    v = types.SimpleNamespace(H_EMPTY=b"", H_META_SCHEMA=b"meta", H_SCHEMA={k: k.encode() for k in kinds},
+                              parse_hvec=lambda atom, require_sorted=True: list(atom))
+    n, dens = rnd.randint(1, 12), rnd.choice((.15, .3, .6))
+    ids = [b"%04d" % i for i in range(n)]
+    names = [rnd.choice(ids), rnd.choice(ids), b"ghost1", b"ghost2", b""]
+
+    def edges(p: float):
+        return tuple(sorted({rnd.choice(ids) for _ in range(rnd.randint(1, 2))})) if rnd.random() < p else b""
+
+    def cell(schemas):
+        schema = rnd.choice(schemas)
+        return types.SimpleNamespace(
+            h_schema=schema, h_attests=edges(dens), h_relies=edges(dens), h_invalidates=edges(dens / 3),
+            h_retires=edges(dens / 3), h_supersedes=edges(dens / 3),
+            h_payload=rnd.choice(ids) if rnd.random() < .8 else b"gone",
+            slots=(rnd.choice(names) if schema == b"verdict" else b"", rnd.choice((b"", b"pol")),
+                   rnd.choice((b"R0", b"R0", b"R1")), rnd.choice((b"", b"pol"))))
+
+    schemas = [k.encode() for k in kinds] + [b"verdict", b"verdict", b"meta"]
+    cells = {x: cell(schemas) for x in ids}
+    foreign = {x for x in ids if rnd.random() < .07}
+    w = rnd.random()
+    T = types.SimpleNamespace(V=v, cells=cells, tip=f"graph-{seed}", governing=ids[0], atoms=_OwnAtoms(),
+                              waiting=None if w < .8 else (0, 0, w > .95), is_local=lambda x: x not in foreign,
+                              hv=lambda h: list(h))
+    # A new scope cell dirties every frame that falls back, so few commits here bring one.
+    new = {b"n%d" % i: cell(schemas if rnd.random() < .2 else [s for s in schemas if s != b"scope"])
+           for i in range(rnd.randint(0, 2))}
+    seals = {b"s0": types.SimpleNamespace(h_target=rnd.choice(ids))} if rnd.random() < .5 else {}
+    return T, new, seals
 
 
 def random_walk(seed: int, rules: bytes, thr: int, steps: int):

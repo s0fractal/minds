@@ -4,7 +4,7 @@ import Vars1.Delta
 # Executable Frame & Delta oracle (`frame.py` and `delta.py`)
 
 Pure functional Lean 4 implementation of witness frames (`frame.py:frame`, `touches`) and
-the reverse delta walk (`delta.py:Up`, `dirty`), designed for `O(n + |E|)` array-speed execution
+the reverse delta walk (`delta.py:Up`, `dirty`), over arrays built in one pass, for execution
 over the live `refs/vars/heads/minds` chain while keeping clean relational equivalences in
 `Vars1/ExecFrameProof.lean`.
 
@@ -76,7 +76,10 @@ structure FrameFacts.Valid (F : FrameFacts) : Prop where
   evict : ∀ w t, w < F.n → t ∈ (F.cell w).evict → t < F.n
   supersedes : ∀ w y, w < F.n → y ∈ (F.cell w).supersedes → y < F.n
 
-/-! ## Generic `O(n + |E|)` array closure and adjacency builders -/
+/-! ## Generic array closure and adjacency builders
+
+The builders read each edge once. `clos` passes over every cell and edge until nothing changes, at most `n` times, so a
+chain of `n` cells costs `n²`; `frame.py` walks a worklist and reads each edge once. -/
 
 /-- Push `(x, y)` pairs so `acc[y]` collects every `x` pointing to `y`. -/
 def addEdgesGo : List (Nat × Nat) → Array (List Nat) → Array (List Nat)
@@ -187,7 +190,7 @@ def RawEvalRel (F : FrameFacts) (u v : Nat) : Prop :=
   u < F.n ∧ v < F.n ∧ (F.cell v).isEval = true ∧
     ∃ a, Opt (JRel F) u a ∧ RTC (RelRel F) a v
 
-/-! ## Precomputed index structure for fast `O(n + |E|)` execution -/
+/-! ## Index arrays, built once per tip -/
 
 /-- Forward & reverse index arrays built once per `FrameFacts`. -/
 structure FrameIndex where
@@ -367,7 +370,8 @@ def execUpLiftArr (F : FrameFacts) (ix : FrameIndex) (grounded : Bool) (seedMask
   let evalSeed := mkBoolArr F.n fun v => seedMask.getD v false && (F.cell v).isEval
   if grounded then upEvalCloseLoop F ix F.n evalSeed else evalSeed
 
-/-- Compute `dirty` via batched linear-time reverse closure (`O(n + |E|)` total!). -/
+/-- Compute `dirty` with one batched reverse closure per step (and, for Grounded, up to the fixed point of `EvalRel`),
+not one per new object. -/
 def execDirtyWith (F : FrameFacts) (ix : FrameIndex) (grounded : Bool) (D : DeltaFacts) : Array Bool :=
   if F.rulesWaiting || D.newScopeRulesChange then
     mkBoolArr F.n fun v => (F.cell v).isEval
