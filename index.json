@@ -2,36 +2,36 @@
  "format": "minds.published-bundles@1",
  "about": "The latest release of s0fractal/minds and the projection that covers it, as published by tools/publish_site.py. The names and the roster are the publisher's word: pin the keys you trust.",
  "chain": "refs/vars/heads/minds",
- "chain_tip": "8354d7f83b3c23ec4af765ab0b30cc6097d9e617",
- "published": "2026-12-16T21:35:53Z",
+ "chain_tip": "10728d64b777cd6cec4d4e6aae8dcc6f3aeeefb8",
+ "published": "2026-12-16T21:36:14Z",
  "projection": {
-  "id": "391522680bfb305840fc765f359a60360483aa63de51c2197ec18600fe1fa418",
-  "tip": "85d7c7c26df9bc7c80ae574116bd01d82abc10db",
+  "id": "38a1153977c1a486355006e9d6016ac4ea2debf2a46652c6eec98d754c32d27e",
+  "tip": "028990381d1bb9bb3b8d23bf73a0171d65633256",
   "witnesses": [
    "1593c6d191e50a64b5f3982a3053d8703992fa64052395a0c70188cff648d0e4",
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
-  "file": "bundles/projection-391522680bfb305840fc765f359a60360483aa63de51c2197ec18600fe1fa418.json",
-  "sha256": "b39c1e6a00e13d033ff6a273e1b7206bd0f8f048a8c6977bc391d958effdaa78"
+  "file": "bundles/projection-38a1153977c1a486355006e9d6016ac4ea2debf2a46652c6eec98d754c32d27e.json",
+  "sha256": "987d50e19a44c7990d8cea589540fefea4594ec07a2aed41c73ed116a8f9a530"
  },
  "attestation": {
-  "decision": "8533cd94defa35d5fa3d301ff895510bef02d3b23aee78a457d49b2473a74b05",
-  "statement": "minds release main@af821f7c89ef8478dd5fd200898b0226f659b0f5 rules@1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e; checks: lake build OK; lake build vars1exec OK; lake build vars1fold OK; lake build vars1cycle OK; lake build Vars1Sigma OK; test_vars1 OK; test_vars1_props OK; lake build vars1witness OK; experiments/witness OK; kernel rebuild hashes to H_LENS_KERNEL OK; kernel2 rebuild hashes to H_LENS_KERNEL_V2 OK; kernel/lens1b.wasm rebuild hashes to H_LENS_KERNEL_V1B OK; the released rules are rebuilt here OK; profile@c534563e22e55e4548a5794f08d83299903726be0b36f4e0cd13e4793ce7217c",
+  "decision": "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1",
+  "statement": "minds release main@6944c76660a4b3c7863c97fa6637f0c0c25d2330 rules@1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e; checks: lake build OK; lake build vars1exec OK; lake build vars1fold OK; lake build vars1cycle OK; lake build Vars1Sigma OK; test_vars1 OK; test_vars1_props OK; lake build vars1witness OK; experiments/witness OK; kernel rebuild hashes to H_LENS_KERNEL OK; kernel2 rebuild hashes to H_LENS_KERNEL_V2 OK; kernel/lens1b.wasm rebuild hashes to H_LENS_KERNEL_V1B OK; the released rules are rebuilt here OK; profile@1a063c7979456bbaf8bd35de96ec20f9eedda191eb1d0dfdb417047710b34333",
   "endorsers": [
    "1593c6d191e50a64b5f3982a3053d8703992fa64052395a0c70188cff648d0e4",
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
-  "file": "bundles/attestation-8533cd94defa35d5fa3d301ff895510bef02d3b23aee78a457d49b2473a74b05.json",
-  "sha256": "8bc5efa749854a375f3e1c3063c3d4bd5ee080ca1c8fc0f12f47c145f37c7997"
+  "file": "bundles/attestation-165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1.json",
+  "sha256": "4e1c5b2662b503e135b141670ef07f336cf92300ff6a9fc544467e32117c0ca0"
  },
  "frame_attestation": {
-  "decision": "8533cd94defa35d5fa3d301ff895510bef02d3b23aee78a457d49b2473a74b05",
-  "revindex_root": "813da1bbbef106bb938cabee582c173fd691db6a33037722e322f13ab6079d5e",
-  "revindex_size": 1290,
+  "decision": "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1",
+  "revindex_root": "641e42f8e4c4d7548c9ec43668f859216da4483f907f9e43bc180997cc45cde9",
+  "revindex_size": 1321,
   "root_signed": false,
-  "bytes": 60492,
-  "file": "bundles/frame-8533cd94defa35d5fa3d301ff895510bef02d3b23aee78a457d49b2473a74b05.json",
-  "sha256": "ca9135ecf0374449a492fed605efbb0306593581b45fc6e08b824dd239f5a6ae"
+  "bytes": 60494,
+  "file": "bundles/frame-165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1.json",
+  "sha256": "9db2a83409e75f6680dee7d43a03c4af7cec1619580e09b841579d8cde7aaa4a"
  },
  "roster": [
   {
@@ -244,6 +244,43 @@
       "0dc9335271e6dd3ea1d7c3823328a6bfdd1fe521975496ed67d39eaba6b060e0",
       "1536bf2f4fa55f4ccb1423cd74c0fef0f7690baf09bd54c8e9a43fef155c5042",
       "7ae044fa979480123dc3920f7521435622be00f9dab924bedb2f9f9d85214961"
+     ],
+     "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
+     "settled": true
+    },
+    "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1": {
+     "statement": "minds release main@6944c76660a4b3c7863c97fa6637f0c0c25d2330 rules@1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e; checks: lake build OK; lake build vars1exec OK; lake build vars1fold OK; lake build vars1cycle OK; lake buil",
+     "frame_cells": [
+      "0a272d8b48d28e3a320a00df69cc8ce9e15c72c27a105b66e7ac5d2bfa62b0b2",
+      "1155653b54e1c2c373eed3673f6ffc5f51f50c6a84bf1468ed1078f36e36ff0c",
+      "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1",
+      "264ec89159e9f8b6c6129d66221fe3d098e129a63db21cb7a9444dea6d808c49",
+      "33a8ab5d01bb8288b8e4c3546c0a8178e38fbdc978d2cad72eba88fa1c118788",
+      "36ea75b6037e6a2477ff6be169ee1709deab44fc52a27ed83346302dfa9fa04a",
+      "37bc48dbdf1205cf77a9978439f310387e25fa511eab66fde430f978ef8594fb",
+      "3a7d2701ad6c71a96899ccded4da0aad422e28fa69e4be6bb0a147094f30b4d4",
+      "3b3c3fc50cb3c5fa21fc179fe418ac040b04efbd64181f8345b601f18d86444e",
+      "41a4c5e696615ca840586b332333161dba3dfeda9fa735c2743ea823eb05ba06",
+      "4a31b031ecec07c7b82a2782498067454676e103cd0f7602b49430b2c0db1870",
+      "56ea42435a8c53dca2f120e7ef50299089d32a5642b0f5ab95347e1d65bc1e0c",
+      "62bd57d94a9cc3f27ca92e1410c283b423af43dc713af4de044ab0a2b4cb5c6e",
+      "63eb4cbbc71834e0403ee0384b29140351e4a91bfa42837a429e24fec24c769b",
+      "6aaa9e5bbf7e2556c17004770ee3d870ef7b93b02a1330a7a900fc660fbe81c7",
+      "789d9de3d3a23edaaa2b745615e53e901018eab63d3c9877db448fcb0a70b724",
+      "7d8b4a9cbc3b9eb2411343fb41b8c32c0fb73b5c38d24d4ed6a71f40bedebe8d",
+      "7e2be33ea02f7fa68757b29ca5d4d049183f9579135c5148427cea5f82a872b7",
+      "901612948b7dd8e3db99dff9dab8b9c50a19193d8e978e8e3ea0e1dbb9c215ff",
+      "9a2883dcfc574b2c2480be2307aadc106780ae3105c66ab02eac0cd92e24aaf7",
+      "a5edaecc1954b92cca650466de3661673f1c5545316157cc96bb111bd0e8a409",
+      "a7f24f97f6de5f036b643f074071747f2152fde7e93b40d2b44d24702a64c700",
+      "b4e6c55a04847cb23aa7b92bcd94d48050baaba48c31246207978386b1920717",
+      "c04a604f3c5f0f703e29ed1211e46ac7c7871cab396838d5f8f6598e41a2b299",
+      "d60f31e4e84d873214483706c0e45d55134480c31506af1867076747997564b3",
+      "d63a4c2fdbea211a8b038623f0a546f7ca051e6ca43b7fd8c8bdc71514bbb42f",
+      "e532d24d4dbf26a2dc6fe003b925c1b0cb2c4a68d599987dc3bc41b1ff07c1fe",
+      "ea4aeb4b9ec73c7401f2ce9257e822b331068f8d9993178b2e37a2472350fc25",
+      "ef0c22e8c87670aa9f68f95251cc8c399634aa07d58ad4329c662dff867cd171",
+      "f18d03582c43e0c844a2df3934b7089b7cc68bd1a46f567222124b62a947a6bb"
      ],
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
@@ -1718,7 +1755,7 @@
    "does_not_establish": "Frame membership records what this decision's witnesses read at the projection tip; silence outside the frame (unfetched stores, unindexed branches, or keys outside this policy cone) is not checked."
   },
   "quorum": {
-   "decision": "8533cd94defa35d5fa3d301ff895510bef02d3b23aee78a457d49b2473a74b05",
+   "decision": "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1",
    "threshold": 2,
    "counted": [
     {
@@ -1738,9 +1775,9 @@
    "does_not_establish": "Quorum margin counts distinct keys under this bundle's chosen evaluator policy only; distinct key hashes may share one operator, and keys outside this policy cone are not counted."
   },
   "main_drift": {
-   "release_commit": "af821f7c89ef8478dd5fd200898b0226f659b0f5",
+   "release_commit": "6944c76660a4b3c7863c97fa6637f0c0c25d2330",
    "main_head": "9f15d3dbeecf4b0f529ec06678571837c39621b0",
-   "commits_ahead": 17,
+   "commits_ahead": 8,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
