@@ -2,8 +2,8 @@
  "format": "minds.published-bundles@1",
  "about": "The latest release of s0fractal/minds and the projection that covers it, as published by tools/publish_site.py. The names and the roster are the publisher's word: pin the keys you trust.",
  "chain": "refs/vars/heads/minds",
- "chain_tip": "85d7c7c26df9bc7c80ae574116bd01d82abc10db",
- "published": "2026-12-15T19:45:34Z",
+ "chain_tip": "ea607bc87f572753f7d2178c6f468331891b01c5",
+ "published": "2026-12-16T21:16:43Z",
  "projection": {
   "id": "9cbe9418f347054dfdbd4facd505ceec86ef9f110587376dd0487a746fc8a2e6",
   "tip": "324248ef20d13efdc227ffa0185f08b4f53b64ae",
@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "af821f7c89ef8478dd5fd200898b0226f659b0f5",
+  "main": "169a8366f8849226f1503923d25dcbc409f43067",
   "file": "minds_verify.mjs",
   "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  },
@@ -1702,8 +1702,8 @@
   },
   "main_drift": {
    "release_commit": "f9ed4d8ff85381da13fa48ba310a7c8d2aa5f2d5",
-   "main_head": "af821f7c89ef8478dd5fd200898b0226f659b0f5",
-   "commits_ahead": 70,
+   "main_head": "169a8366f8849226f1503923d25dcbc409f43067",
+   "commits_ahead": 81,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
