@@ -623,5 +623,29 @@
   "find": "and (ground or cells[x[\"target\"]][\"payload\"] == d)]",
   "replace": "and (False or cells[x[\"target\"]][\"payload\"] == d)]",
   "kills": "test_29_the_lean_checker_grounds_what_the_lens_grounds"
+ },
+ "m-frame-lean-supersedes": {
+  "file": "frame.py",
+  "find": "        for y in into.get(x, set()) | set(T.hv(cells[x].h_supersedes)):",
+  "replace": "        for y in into.get(x, set()):",
+  "kills": "test_31_lean_exec_frame_and_delta_match_python"
+ },
+ "m-frame-lean-named": {
+  "file": "frame.py",
+  "find": "        return direct | {b for n in named for b in on_named.get(n, set())}, {n for n in named if n in cells}",
+  "replace": "        return direct, set()",
+  "kills": "test_31_lean_exec_frame_and_delta_match_python"
+ },
+ "m-frame-lean-latching": {
+  "file": "frame.py",
+  "find": "    latching = {x for x in guard if cells[x].h_schema in (V.H_META_SCHEMA, V.H_SCHEMA[\"acceptance\"], V.H_SCHEMA[\"scope\"])}",
+  "replace": "    latching = set()",
+  "kills": "test_31_lean_exec_frame_and_delta_match_python"
+ },
+ "m-delta-lean-uncovered": {
+  "file": "delta.py",
+  "find": "            for x in self.T.cells:\n                if not self.T.is_local(x):\n                    self._uncovered |= self.guard(x)",
+  "replace": "            for x in self.T.cells:\n                if False:\n                    self._uncovered |= self.guard(x)",
+  "kills": "test_31_lean_exec_frame_and_delta_match_python"
  }
 }
