@@ -4631,6 +4631,38 @@
    "test_18b_release_publish_pushes_the_chain_then_dispatches_the_witness"
   ]
  },
+ "m-cover-unsettled": {
+  "file": "tools/minds_chain.py",
+  "find": "            if newest is None or settled:\n",
+  "replace": "            if True:\n",
+  "kills": [
+   "test_18c_cover_seals_the_settled_release_so_a_reader_of_both_keys_accepts_it"
+  ]
+ },
+ "m-cover-fork": {
+  "file": "tools/minds_chain.py",
+  "find": "    if git(\"merge-base\", \"--is-ancestor\", old, new).returncode != 0:\n        raise",
+  "replace": "    if False:\n        raise",
+  "kills": [
+   "test_18c_cover_seals_the_settled_release_so_a_reader_of_both_keys_accepts_it"
+  ]
+ },
+ "m-cover-no-seal": {
+  "file": "tools/minds_chain.py",
+  "find": "    got = project(repo_dir, sk)\n    print(json.dumps({\"noop\": True} if got is None",
+  "replace": "    got = None\n    print(json.dumps({\"noop\": True} if got is None",
+  "kills": [
+   "test_18c_cover_seals_the_settled_release_so_a_reader_of_both_keys_accepts_it"
+  ]
+ },
+ "m-cover-witness-again": {
+  "file": "tools/minds_chain.py",
+  "find": "    return publish(repo_dir, run, COVERED)\n",
+  "replace": "    return publish(repo_dir, run)\n",
+  "kills": [
+   "test_18c_cover_seals_the_settled_release_so_a_reader_of_both_keys_accepts_it"
+  ]
+ },
  "m-ingest-format": {
   "file": "tools/minds_chain.py",
   "find": "    if not (isinstance(doc, dict) and doc.get(\"format\") == BUNDLE and doc.get(\"scope\") == SCOPE\n",

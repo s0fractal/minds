@@ -1897,6 +1897,70 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(mc.publish(Path(self.tmp.name), run([1])), 1)
         self.assertEqual(calls, [list(mc.PUBLISH[0])], "a failed push dispatches no witness")
 
+    def test_18c_cover_seals_the_settled_release_so_a_reader_of_both_keys_accepts_it(self) -> None:
+        """`cover`, the last step of `release --publish` (obligation ba1c174a): the witness settles a release and leaves its
+        covering projection with one seal, so a reader who pins both keys refuses it. `cover` waits for that run, adds the
+        maintainer's seal, pushes the chain and publishes the site; before the release settles it seals nothing, and it
+        refuses a chain at origin that does not descend from this one."""
+        import verify.minds_verify as MV
+        mc = self._minds_chain()
+        me = self.repo_path
+        origin, bot = (Path(tempfile.mkdtemp(dir=me.parent)) for _ in range(2))
+        for d in (origin, bot):
+            self.addCleanup(shutil.rmtree, d, True)
+        git = lambda path, *args: subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, check=True).stdout.strip()
+        chain = "refs/vars/heads/minds"
+        mc.init(me, SK["m"])
+        mc.join(me, SK["m"], PK["b"], "github-actions")
+        _, rel = mc.release(me, SK["m"], self._commit_files({"claims.json": b'{"claims": []}\n'}, "m"), ["x OK"])
+        for d, bare in ((origin, ["--bare"]), (bot, [])):
+            subprocess.run(["git", "init", "-q", *bare, str(d)], check=True)
+        for args in (("config", "user.name", "x"), ("config", "user.email", "x@x")):
+            git(bot, *args)
+        git(me, "remote", "add", "origin", str(origin))
+        git(me, "push", "-q", "origin", chain)
+        calls = []
+
+        def run(cmd, **kw):
+            if cmd[0] == "gh" or cmd[1] == "push":
+                calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0) if cmd[0] == "gh" else subprocess.run(cmd, **{"capture_output": True, **kw})
+
+        def witness_runs(_):
+            git(bot, "fetch", "-q", str(origin), f"+{chain}:{chain}")
+            mc.witness(bot, SK["b"], "github-actions", checks=lambda *a, **kw: (["x OK"], True))
+            git(bot, "push", "-q", str(origin), chain)
+
+        def accepted():
+            repo = V.GitVarsRepo(me)
+            doc = V.export_attestation(repo, "minds", rel["decision"], mc.covering_projection(repo, rel["decision"]))
+            return MV.verify_attestation(doc, require=[PK["m"], PK["b"]])["accepted"]
+
+        quiet = lambda: (contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()))
+        before, naps = git(me, "rev-parse", chain), []
+        with quiet()[0], quiet()[1]:
+            self.assertEqual(mc.cover(me, SK["m"], run, naps.append, tries=3), 1, "the witness never ran")
+        self.assertEqual((git(me, "rev-parse", chain), calls, len(naps)), (before, [], 2), "nothing sealed, pushed or published")
+
+        with quiet()[0], quiet()[1]:
+            self.assertEqual(mc.cover(me, SK["m"], run, witness_runs, tries=2), 0)
+        self.assertEqual(calls, [list(c) for c in mc.COVERED])
+        self.assertTrue(accepted(), "both seals are on the projection that covers the release")
+        self.assertEqual(git(origin, "rev-parse", chain), git(me, "rev-parse", chain))
+        tip = git(me, "rev-parse", chain)
+        with quiet()[0], quiet()[1]:
+            self.assertEqual(mc.cover(me, SK["m"], run, witness_runs), 0)
+        self.assertEqual(git(me, "rev-parse", chain), tip, "run again, it seals nothing more")
+
+        git(bot, "fetch", "-q", str(origin), f"+{chain}:{chain}")
+        git(bot, "update-ref", chain, f"{tip}~1")
+        mc.project(bot, SK["b"], force=True)  # a chain that forgot the maintainer's seal and went on
+        git(bot, "push", "-q", "--force", str(origin), chain)
+        calls.clear()
+        with quiet()[0], quiet()[1], self.assertRaisesRegex(V.VarsError, "does not descend"):
+            mc.cover(me, SK["m"], run, witness_runs)
+        self.assertEqual((git(me, "rev-parse", chain), calls), (tip, []), "the local chain stays, and nothing is pushed")
+
     def test_19d_a_key_outside_the_roster_answers_as_an_overlay(self) -> None:
         """A key no member joined runs the same checks and writes its verdict as an overlay (4259a47d): sealed by that
         key, read beside the chain, counted for nothing. The chain does not move; the reader says whether the outside

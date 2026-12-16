@@ -3335,6 +3335,21 @@
    ]
   },
   {
+   "id": "assurance.release-cover",
+   "source": "ASSURANCE.md",
+   "quote": "After the witness settles a release, `release --publish` seals its covering projection with the maintainer's key, pushes the chain and publishes the site",
+   "status": "tested",
+   "witnesses": [
+    "test:test_18c_cover_seals_the_settled_release_so_a_reader_of_both_keys_accepts_it"
+   ],
+   "mutants": [
+    "m-cover-unsettled",
+    "m-cover-fork",
+    "m-cover-no-seal",
+    "m-cover-witness-again"
+   ]
+  },
+  {
    "id": "assurance.member-bundle",
    "source": "ASSURANCE.md",
    "quote": "A member without push access hands its verdict over as a bundle (`bundle`)",
