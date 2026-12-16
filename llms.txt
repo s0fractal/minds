@@ -14,7 +14,7 @@ To know whether you may rely on the latest release of `main` (in a clone; the ch
 
 To check a release without running this repository's code, take its bundles from the `site` branch and run the
 standard-library verifier: `python3 -I verify/minds_verify.py verify-attestation BUNDLE --require KEY ...`. The newest
-release is covered by a projection only once the next one is made (open obligation ba1c174a).
+Settled release is covered once the witness has run after it settled (`minds_chain.py project`; obligation ba1c174a).
 
 Its proposals and review records are a Warrant store (`.warrant/`); read any of them from the address alone:
 
