@@ -10022,6 +10022,96 @@ class TestVars1Conformance(unittest.TestCase):
             with self.assertRaisesRegex(V.VarsError, "does not match this host's recomputation"):
                 mc.project(self.repo_path, SK["b"])
 
+    def test_147_a_claim_touched_since_the_release_is_named(self) -> None:
+        """tools/claims_touched.py, which the release page's "claims touched" line is (Codex's challenge 27036c1b): a file
+        a claim's witness is in touches it though the claim names no file, and a change a later commit took back is still
+        a touch. Also: the claim's entry, the file its mutants change, a branch's commit undone before its merge, a merge
+        that changes a file itself; what no claim names touches none; no answer for another history or a shallow clone."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("claims_touched", ROOT_DIR / "tools" / "claims_touched.py")
+        CT = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(CT)
+        root = Path(tempfile.mkdtemp(prefix="vars1-touched-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        repo = root / "repo"
+        repo.mkdir()
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                                   *args], check=True, capture_output=True, text=True).stdout.strip()
+
+        def write(**files):
+            for name, text in files.items():
+                path = repo / {"tests": "test_vars1.py", "lean": "proofs/a/b/T.lean", "spike": "experiments/witness/test_witness.py",
+                               "claims": "claims.json", "mutants": "mutants.json", "assurance": "ASSURANCE.md", "spec": "spec.json",
+                               "checker": "experiments/witness/frame.py", "code": "code.py", "notes": "notes.md",
+                               "burns": "experiments/witness/mutants.json"}[name]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            git("add", "-A")
+            git("commit", "-q", "--allow-empty", "-m", "a step")
+            return git("rev-parse", "HEAD")
+        claims = {"t": {"witnesses": ["test:test_01_a"]}, "l": {"witnesses": ["lean:thm"], "source": "ASSURANCE.md"},
+                  "m": {"witnesses": ["witness:test_02_b"], "mutants": ["m-code"], "source": "ASSURANCE.md"},
+                  "f": {"witnesses": ["witness:test_02_b"], "mutants": ["m-frame"], "source": "ASSURANCE.md"}}
+        doc = lambda c: json.dumps({"claims": [{"id": i, "quote": i, **x} for i, x in c.items()]})  # noqa: E731
+        git("init", "-q", "-b", "main")
+        texts = {"tests": "    def test_01_a(self):\n", "lean": "theorem thm : True\n", "assurance": "said\n", "code": "x = 1\n"}
+        base = write(claims=doc(claims), spec="{}", notes="n", spike="    def test_02_b(self):\n", checker="y = 1\n", **texts,
+                     mutants=json.dumps({"m-code": {"file": "code.py"}}), burns=json.dumps({"m-frame": {"file": "frame.py"}}))
+        got = lambda a=base, b="HEAD", r=repo: CT.touched(r, a, b)  # noqa: E731
+        self.assertEqual(got(), {"claims": {}, "of": 4})
+        at = write(notes="nothing a claim names")
+        self.assertEqual(got()["claims"], {})
+        write(tests=texts["tests"] + "        pass\n")
+        self.assertEqual(got(at)["claims"], {"t": ["test_vars1.py"]}, "the witness's file, which the claim does not name")
+        at = write(lean=texts["lean"] + "-- a note\n")
+        self.assertEqual(got(f"{at}^")["claims"], {"l": ["proofs/a/b/T.lean"]})
+        write(assurance="said otherwise\n")
+        write(assurance=texts["assurance"])
+        self.assertEqual(git("diff", "--name-only", at, "HEAD"), "", "the two trees are one")
+        self.assertEqual(sorted(got(at)["claims"]), ["f", "l", "m"], "a change that was taken back is a touch")
+        at = write(code="x = 2\n")
+        self.assertEqual(got(f"{at}^")["claims"], {"m": ["code.py"]}, "the file a mutant changes")
+        at = write(checker="y = 2\n")
+        self.assertEqual(got(f"{at}^")["claims"], {"f": ["experiments/witness/frame.py"]}, "the spike's mutants name theirs beside them")
+        write(claims=doc({**claims, "t": {**claims["t"], "quote": "more"}}))
+        write(claims=doc(claims))
+        self.assertEqual(got(at)["claims"], {"t": ["its entry in claims.json"]}, "an entry changed and put back")
+        at = write(claims=doc({i: c for i, c in claims.items() if i != "l"}))
+        self.assertEqual(got(f"{at}^"), {"claims": {"l": ["its entry in claims.json"]}, "of": 3}, "a claim that is gone")
+        git("switch", "-q", "-c", "side")
+        write(code="x = 3\n")
+        write(code="x = 2\n")
+        git("switch", "-q", "main")
+        at = write(notes="main goes on")
+        git("merge", "-q", "--no-ff", "-m", "merged", "side")
+        self.assertEqual(got(at)["claims"], {"m": ["code.py"]}, "undone on its branch before the merge")
+        git("switch", "-q", "-c", "other", at)
+        write(notes="other notes")
+        git("switch", "-q", "main")
+        at = git("rev-parse", "HEAD")
+        git("merge", "-q", "--no-ff", "--no-commit", "other")
+        write(tests=texts["tests"])
+        self.assertEqual(len(git("log", "-1", "--format=%P").split()), 2)
+        self.assertEqual(got(at)["claims"], {"t": ["test_vars1.py"]}, "a merge that changes a file itself")
+        self.assertEqual(CT.by_what({"a": ["x", "y"], "b": ["y"]}), {"y": 2, "x": 1})
+        self.assertIsNone(got("HEAD", base), "the base is no ancestor")
+        self.assertIsNone(got("0" * 40))
+        subprocess.run(["git", "clone", "-q", "--depth", "2", repo.as_uri(), str(root / "shallow")], check=True, capture_output=True)
+        self.assertIsNone(got("HEAD", "HEAD", root / "shallow"), "a shallow clone does not hold the history")
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("no node on this host")
+        # the page says "none" only for a counted zero, else "unknown" (site/since.mjs driftSummary)
+        js = ("const m = await import(process.argv[1]); process.stdout.write(JSON.stringify("
+              "[{claims_touched_count: 0, claims_of: 4, claims_touched_by: {}}, {claims_touched_count: null, claims_touched_by: null},"
+              " {claims_touched: [], claims_touched_count: 0}, {claims_touched_count: 2, claims_of: 4, claims_touched_by: {x: 2}}]"
+              ".map((d) => m.driftSummary(d).claimsTouched)))")
+        said = subprocess.run([node, "--input-type=module", "-e", js, (ROOT_DIR / "site" / "since.mjs").as_uri()],
+                              check=True, capture_output=True, text=True).stdout
+        self.assertEqual(json.loads(said), ["none", "unknown", "unknown", "2 of 4, by a change of x (2)"])
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)

@@ -2675,6 +2675,26 @@
    ]
   },
   {
+   "id": "assurance.claims-touched",
+   "source": "ASSURANCE.md",
+   "quote": "The release page's \"claims touched\" names every claim a commit on main touched since the release shown, by its entry, the document that carries it, the file of one of its witnesses or a file its mutants change",
+   "status": "tested",
+   "witnesses": [
+    "test:test_147_a_claim_touched_since_the_release_is_named"
+   ],
+   "mutants": [
+    "m-touched-history",
+    "m-touched-merge",
+    "m-touched-witness",
+    "m-touched-mutated",
+    "m-touched-text",
+    "m-touched-entry",
+    "m-touched-shallow",
+    "m-touched-ancestor",
+    "m-touched-unknown"
+   ]
+  },
+  {
    "id": "assurance.frame-mark",
    "source": "ASSURANCE.md",
    "quote": "which releases' frames nothing touched: `frame.mark` names everything `touches` compares a later object with",

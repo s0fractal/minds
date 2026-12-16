@@ -4695,6 +4695,78 @@
    "test_19c_a_member_without_push_hands_its_verdict_over_as_a_bundle"
   ]
  },
+ "m-touched-history": {
+  "file": "tools/claims_touched.py",
+  "find": "\"log\", \"-z\", \"--format=\", \"--name-only\", \"--no-renames\", \"-c\", f\"{base}..{head}\"",
+  "replace": "\"diff\", \"-z\", \"--name-only\", \"--no-renames\", f\"{base}..{head}\"",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-merge": {
+  "file": "tools/claims_touched.py",
+  "find": "\"--no-renames\", \"-c\", f\"{base}",
+  "replace": "\"--no-renames\", f\"{base}",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-witness": {
+  "file": "tools/claims_touched.py",
+  "find": "        out.update(CC.witness_files(w, tree.files))",
+  "replace": "        pass",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-mutated": {
+  "file": "tools/claims_touched.py",
+  "find": "    out.update(mutants[m][\"file\"] for m in claim.get(\"mutants\", []) if m in mutants)\n",
+  "replace": "",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-text": {
+  "file": "tools/claims_touched.py",
+  "find": "    out = set(TEXT.get(claim.get(\"source\"), (claim.get(\"source\"),)))",
+  "replace": "    out = set()",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-entry": {
+  "file": "tools/claims_touched.py",
+  "find": "    if CLAIMS in changed:",
+  "replace": "    if False:",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-shallow": {
+  "file": "tools/claims_touched.py",
+  "find": "        if _git(root, \"rev-parse\", \"--is-shallow-repository\").strip() != \"false\":",
+  "replace": "        if False:",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-ancestor": {
+  "file": "tools/claims_touched.py",
+  "find": "        _git(root, \"merge-base\", \"--is-ancestor\", base, head)\n",
+  "replace": "",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-unknown": {
+  "file": "site/since.mjs",
+  "find": "  if (!Number.isInteger(n) || !drift.claims_touched_by) return \"unknown\";\n",
+  "replace": "",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
  "m-since-bits": {
   "file": "site/since.mjs",
   "find": "filter((k) => Boolean(bits[k]) !== Boolean(was[k]))",

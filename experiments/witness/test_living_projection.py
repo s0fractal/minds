@@ -42,10 +42,6 @@ class LivingProjectionTests(unittest.TestCase):
             self.assertIsNotNone(dr["commits_ahead"])
             self.assertGreaterEqual(dr["commits_ahead"], 0)
 
-    def test_claims_touched_matching(self):
-        touched = PS._claims_touched_by(["tools/publish_site.py", "site/page.mjs"], ROOT / "claims.json")
-        self.assertIsInstance(touched, list)
-
 
 if __name__ == "__main__":
     unittest.main()

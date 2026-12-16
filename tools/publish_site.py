@@ -9,7 +9,7 @@ What it writes, at stable paths:
 - `bundles/projection-<id>.json`: the newest witnessed projection, with its input and output (`minds_chain.py bundle`);
 - `bundles/attestation-<decision>.json`: the newest release whose attestation at that projection is accepted under
   the bundle's own policy (`minds_chain.py attest`, at that projection), checked here with minds_verify.py;
-- `bundles/frame-<decision>.json`: the ~12 KB `vars-1.frame-attestation@1` packet (`minds.revindex@1` closed-world frame +
+- `bundles/frame-<decision>.json`: the ~60 KB `vars-1.frame-attestation@1` packet (`minds.revindex@1` closed-world frame +
   data-free projection) for the same release beside the full bundle, checked offline with `minds_verify.py verify-frame`;
 - `rules/<id>.wasm`: every rules module the verifier interprets, named by its SHA-256 (the page runs one with
   `--kernel`, and the verifier uses it only when its hash is the projection's rules);
@@ -35,6 +35,7 @@ from typing import Optional
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools"), str(ROOT / "verify"), str(ROOT / "experiments" / "witness")]
 import vars1 as V  # noqa: E402
+import claims_touched as CT  # noqa: E402
 import minds_chain as MC  # noqa: E402
 import minds_verify as MV  # noqa: E402
 import frame as F  # noqa: E402
@@ -48,7 +49,7 @@ RULES_FILES = {V.H_LENS_KERNEL: ROOT / "kernel" / "lens.wasm", V.H_LENS_KERNEL_V
 def build_frame_attestation(repo: V.GitVarsRepo, scope: str, decision_id: bytes,
                             pid: Optional[bytes] = None, tip: Optional[str] = None,
                             root_seals: Optional[list] = None) -> dict:
-    """Build a compact (~12 KB) `vars-1.frame-attestation@1` packet for `decision_id` at `tip` (or `pid`'s tip)."""
+    """Build a compact (~60 KB) `vars-1.frame-attestation@1` packet for `decision_id` at `tip` (or `pid`'s tip)."""
     if pid is not None and tip is None:
         _, root_cells, _ = repo.read_cas_tree(repo.ref_commit(scope))
         atoms_now, _, _ = repo.read_cas_tree(repo.ref_commit(scope))
@@ -114,29 +115,6 @@ _RELEASE_COMMIT_RE = re.compile(r"\bmain@([0-9a-f]{7,40})\b")
 def _extract_release_commit(statement: str) -> str | None:
     m = _RELEASE_COMMIT_RE.search(statement or "")
     return m.group(1) if m else None
-
-
-def _claims_touched_by(files: list[str], claims_path: Path) -> list[str]:
-    if not files or not claims_path.is_file():
-        return []
-    claims = json.loads(claims_path.read_text()).get("claims", [])
-    tokens = set()
-    for f in files:
-        p = Path(f)
-        tokens.add(f)
-        tokens.add(p.name)
-        if p.stem and len(p.stem) >= 4:
-            tokens.add(p.stem)
-    touched = []
-    for c in claims:
-        hay = " ".join([
-            str(c.get("id") or ""),
-            str(c.get("source") or ""),
-            *[str(w) for w in (c.get("witnesses") or [])],
-        ])
-        if any(t in hay for t in tokens):
-            touched.append(c["id"])
-    return sorted(set(touched))
 
 
 def _frame_reads_meta(repo: V.GitVarsRepo, scope: str, proj: dict, did: bytes, r: dict) -> dict:
@@ -215,22 +193,21 @@ def _git_output(root: Path, *args: str) -> str | None:
 def _main_drift_meta(root: Path, statement: str) -> dict:
     rel = _extract_release_commit(statement)
     head = _git_output(root, "rev-parse", "HEAD")
-    ahead, touched = None, []
-    if rel and head and _git_output(root, "rev-parse", "--verify", f"{rel}^{{commit}}"):
-        cnt = _git_output(root, "rev-list", "--count", f"{rel}..{head}")
-        ahead = int(cnt) if cnt is not None and cnt.isdigit() else None
-        diff = _git_output(root, "diff", "--name-only", f"{rel}..{head}")
-        files = [ln for ln in (diff or "").splitlines() if ln]
-        touched = _claims_touched_by(files, root / "claims.json")
+    got = CT.touched(root, rel, head) if rel and head else None
+    cnt = _git_output(root, "rev-list", "--count", f"{rel}..{head}") if got is not None else None
+    ahead = int(cnt) if cnt is not None and cnt.isdigit() else None
     return {
         "release_commit": rel,
         "main_head": head,
         "commits_ahead": ahead,
-        "claims_touched": touched[:40],
-        "claims_touched_count": len(touched),
+        "claims_touched": None if got is None else list(got["claims"])[:40],
+        "claims_touched_count": None if got is None else len(got["claims"]),
+        "claims_of": None if got is None else got["of"],
+        "claims_touched_by": None if got is None else CT.by_what(got["claims"]),
         "does_not_establish": (
-            "Commits ahead and touched claims count changes on main since the attested release commit; untouched "
-            "claims on main are not re-verified until a witness attests main's commit."
+            "Every commit on main since the attested release is read: a claim is touched when one changed its entry, "
+            "the document that carries it, a file that holds one of its witnesses or one its mutants change. What those "
+            "files import is not followed, and no claim, touched or not, is verified on main until a witness attests it."
         ),
     }
 
