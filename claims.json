@@ -2675,6 +2675,24 @@
    ]
   },
   {
+   "id": "assurance.frame-mark",
+   "source": "ASSURANCE.md",
+   "quote": "which releases' frames nothing touched: `frame.mark` names everything `touches` compares a later object with",
+   "status": "tested",
+   "witnesses": [
+    "witness:test_17_a_status_is_unchanged_while_nothing_touches_its_frame",
+    "witness:test_25_a_commit_dirties_exactly_the_frames_it_touches",
+    "witness:test_26_the_live_chain_dirties_what_touches_says",
+    "witness:test_34_a_seal_that_moves_no_status_is_no_silence"
+   ],
+   "mutants": [
+    "m-mark-seals",
+    "m-mark-guard",
+    "m-mark-scopes",
+    "m-mark-waiting"
+   ]
+  },
+  {
    "id": "assurance.delta",
    "source": "ASSURANCE.md",
    "quote": "`delta.py` reads which contracts, decisions and questions a later commit can change from below",

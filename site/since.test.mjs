@@ -7,20 +7,24 @@ test("livingFrameDiff detects untouched vs dirty frames and new/removed decision
   const afterStatuses = { c1: { active: true }, c2: { active: false }, c3: { active: false }, c4: { active: true } };
   const delta = statusChanges(beforeStatuses, afterStatuses);
   const beforeFrames = {
-    d1: { statement: "keep intact", frame_cells: ["c1", "c3"] },
-    d2: { statement: "touched frame", frame_cells: ["c1", "c2"] },
+    d1: { statement: "keep intact", frame_cells: ["c1", "c3"], mark: "m1" },
+    d2: { statement: "touched frame", frame_cells: ["c1", "c2"], mark: "m2" },
+    d3: { statement: "one more seal", frame_cells: ["c1"], mark: "m3" },
+    d4: { statement: "stored before marks", frame_cells: ["c1"] },
     d_gone: { statement: "retired decision", frame_cells: ["c3"] },
   };
   const afterFrames = {
-    d1: { statement: "keep intact", frame_cells: ["c1", "c3"] },
-    d2: { statement: "touched frame", frame_cells: ["c1", "c2"] },
+    d1: { statement: "keep intact", frame_cells: ["c1", "c3"], mark: "m1" },
+    d2: { statement: "touched frame", frame_cells: ["c1", "c2"], mark: "m2" },
+    d3: { statement: "one more seal", frame_cells: ["c1"], mark: "m3b" },
+    d4: { statement: "stored before marks", frame_cells: ["c1"], mark: "m4" },
     d_new: { statement: "new decision", frame_cells: ["c4"] },
   };
   const diff = livingFrameDiff(beforeFrames, afterFrames, delta);
   assert.equal(diff.untouched.length, 1);
   assert.equal(diff.untouched[0].id, "d1");
-  assert.equal(diff.dirty.length, 1);
-  assert.equal(diff.dirty[0].id, "d2");
+  assert.deepEqual(diff.dirty.map((x) => x.id), ["d2", "d3"], "a seal that moves no status still touches the frame");
+  assert.deepEqual(diff.notCompared.map((x) => x.id), ["d4"]);
   assert.equal(diff.dirty[0].changedInFrame, 1);
   assert.equal(diff.newDecisions.length, 1);
   assert.equal(diff.newDecisions[0].id, "d_new");

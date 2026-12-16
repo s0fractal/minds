@@ -491,6 +491,30 @@
   "replace": "    if obj is None:  # absent at the tip: it points at nothing\n        points = True",
   "kills": "test_24_a_fraud_proof_carries_its_own_evidence"
  },
+ "m-mark-seals": {
+  "file": "frame.py",
+  "find": "[sorted(x.hex() for x in p) for p in parts]",
+  "replace": "[sorted(x.hex() for x in p) for p in parts[:-1]]",
+  "kills": "test_34_a_seal_that_moves_no_status_is_no_silence"
+ },
+ "m-mark-guard": {
+  "file": "frame.py",
+  "find": "(\"evaluated\", \"guard\", \"judges\", \"named\", \"watch\")",
+  "replace": "(\"evaluated\", \"judges\", \"named\")",
+  "kills": "test_25_a_commit_dirties_exactly_the_frames_it_touches"
+ },
+ "m-mark-scopes": {
+  "file": "frame.py",
+  "find": "    scopes = [x for x, c in T.cells.items() if c.h_schema == V.H_SCHEMA[\"scope\"]",
+  "replace": "    scopes = [x for x, c in T.cells.items() if False and c.h_schema == V.H_SCHEMA[\"scope\"]",
+  "kills": "test_25_a_commit_dirties_exactly_the_frames_it_touches"
+ },
+ "m-mark-waiting": {
+  "file": "frame.py",
+  "find": "or fr[\"rules_change_waiting\"] or (fr[\"fallback\"] and fr[\"waiting\"])",
+  "replace": "",
+  "kills": "test_17_a_status_is_unchanged_while_nothing_touches_its_frame"
+ },
  "m-delta-relies": {
   "file": "delta.py",
   "find": "                for y in self.relied_by.get(todo.pop(), ()):",

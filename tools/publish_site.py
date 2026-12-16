@@ -140,8 +140,9 @@ def _claims_touched_by(files: list[str], claims_path: Path) -> list[str]:
 
 
 def _frame_reads_meta(repo: V.GitVarsRepo, scope: str, proj: dict, did: bytes, r: dict) -> dict:
-    T = F.Tip(V, repo, scope)
-    statuses = MV.verify_projection(proj).get("statuses") or {}
+    shown = MV.verify_projection(proj)
+    T = F.Tip(V, repo, scope, shown["tip"])  # the tip whose statuses these frames are of; the chain goes on
+    statuses = shown.get("statuses") or {}
     reads = {}
     for cid_hex in sorted(statuses):
         if len(cid_hex) != 64:
@@ -158,6 +159,7 @@ def _frame_reads_meta(repo: V.GitVarsRepo, scope: str, proj: dict, did: bytes, r
         reads[cid_hex] = {
             "statement": stmt[:240],
             "frame_cells": sorted(x.hex() for x in fr["read"]),
+            "mark": F.mark(T, fr),
             "epoch": fr["rules"].hex(),
             "settled": (d == did) or bool((statuses.get(cid_hex) or {}).get("active")),
         }
@@ -166,13 +168,16 @@ def _frame_reads_meta(repo: V.GitVarsRepo, scope: str, proj: dict, did: bytes, r
         reads[did.hex()] = {
             "statement": str(r.get("statement") or "")[:240],
             "frame_cells": sorted(x.hex() for x in fr["read"]),
+            "mark": F.mark(T, fr),
             "epoch": fr["rules"].hex(),
             "settled": True,
         }
     return {
+        "tip": T.tip,
         "decisions": reads,
         "does_not_establish": (
-            "Frame membership records what this decision's witnesses read at the projection tip; silence outside "
+            "Frames and marks are the publisher's word, computed at the projection's tip and not recomputed by this page. "
+            "Frame membership records what this decision's witnesses read there; silence outside "
             "the frame (unfetched stores, unindexed branches, or keys outside this policy cone) is not checked."
         ),
     }

@@ -9972,6 +9972,10 @@ class TestVars1Conformance(unittest.TestCase):
             idx = PS.publish(site_dir)
         self.assertEqual(idx["projection"]["id"], cov.hex())
         self.assertEqual(idx["attestation"]["decision"], did1.hex())
+        reads = idx["living"]["frame_reads"]
+        self.assertNotEqual(repo.ref_commit("minds"), idx["projection"]["tip"])
+        self.assertEqual(reads["tip"], idx["projection"]["tip"], "the frames are of the projection shown, not the chain's tip")
+        self.assertTrue(reads["decisions"][did1.hex()]["mark"])
         pub_att = json.loads((site_dir / idx["attestation"]["file"]).read_text())
         r_att = MV.verify_attestation(pub_att, require=[PK["m"], PK["b"]])
         self.assertTrue(r_att["accepted"], f"published newest settled release must verify offline: {r_att}")
