@@ -50,6 +50,8 @@ RX = _load("witness_revindex", Path(os.environ.get("REVINDEX_SOURCE", HERE / "re
 DX = _load("witness_delta", Path(os.environ.get("DELTA_SOURCE", HERE / "delta.py")))
 LIVE_TIP = "7c6899b7cf8d1bc5bf68c4f53446251b3e90a69d"  # refs/vars/heads/minds on 2026-11-07: test 19's named tip
 LEAN = ROOT / "proofs" / ".lake" / "build" / "bin" / "vars1witness"
+EXEC_BIN = ROOT / "proofs" / ".lake" / "build" / "bin" / "vars1exec"
+_EXEC_PROC = None
 WORK = Path.home() / "Projects" / ".worktrees" / "witness-work"
 WORK.mkdir(parents=True, exist_ok=True)
 MEMBERS = ("ana", "bo", "cy")
@@ -420,6 +422,113 @@ def need_lean(test) -> None:
         if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
             test.fail("MINDS_REQUIRE_LEAN=1, but proofs/.lake/build/bin/vars1witness is not built")
         test.skipTest("proofs/.lake/build/bin/vars1witness is not built")
+
+
+def need_exec(test) -> None:
+    """Skip without `vars1exec`, unless MINDS_REQUIRE_LEAN=1."""
+    if not EXEC_BIN.exists():
+        if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+            test.fail("MINDS_REQUIRE_LEAN=1, but proofs/.lake/build/bin/vars1exec is not built")
+        test.skipTest("proofs/.lake/build/bin/vars1exec is not built")
+
+
+def _exec_line(line: str) -> str:
+    global _EXEC_PROC
+    if _EXEC_PROC is None or _EXEC_PROC.poll() is not None:
+        _EXEC_PROC = subprocess.Popen([str(EXEC_BIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    _EXEC_PROC.stdin.write(line + "\n")
+    _EXEC_PROC.stdin.flush()
+    out = _EXEC_PROC.stdout.readline().strip()
+    if out == "E" or not out:
+        raise RuntimeError(f"vars1exec rejected line: {out or 'no output'}")
+    return out
+
+
+def encode_frame_facts(T, V=V):
+    order = sorted(T.cells)
+    cidx = {cid: i for i, cid in enumerate(order)}
+    named_keys = sorted({
+        n for cid in order for n in [FR.named_slot(V, T.cells[cid])] if n is not None
+    })
+    nk_idx = {n: i for i, n in enumerate(named_keys)}
+    rules_map = {}
+    rule_id = lambda h: rules_map.setdefault(h, len(rules_map))
+    enc = lambda xs: [len(xs), *xs]
+    parts = [
+        len(order), len(named_keys), rule_id(T.cells[T.governing].slots[2]),
+        int(T.waiting is not None), int(bool(T.waiting and T.waiting[2])),
+    ]
+    for cid in order:
+        c = T.cells[cid]
+        is_eval = FR.evaluated(V, c)
+        is_verdict = int(c.h_schema == V.H_SCHEMA["verdict"])
+        ns = FR.named_slot(V, c)
+        parts.extend([
+            int(T.is_local(cid)),
+            int(is_eval),
+            is_verdict,
+            int(c.h_schema in (V.H_META_SCHEMA, V.H_SCHEMA["acceptance"], V.H_SCHEMA["scope"])),
+            int(FR.own_policy(V, c) != V.H_EMPTY) if is_eval else 0,
+            *enc([cidx[t] for t in T.hv(c.h_attests) if t in cidx]),
+            (cidx[c.h_payload] + 1) if (is_verdict and c.h_payload in cidx) else 0,
+            (nk_idx[ns] + 1) if ns is not None else 0,
+            (cidx[ns] + 1) if (ns is not None and ns in cidx) else 0,
+            *enc([cidx[r] for r in T.hv(c.h_relies) if r in cidx]),
+            *enc([cidx[t] for field in FR.EVICT for t in T.hv(getattr(c, field)) if t in cidx]),
+            *enc([cidx[x] for x in T.hv(c.h_supersedes) if x in cidx]),
+        ])
+    return order, cidx, parts
+
+
+def encode_delta_facts(T, cidx, new_atoms, new_cells, new_seals, V=V):
+    def hv(h):
+        return [] if h == V.H_EMPTY else V.parse_hvec(new_atoms[h] if h in new_atoms else T.atoms[h], require_sorted=True)
+    rules = T.cells[T.governing].slots[2]
+    rules_chg = any(c.h_schema == V.H_SCHEMA["scope"] and c.slots[2] != rules for c in new_cells.values())
+    fb_scope = any(c.h_schema == V.H_SCHEMA["scope"] and c.slots[2] == rules for c in new_cells.values())
+    evicts, attests, payloads, named_cells, seals = [], [], [], [], []
+    for cid in sorted(new_cells):
+        c = new_cells[cid]
+        for field in FR.EVICT:
+            evicts.extend(cidx[t] for t in hv(getattr(c, field)) if t in cidx)
+        attests.extend(cidx[t] for t in hv(c.h_attests) if t in cidx)
+        if c.h_schema == V.H_SCHEMA["verdict"]:
+            if c.h_payload in cidx:
+                payloads.append(cidx[c.h_payload])
+            ns = FR.named_slot(V, c)
+            if ns is not None and ns in cidx:
+                named_cells.append(cidx[ns])
+    for sid in sorted(new_seals):
+        s = new_seals[sid]
+        if s.h_target in cidx:
+            seals.append(cidx[s.h_target])
+    enc = lambda xs: [len(xs), *xs]
+    return [int(rules_chg), int(fb_scope), *enc(evicts), *enc(attests), *enc(payloads), *enc(named_cells), *enc(seals)]
+
+
+def _parse_nat_list(toks, pos, order):
+    k = int(toks[pos]); pos += 1
+    out = [order[int(toks[pos + i])] for i in range(k)]
+    return out, pos + k
+
+
+def lean_exec_frame(order, cidx, parts, target: bytes, grounded: bool) -> dict:
+    toks = _exec_line(" ".join(["FR", *(str(x) for x in parts), str(int(grounded)), str(cidx[target])])).split()
+    cov = toks[0] == "1"
+    pos = 1
+    out = {"covered": cov}
+    for name in ("read", "guard", "judges", "named", "sources", "evaluated", "watch", "fallback"):
+        xs, pos = _parse_nat_list(toks, pos, order)
+        out[name] = sorted(xs)
+    assert pos == len(toks), (pos, len(toks))
+    return out
+
+
+def lean_exec_dirty(order, parts, delta_parts, grounded: bool) -> set:
+    toks = _exec_line(" ".join(["DL", *(str(x) for x in parts), str(int(grounded)), *(str(x) for x in delta_parts)])).split()
+    xs, pos = _parse_nat_list(toks, 0, order)
+    assert pos == len(toks), (pos, len(toks))
+    return set(xs)
 
 
 def unfounded_holds(test, repo, path: str, scope: str, tips) -> collections.Counter:
@@ -1555,6 +1664,127 @@ class T(unittest.TestCase):
         got = lean_grounds(ROOT, tip, "minds", ds)
         self.assertEqual(got, {d: bool(lens["grounded"].get(d)) for d in ds})
         self.assertGreater(sum(got.values()), 40)
+
+    def _assert_exec_frame_and_dirty(self, repo, scope: str, tips, check_all_pairs: bool = False):
+        fields = ("covered", "read", "guard", "judges", "named", "sources", "evaluated", "watch", "fallback")
+        Ts = [FR.Tip(V, repo, scope, t) for t in tips]
+        per = [FR.delta(Ts[j - 1], tips[j]) if j else None for j in range(len(tips))]
+        seen = 0
+        for i, T in enumerate(Ts):
+            subjects = sorted(cid for cid, c in T.cells.items() if FR.evaluated(V, c))
+            if not subjects:
+                continue
+            order, cidx, fparts = encode_frame_facts(T)
+            for gr in (False, True):
+                up = DX.Up(T, gr)
+                frames = {d: FR.frame(T, d, gr) for d in subjects}
+                for d, py_fr in frames.items():
+                    ln_fr = lean_exec_frame(order, cidx, fparts, d, gr)
+                    self.assertEqual({k: ln_fr[k] for k in fields}, {k: py_fr[k] for k in fields},
+                                     (T.tip[:10], d.hex()[:8], gr))
+                    seen += 1
+                atoms = {}
+                memo = {}
+                j_range = range(i + 1, len(Ts)) if check_all_pairs else ([i + 1] if i + 1 < len(Ts) else [])
+                for j in j_range:
+                    atoms.update(per[j][0])
+                    dparts = encode_delta_facts(T, cidx, atoms, per[j][1], per[j][2])
+                    ln_dirty = lean_exec_dirty(order, fparts, dparts, gr)
+                    py_dirty = DX.dirty(up, atoms, per[j][1], per[j][2])
+                    self.assertEqual(ln_dirty, py_dirty, (i, j, gr))
+                    for d, fr in frames.items():
+                        touched = FR.touches(T, fr, atoms, per[j][1], per[j][2], memo) is not None
+                        self.assertEqual(d in ln_dirty, touched, (i, j, gr, d.hex()[:8]))
+        return seen
+
+    def test_31_lean_exec_frame_and_delta_match_python(self):
+        """`Vars1.ExecFrame` (`vars1exec` FR/DL) matches `frame.py:frame` on all 9 fields, `delta.py:dirty`,
+        and `frame.py:touches` across named checkpoints, supersedes, latching scopes/acceptances, foreign
+        uncovered cells, waiting rotations/rules changes, and multi-commit random walks."""
+        need_exec(self)
+        seen = 0
+        for c, _d, _vs in (author_chain(False), author_chain(True), retired_invalid_chain(), stale_invalid_chain()):
+            seen += self._assert_exec_frame_and_dirty(c.repo, SCOPE, c.repo.commit_chain(c.tip), check_all_pairs=True)
+        T_named, ds_named = named_store()
+        order, cidx, fparts = encode_frame_facts(T_named)
+        for d in ds_named:
+            for gr in (False, True):
+                py_fr = FR.frame(T_named, d, gr)
+                ln_fr = lean_exec_frame(order, cidx, fparts, d, gr)
+                self.assertEqual(ln_fr, {k: py_fr[k] for k in ln_fr})
+                seen += 1
+        # Uncovered foreign dependency tip (both FR covered=False and DL dirty includes decision on empty delta)
+        fc = Chain(scratch())
+        g, k, d_ok, _ = fc.basic()
+        a_map = {}
+        adm_other = fc.pol(a_map, 1, ("ana",))
+        fscope = V.Cell(V.H_SCHEMA["scope"], fc.put(a_map, V.atom_utf8("other/SCOPE")),
+                        fc.put(a_map, V.atom_utf8("other")), slots=(adm_other, adm_other, V.H_LENS_KERNEL))
+        fseal = V.Seal.sign(fc.sk["ana"], fscope.id, fscope.id)
+        stranger = V.Cell(h_schema=V.H_SCHEMA["axiom"], h_slot_name=fc.put(a_map, V.atom_utf8("other/x")),
+                          h_payload=fc.put(a_map, V.atom_utf8("x")))
+        shaped_schema = V.Cell(h_schema=V.H_META_SCHEMA, h_slot_name=fc.put(a_map, V.atom_utf8(f"{SCOPE}/schema/shaped")),
+                               h_payload=V.H_EMPTY, slots=tuple(fc.put(a_map, V.atom_utf8(f"{n}:utf8")) for n in "abc"))
+        schema_seal = V.Seal.sign(fc.sk["ana"], shaped_schema.id, fc.ctx)
+        d_for = V.Cell(h_schema=V.H_SCHEMA["decision"], h_slot_name=fc.put(a_map, V.atom_utf8(f"{SCOPE}/decision/for")),
+                       h_payload=fc.put(a_map, V.atom_utf8("for")),
+                       h_relies=fc.put(a_map, V.atom_hvec(sorted([stranger.id, shaped_schema.id]))),
+                       slots=(V.H_PROVISIONAL, V.H_EMPTY, V.H_EMPTY, V.H_EMPTY))
+        d_seal = V.Seal.sign(fc.sk["ana"], d_for.id, fc.ctx)
+        tip_for = fc.repo.build_candidate_commit(SCOPE, a_map, [fscope, stranger, shaped_schema, d_for],
+                                                 [fseal, schema_seal, d_seal], parent_commit=fc.tip)
+        fc.repo.admit_and_advance(SCOPE, tip_for, expected_old=fc.tip)
+        T_for = FR.Tip(V, fc.repo, SCOPE, tip_for)
+        ord_f, cidx_f, fp_f = encode_frame_facts(T_for)
+        empty_dp = encode_delta_facts(T_for, cidx_f, {}, {}, {})
+        for gr in (False, True):
+            ln_fr = lean_exec_frame(ord_f, cidx_f, fp_f, d_for.id, gr)
+            py_fr = FR.frame(T_for, d_for.id, gr)
+            self.assertEqual(ln_fr, {k: py_fr[k] for k in ln_fr})
+            self.assertFalse(ln_fr["covered"])
+            self.assertIn(shaped_schema.id, ln_fr["watch"])
+            self.assertEqual(lean_exec_dirty(ord_f, fp_f, empty_dp, gr),
+                             DX.dirty(DX.Up(T_for, gr), {}, {}, {}))
+            self.assertIn(d_for.id, lean_exec_dirty(ord_f, fp_f, empty_dp, gr))
+        for seed, rules, thr in ((1, V.H_LENS_KERNEL, 1), (2, V.H_LENS_KERNEL_V2, 1), (3, V.H_LENS_KERNEL, 2)):
+            c, tips = random_walk(seed, rules, thr, 25)
+            seen += self._assert_exec_frame_and_dirty(c.repo, SCOPE, tips, check_all_pairs=False)
+        self.assertGreater(seen, 100)
+
+    def test_32_lean_exec_frame_and_delta_match_live_chain(self):
+        """`Vars1.ExecFrame` (`vars1exec` FR/DL) matches Python `frame.py` and `delta.py` on `refs/vars/heads/minds`
+        across its tip and historical deltas. Skipped without `vars1exec` or chain unless required."""
+        need_exec(self)
+        repo = V.GitVarsRepo(ROOT)
+        tip = repo.ref_commit("minds")
+        if tip is None:
+            if os.environ.get("MINDS_REQUIRE_CHAIN") == "1":
+                self.fail("refs/vars/heads/minds is not fetched, and MINDS_REQUIRE_CHAIN=1 requires it")
+            self.skipTest("refs/vars/heads/minds is not fetched in this clone")
+        chain = repo.commit_chain(tip)
+        T = FR.Tip(V, repo, "minds", tip)
+        order, cidx, fparts = encode_frame_facts(T)
+        eval_cells = sorted(cid for cid, c in T.cells.items() if FR.evaluated(V, c))
+        self.assertGreater(len(eval_cells), 40)
+        for gr in (False, True):
+            for cid in eval_cells:
+                py_fr = FR.frame(T, cid, gr)
+                ln_fr = lean_exec_frame(order, cidx, fparts, cid, gr)
+                self.assertEqual(ln_fr, {k: py_fr[k] for k in ln_fr}, (cid.hex()[:8], gr))
+        # Check historical delta steps across sampled prefix tips of the live chain
+        idxs = sorted({0, len(chain) // 4, len(chain) // 2, (3 * len(chain)) // 4, max(0, len(chain) - 2)})
+        for i in idxs:
+            if i + 1 >= len(chain):
+                continue
+            Ti = FR.Tip(V, repo, "minds", chain[i])
+            ord_i, cidx_i, fp_i = encode_frame_facts(Ti)
+            for j in (i + 1, len(chain) - 1):
+                atoms, cells, seals = FR.delta(Ti, chain[j])
+                dp = encode_delta_facts(Ti, cidx_i, atoms, cells, seals)
+                for gr in (False, True):
+                    ln_dirty = lean_exec_dirty(ord_i, fp_i, dp, gr)
+                    py_dirty = DX.dirty(DX.Up(Ti, gr), atoms, cells, seals)
+                    self.assertEqual(ln_dirty, py_dirty, (i, j, gr))
 
     def test_24_a_fraud_proof_carries_its_own_evidence(self):
         """`portable` puts into `refute`'s proof the git objects from the tip's commit down to the object it names (and

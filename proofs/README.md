@@ -110,6 +110,7 @@ and, for some theorems, `Classical.choice`.
 | | `up_settled_iff` | a frame given by its steps (a judge or named checkpoint, then what that relies on, then what enters by an edge or is superseded): walking up the inverse of each step, in the reverse order, reaches `d` from `y` iff `y` is in `d`'s Settled frame |
 | | `up_grounded_iff` | the same for Grounded, whose frame first closes over the evaluated cells it reads |
 | | `unreached_frame_untouched` | so the decisions the walk does not reach from a commit's touch points are exactly those with no touch point in their frame |
+| `ExecFrame.lean`, `ExecFrameProof.lean` | `clos_iff_rtc`, `execFrame_fields_iff`, `execFrame_guard_settled_iff`, `execFrame_guard_grounded_iff`, `execUpLiftArr_iff`, `execDirty_iff_execTouches` | `O(n + \|E\|)` array-indexed executable Frame (`FR`) and Delta (`DL`) oracle compiled into `vars1exec`: `execFrame` matches `InSettled` / `InGrounded` and every field of `frame.py:frame`, and on every valid tip and evaluated cell `execDirty` fires iff `execTouches` fires (standard Lean axioms `[propext, Classical.choice, Quot.sound]`, zero `sorry`) |
 | `Cut.lean` | `grounded_keeps_of_no_cut` | the cut world of a coalition (the cells it cannot attack, its keys withdrawn from every count) is Grounded's own fixed point on a smaller world; if the cells it cannot attack stay live, its witnesses stay witnesses and every key not its own still counts, whatever it does leaves Grounded every cell the cut world grounds |
 | | `grounded_cut_attained` | and a commit after which a live cell is a live cell that stays, a witness one that stays, and a counted key one that counted and is not the coalition's leaves Grounded no more than the cut world: the strongest blow is one least fixed point |
 | | `grounded_needs_gain`, `grounded_gain_attained` | the same for what a coalition can ground: with its keys counted for every cell (`GroundedGain`) a bound on every commit of its own, and reached by a commit that attests every cell with a fresh verdict that relies on nothing |
@@ -209,19 +210,11 @@ about, not trusted. A mutant of the model that changes a verdict but not soundne
   policy) is the decode's, held by tests 29–30 as for `--prove`. Outside `GFragment` a REJECT where the lens grounds is
   no contradiction; test 29 asserts that every such miss is one the settle checker shares.
 
-- `experiments/witness/frame.py` to `Reader.lean`: the program that computes a frame and says whether later commits touch
-  it is Python. Tests 17–19 of `experiments/witness/test_witness.py` hold "nothing touches it" to the lens's statuses
-  through the gate and on every pair of tips of the live chain; no Lean executable computes a frame. `Reader`, the
-  strategy of `reader_reads_commit`, reads commits by position and is no model of a program with an index of reverse
-  edges: a reader given a commitment to who names a cell is outside it, which is the point.
+- `experiments/witness/frame.py` to `Reader.lean` and `experiments/witness/delta.py` to `Delta.lean`: `ExecFrame.lean` / `ExecFrameProof.lean` now compile the executable Frame and Delta oracle (`vars1exec` `"FR"` and `"DL"` modes) and prove `execDirty_iff_execTouches`, `execFrame_guard_settled_iff`, and `execFrame_guard_grounded_iff` against `Delta.lean` (`InSettled` / `InGrounded`, standard Lean axioms `[propext, Classical.choice, Quot.sound]`, zero `sorry`). Differential tests `test_31`, `test_32` (`experiments/witness/test_witness.py`), and `I15` (`test_vars1_props.py`), together with 4 curated mutants in `experiments/witness/mutants.json`, tie `frame.py` and `delta.py` (plus the Python-to-wire encoders) to `vars1exec` across generated chains and `refs/vars/heads/minds`; what remains outside the Lean proofs is the Python wire encoding and tests 17–19/25–26's link to the rules kernel's statuses. `Reader` in `Reader.lean` remains an abstract list-reading strategy, not a model of Python's in-memory index.
 
 - `tools/minds_chain.py next` to `Pivot.lean`: its in-memory reading of one act (`NextTip.predict`) is Python. It
   calls the lens's own fixed point for Grounded (`vars1.grounded_lfp`), and test 132 holds every act of its menu, and
   every seal of every key on every cell, to the gate (`GitVarsRepo.what_if`), both ways; on the live chain the same.
-
-- `experiments/witness/delta.py` to `Delta.lean`: the walk is Python, and so is the link from `touches` to the
-  frame's steps. Test 25 holds `dirty` to `touches` on every pair of tips of three random chains and of the shapes
-  they never reach, test 26 on the live chain; that an untouched frame keeps its status is tests 17–19, as above.
 
 - `EvalMachine.step` to the Python `step5` (only the differential bridge in sigma-glyph).
 - `sigma_resume._run` to `run`: the loop is transcribed by hand.
