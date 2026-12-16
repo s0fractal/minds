@@ -373,6 +373,11 @@
       "`test_vars1.py` 142; `tools/minds_chain.py` `precheck`, `recorded`; `.github/workflows/witness.yml`"
      ],
      [
+      "After the witness settles a release, `release --publish` seals its covering projection with the maintainer's key, pushes the chain and publishes the site (`cover`), so a reader who pins both keys accepts the newest release offline; a chain at origin that does not descend from the local one is refused",
+      "Tested, with mutants",
+      "`test_vars1.py` 18c; `tools/minds_chain.py` `cover`"
+     ],
+     [
       "`release --publish` pushes the chain and then dispatches the witness, stopping at the first command that fails, so a release need not wait for the witness's schedule",
       "Tested, with mutants",
       "`test_vars1.py` 18b; `tools/minds_chain.py` `publish`"

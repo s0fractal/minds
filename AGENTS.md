@@ -14,7 +14,8 @@ The workspace's rules (`~/Projects/AGENTS.md`) hold here; this file says how the
    owner rendered Markdown projections in replies; `.drafts/` holds scratch for hours, not decisions.
 2. **Releases are delegated.** `tools/minds_chain.py release --publish` records main when its checks pass, pushes
    `refs/vars/heads/minds` and dispatches `witness.yml` (`gh workflow run witness.yml --ref main`), whose verdict
-   settles it at the admission threshold. No owner confirmation is needed for that act (owner, 2026-11-01).
+   settles it at the admission threshold; it then waits for that verdict and seals the projection that covers the release
+   (`cover`, which can be run again by itself if the wait was cut short). No owner confirmation is needed for that act (owner, 2026-11-01).
 3. **Owner paths stay the owner's.** `.github/` and `.warrant/merge.json` changes are prepared as pull requests and
    merged by the owner; seeds and keys (`.git/vars/*.key`, the environment `witness`) are never read out or moved.
 4. **Bundle by theme.** Records ride in the next pull request with code; one pushed head per batch, since every head

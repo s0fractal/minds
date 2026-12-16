@@ -17,7 +17,9 @@ with one that has the commit's own installed (`interpreter_for`).
     tools/minds_chain.py release [--publish]  # with HEAD = main and a clean tree, run every check on main in a
                                               # fresh checkout, then record main; --publish then pushes the chain
                                               # and dispatches witness.yml, so the release need not wait for its
-                                              # schedule
+                                              # schedule, and then does `cover`
+    tools/minds_chain.py cover                # wait until the newest release is settled, seal the projection that
+                                              # covers it with the maintainer key, push the chain, publish the site
     tools/minds_chain.py join PUBKEY NAME [--key FILE]...
                                               # rotate the roster to add a member's Ed25519 public key (hex), under
                                               # the thresholds it has, sealed by each FILE or the maintainer key.
@@ -1416,16 +1418,73 @@ def run_checks(root: Path, rules: bytes = V.H_LENS_KERNEL, python: str = sys.exe
 PUBLISH = (["git", "push", "origin", "refs/vars/heads/minds:refs/vars/heads/minds"], ["gh", "workflow", "run", "witness.yml", "--ref", "main"])
 
 
-def publish(repo_dir: Path, run=subprocess.run) -> int:
+def publish(repo_dir: Path, run=subprocess.run, commands=PUBLISH) -> int:
     """After a release: push the chain, then dispatch the witness (obligation 141bd684), so its verdict does not wait for
     the schedule GitHub keeps loosely (scheduled runs came 4 to 13 hours apart on 2026-11-16). The push first: a
     witness started before it would find nothing new. Each command and its outcome is printed; 1 if either failed."""
-    for cmd in PUBLISH:
+    for cmd in commands:
         ok = run(cmd, cwd=str(repo_dir)).returncode == 0
         print(f"{' '.join(cmd)}: {'OK' if ok else 'FAILED'}", file=sys.stderr)
         if not ok:
             return 1
     return 0
+
+
+# How long `cover` waits for the witness's run, and how often it looks: a run takes 12 minutes, or an hour with its queue
+COVER_TRIES, COVER_PAUSE = 90, 60
+COVERED = (PUBLISH[0], ["gh", "workflow", "run", "site.yml", "--ref", "main"])
+
+
+def catch_up(repo_dir: Path, run=subprocess.run) -> None:
+    """Move the local chain to origin's if that descends from it. A chain behind this one changes nothing; one that went
+    another way is refused: a plain fetch into refs/vars/* would replace the local chain with it."""
+    def git(*a: str):
+        return run(["git", *a], cwd=str(repo_dir), capture_output=True, text=True)
+    ref = PUBLISH[0][3].split(":")[0]
+    if git("fetch", "-q", "--no-tags", "origin", ref).returncode != 0:
+        return  # no answer now: the next look asks again
+    new, old = git("rev-parse", "FETCH_HEAD").stdout.strip(), git("rev-parse", ref).stdout.strip()
+    if git("merge-base", "--is-ancestor", new, old).returncode == 0:
+        return
+    if git("merge-base", "--is-ancestor", old, new).returncode != 0:
+        raise V.VarsError(f"origin's chain {new[:12]} does not descend from this one, {old[:12]}: nothing is sealed")
+    if git("update-ref", ref, new, old).returncode != 0:
+        raise V.VarsError("the local chain moved while origin's was read; run `cover` again")
+
+
+def newest_release(repo: V.GitVarsRepo) -> Tuple[Optional[bytes], bool]:
+    """The release the chain recorded last, and whether it is settled now."""
+    chain = repo.commit_chain(repo.ref_commit(SCOPE))
+    newest = None
+    for atoms, cells, _ in repo.chain_deltas(chain):
+        for x, c in cells.items():
+            if c.h_schema == V.H_SCHEMA["decision"] and V.parse_utf8(atoms[c.h_slot_name]).startswith(f"{SCOPE}/release/"):
+                newest = x
+    return newest, newest is not None and bool(repo.lens(SCOPE)["settled"].get(newest))
+
+
+def cover(repo_dir: Path, sk: bytes, run=subprocess.run, sleep=time.sleep, tries: int = COVER_TRIES) -> int:
+    """What a release still lacks once the witness settles it (obligation ba1c174a): the projection that covers it has the
+    witness's seal alone, and a reader who pins both keys refuses it. Wait until the newest release is settled, seal its
+    projection with this member's key (`project`), push the chain and publish the site. Run again, it starts from
+    what the chain has; 1 if the release did not settle in time or a command failed."""
+    repo = V.GitVarsRepo(repo_dir)
+    seen = None
+    for left in range(tries, 0, -1):
+        catch_up(repo_dir, run)
+        if repo.ref_commit(SCOPE) != seen:
+            seen = repo.ref_commit(SCOPE)
+            newest, settled = newest_release(repo)
+            if newest is None or settled:
+                break
+        if left > 1:
+            sleep(COVER_PAUSE)
+    else:
+        print(f"release {newest.hex()[:12]} is not settled yet; once it is, run `tools/minds_chain.py cover`", file=sys.stderr)
+        return 1
+    got = project(repo_dir, sk)
+    print(json.dumps({"noop": True} if got is None else got, indent=2))
+    return publish(repo_dir, run, COVERED)
 
 
 def release_target(repo_dir: Path) -> Tuple[str, Optional[str]]:
@@ -2359,10 +2418,17 @@ def _main(argv: List[str]) -> int:
         if release_target(repo_dir) != (main_sha, None):
             print("refused: main, HEAD or the tree changed while the checks ran", file=sys.stderr)
             return 1
-        commit, ids = release(repo_dir, load_or_create_key(repo_dir), main_sha, checks,
-                              profile=profile_at(repo_dir, main_sha)["id"])
-        print(json.dumps({"commit": commit, **{k: v.hex() for k, v in ids.items()}}, indent=2))
-        return publish(repo_dir) if argv[1:] == ["--publish"] else 0
+        sk = load_or_create_key(repo_dir)
+        commit, ids = release(repo_dir, sk, main_sha, checks, profile=profile_at(repo_dir, main_sha)["id"])
+        print(json.dumps({"commit": commit, **{k: v.hex() for k, v in ids.items()}}, indent=2), flush=True)
+        if argv[1:] != ["--publish"]:
+            return 0
+        return publish(repo_dir) or cover(repo_dir, sk)
+    if cmd == "cover" and len(argv) == 1:
+        if not key_path(repo_dir).is_file():
+            print("refused: no member's key here; a member elsewhere uses `project --key FILE`", file=sys.stderr)
+            return 1
+        return cover(repo_dir, load_or_create_key(repo_dir))
     if cmd in ("join", "threshold") and len(argv) >= 2:
         propose = cmd == "threshold" and argv[-1] == "--propose"
         argv = argv[:-1] if propose else argv
