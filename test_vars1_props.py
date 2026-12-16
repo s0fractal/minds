@@ -36,6 +36,8 @@ checks:
       own checker, `checkCycle` of proofs/Vars1/Cycle.lean compiled as `vars1cycle`, and Pass 3's
       (`vars1.cycle_witness_answers`) counts a witness exactly when the model proves it, for a contract of its own
       computation expecting `H_CYCLE_PROVEN`
+  I15 `ExecFrame.lean` (`vars1exec` FR/DL) matches `experiments/witness/frame.py:frame` on all 9 fields,
+      `experiments/witness/delta.py:dirty`, and `frame.py:touches` across v1 and v2 generated tips and deltas.
 
 A second run writes sequences whose genesis names H_LENS_KERNEL_V2 and checks I0-I11 (I9 reads the v2 input's typed
 references and checks Passes 1–3 and Grounded via `vars1exec` against both `verify/minds_verify.py` and `vars1.py`; I10 runs the model's v2 fold, `proofs/Vars1/Fold2.lean`). The interpreter keeps the rotation delay of §4.1 latch 4a from the spec's words, so the oracles
@@ -49,6 +51,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import importlib.util
 import json
 import os
 import random
@@ -67,6 +70,26 @@ sys.path.insert(0, str(ROOT_DIR))
 import sigma_glyph as SG  # noqa: E402
 import sigma_resume as SR  # noqa: E402
 import vars1 as V  # noqa: E402
+
+
+def _load_witness_mod(name: str, rel_path: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT_DIR / rel_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod
+
+
+FR = _load_witness_mod("_props_witness_frame", "experiments/witness/frame.py")
+_prev_frame = sys.modules.get("frame")
+sys.modules["frame"] = FR
+try:
+    DX = _load_witness_mod("_props_witness_delta", "experiments/witness/delta.py")
+finally:
+    if _prev_frame is None:
+        sys.modules.pop("frame", None)
+    else:
+        sys.modules["frame"] = _prev_frame
 
 SCOPE = "core"
 PEERS = ("peerB", "peerC")
@@ -1227,6 +1250,112 @@ def exec_statuses(line: str) -> List[int]:
     return [int(x) for x in out.split()]
 
 
+def _encode_frame_facts(T) -> Tuple[List[bytes], Dict[bytes, int], List[int]]:
+    order = sorted(T.cells)
+    cidx = {cid: i for i, cid in enumerate(order)}
+    named_keys = sorted({n for cid in order for n in [FR.named_slot(V, T.cells[cid])] if n is not None})
+    nk_idx = {n: i for i, n in enumerate(named_keys)}
+    rules_map: Dict[bytes, int] = {}
+    rule_id = lambda h: rules_map.setdefault(h, len(rules_map))
+    enc = lambda xs: [len(xs), *xs]
+    parts = [
+        len(order), len(named_keys), rule_id(T.cells[T.governing].slots[2]),
+        int(T.waiting is not None), int(bool(T.waiting and T.waiting[2])),
+    ]
+    for cid in order:
+        c = T.cells[cid]
+        is_eval = FR.evaluated(V, c)
+        is_verdict = int(c.h_schema == V.H_SCHEMA["verdict"])
+        ns = FR.named_slot(V, c)
+        parts.extend([
+            int(T.is_local(cid)),
+            int(is_eval),
+            is_verdict,
+            int(c.h_schema in (V.H_META_SCHEMA, V.H_SCHEMA["acceptance"], V.H_SCHEMA["scope"])),
+            int(FR.own_policy(V, c) != V.H_EMPTY) if is_eval else 0,
+            *enc([cidx[t] for t in T.hv(c.h_attests) if t in cidx]),
+            (cidx[c.h_payload] + 1) if (is_verdict and c.h_payload in cidx) else 0,
+            (nk_idx[ns] + 1) if ns is not None else 0,
+            (cidx[ns] + 1) if (ns is not None and ns in cidx) else 0,
+            *enc([cidx[r] for r in T.hv(c.h_relies) if r in cidx]),
+            *enc([cidx[t] for field in FR.EVICT for t in T.hv(getattr(c, field)) if t in cidx]),
+            *enc([cidx[x] for x in T.hv(c.h_supersedes) if x in cidx]),
+        ])
+    return order, cidx, parts
+
+
+def _encode_delta_facts(T, cidx: Dict[bytes, int], new_atoms, new_cells, new_seals) -> List[int]:
+    hv = lambda h: [] if h == V.H_EMPTY else V.parse_hvec(
+        new_atoms[h] if h in new_atoms else T.atoms[h], require_sorted=True)
+    rules = T.cells[T.governing].slots[2]
+    rules_chg = any(c.h_schema == V.H_SCHEMA["scope"] and c.slots[2] != rules for c in new_cells.values())
+    fb_scope = any(c.h_schema == V.H_SCHEMA["scope"] and c.slots[2] == rules for c in new_cells.values())
+    evicts, attests, payloads, named_cells, seals = [], [], [], [], []
+    for cid in sorted(new_cells):
+        c = new_cells[cid]
+        for field in FR.EVICT:
+            evicts.extend(cidx[t] for t in hv(getattr(c, field)) if t in cidx)
+        attests.extend(cidx[t] for t in hv(c.h_attests) if t in cidx)
+        if c.h_schema == V.H_SCHEMA["verdict"]:
+            if c.h_payload in cidx:
+                payloads.append(cidx[c.h_payload])
+            ns = FR.named_slot(V, c)
+            if ns is not None and ns in cidx:
+                named_cells.append(cidx[ns])
+    for sid in sorted(new_seals):
+        s = new_seals[sid]
+        if s.h_target in cidx:
+            seals.append(cidx[s.h_target])
+    enc = lambda xs: [len(xs), *xs]
+    return [int(rules_chg), int(fb_scope), *enc(evicts), *enc(attests), *enc(payloads), *enc(named_cells), *enc(seals)]
+
+
+def _parse_len_list(nums: List[int], pos: int, order: List[bytes]) -> Tuple[List[bytes], int]:
+    k = nums[pos]; pos += 1
+    return sorted(order[nums[pos + i]] for i in range(k)), pos + k
+
+
+def lean_frame_delta_checks(repo, scope: str, tip: str, prev_tips: List) -> List[Tuple[str, str]]:
+    T = FR.Tip(V, repo, scope, tip)
+    order, cidx, fparts = _encode_frame_facts(T)
+    subjects = [cid for cid, c in T.cells.items() if FR.evaluated(V, c)]
+    out: List[Tuple[str, str]] = []
+    frames: Dict[Tuple[bytes, bool], dict] = {}
+    for gr in (False, True):
+        for d in subjects:
+            nums = exec_statuses(" ".join(["FR", *(str(x) for x in fparts), str(int(gr)), str(cidx[d])]))
+            ln = {"covered": bool(nums[0])}
+            pos = 1
+            for name in ("read", "guard", "judges", "named", "sources", "evaluated", "watch", "fallback"):
+                ln[name], pos = _parse_len_list(nums, pos, order)
+            py = FR.frame(T, d, gr)
+            frames[(d, gr)] = py
+            bad = [k for k in ln if ln[k] != py[k]]
+            if bad:
+                out.append(("I15", f"FR mismatch on {bad} for {d.hex()[:8]} gr={gr}"))
+                return out
+    if prev_tips:
+        T_prev, prev_order, prev_cidx, prev_fparts, prev_frames = prev_tips[-1]
+        atoms, cells, seals = FR.delta(T_prev, tip)
+        dp = _encode_delta_facts(T_prev, prev_cidx, atoms, cells, seals)
+        prev_subs = [cid for cid, c in T_prev.cells.items() if FR.evaluated(V, c)]
+        memo: dict = {}
+        for gr in (False, True):
+            nums = exec_statuses(" ".join(["DL", *(str(x) for x in prev_fparts), str(int(gr)), *(str(x) for x in dp)]))
+            ln_dirty = set(_parse_len_list(nums, 0, prev_order)[0])
+            py_dirty = DX.dirty(DX.Up(T_prev, gr), atoms, cells, seals)
+            if ln_dirty != py_dirty:
+                out.append(("I15", f"DL mismatch vs dirty gr={gr}"))
+                return out
+            for d in prev_subs:
+                touched = FR.touches(T_prev, prev_frames[(d, gr)], atoms, cells, seals, memo) is not None
+                if (d in ln_dirty) != touched:
+                    out.append(("I15", f"DL/touches duality mismatch for {d.hex()[:8]} gr={gr}"))
+                    return out
+    prev_tips.append((T, order, cidx, fparts, frames))
+    return out
+
+
 _P3_SCHEMA_CODES = {
     V.H_SCHEMA["scope"]: 0,
     V.H_SCHEMA["acceptance"]: 1,
@@ -1746,6 +1875,12 @@ def check_tip(it: Interp, prev_latches: Optional[Dict[str, Set]], rng: random.Ra
     except V.VarsError as e:
         out.append(("I14", f"raised: {e}"))
 
+    # I15: ExecFrame.lean (`vars1exec` FR/DL) agrees with frame.py:frame and delta.py:dirty across tips
+    try:
+        out += lean_frame_delta_checks(it.repo, SCOPE, it.tip, it.__dict__.setdefault("frame_tips", []))
+    except (V.VarsError, RuntimeError) as e:
+        out.append(("I15", f"raised: {e}"))
+
     # I1
     by_name: Dict[bytes, List[bytes]] = {}
     for cid, c in cells.items():
@@ -2149,6 +2284,9 @@ class TestVars1Properties(unittest.TestCase):
             seen[encoding] = seen.get(encoding, 0) + 1
             raw = kernel_runner(lens["rules"]).run(lens["kernel_input"])
             found += [f"{inv} at {commit[:10]}: {detail}" for inv, detail in lean_checks(lens["kernel_input"], raw, lens)]
+        frame_prev: List = []
+        for commit in repo.commit_chain(tip)[-4:]:
+            found += [f"{inv} at {commit[:10]}: {detail}" for inv, detail in lean_frame_delta_checks(repo, "minds", commit, frame_prev)]
         self.assertEqual(found, [])
         self.assertEqual(set(seen), {"v1", "v2"}, f"the live chain has epochs of both rules: {seen}")
 

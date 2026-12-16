@@ -1,11 +1,16 @@
 import Vars1.Exec
 import Vars1.ExecPass3
+import Vars1.ExecFrame
 
-/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`).
+/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`, `Vars1.ExecFrame`).
 
 * Base mode (`N ...`): outputs Passes 1–2 `statusByte` (`0..127`) per cell (`Vars1.Exec.statuses`).
 * Pass 3 mode (`P3 N P S scopeTip R ...`): outputs Passes 1–2 `statusByte` + bits `128` (`Settled`), `256`
-  (`Provisional`), `512` (`Grounded`) per cell (`Vars1.Exec.statuses3`). -/
+  (`Provisional`), `512` (`Grounded`) per cell (`Vars1.Exec.statuses3`).
+* Frame mode (`FR n kCnt rules waiting rulesWaiting [cells] grounded target`): outputs `covered` followed by
+  8 count-prefixed sorted index lists (`read`, `guard`, `judges`, `named`, `sources`, `evaluated`, `watch`, `fallback`).
+* Delta mode (`DL n kCnt rules waiting rulesWaiting [cells] grounded [delta]`): outputs count-prefixed sorted
+  list of dirty evaluated cell indices (`Vars1.Exec.execDirty`). -/
 
 open Vars1
 open Vars1.Exec
@@ -140,6 +145,65 @@ def parseP3 (ts : List Nat) : Option Facts3 := do
       replayOK := replayArr.toList
     }
 
+def pFrameCell : Parser FrameCell := do
+  let isLocal ← pBool
+  let isEval ← pBool
+  let isVerdict ← pBool
+  let isLatching ← pBool
+  let hasOwnPol ← pBool
+  let attests ← pListOf pNat
+  let payload ← pOpt
+  let namedKey ← pOpt
+  let namedCell ← pOpt
+  let relies ← pListOf pNat
+  let evict ← pListOf pNat
+  let supersedes ← pListOf pNat
+  return {
+    isLocal, isEval, isVerdict, isLatching, hasOwnPol,
+    attests, payload, namedKey, namedCell, relies, evict, supersedes
+  }
+
+def pFrameFacts : Parser FrameFacts := do
+  let n ← pNat
+  let kCnt ← pNat
+  let rules ← pNat
+  let waiting ← pBool
+  let rulesWaiting ← pBool
+  let cells ← pCount n pFrameCell
+  return { n, kCnt, cell := fun w => cells.getD w default, rules, waiting, rulesWaiting }
+
+def pDeltaFacts : Parser DeltaFacts := do
+  let newScopeRulesChange ← pBool
+  let newScopeFallback ← pBool
+  let newEvicts ← pListOf pNat
+  let newAttests ← pListOf pNat
+  let newVerdictPayloads ← pListOf pNat
+  let newVerdictNamedCells ← pListOf pNat
+  let newSeals ← pListOf pNat
+  return {
+    newScopeRulesChange, newScopeFallback, newEvicts, newAttests,
+    newVerdictPayloads, newVerdictNamedCells, newSeals
+  }
+
+def parseFR (ts : List Nat) : Option (FrameFacts × Bool × Nat) := do
+  let ((F, grounded, target), rem) ← (do
+    let F ← pFrameFacts
+    let grounded ← pBool
+    let target ← pNat
+    return (F, grounded, target)).run ts
+  if !rem.isEmpty then none else pure (F, grounded, target)
+
+def parseDL (ts : List Nat) : Option (FrameFacts × Bool × DeltaFacts) := do
+  let ((F, grounded, D), rem) ← (do
+    let F ← pFrameFacts
+    let grounded ← pBool
+    let D ← pDeltaFacts
+    return (F, grounded, D)).run ts
+  if !rem.isEmpty then none else pure (F, grounded, D)
+
+def fmtNatList (xs : List Nat) : String :=
+  " ".intercalate ((xs.length :: xs).map toString)
+
 def evalLine (line : String) : String :=
   let raw := (line.splitOn " ").filter (· ≠ "")
   match raw with
@@ -147,6 +211,29 @@ def evalLine (line : String) : String :=
       let ts := rest.map String.toNat!
       match parseP3 ts with
       | some F3 => " ".intercalate ((statuses3 F3).map toString)
+      | none => "E"
+  | "FR" :: rest =>
+      let ts := rest.map String.toNat!
+      match parseFR ts with
+      | some (F, grounded, target) =>
+          let r := execFrame F target grounded
+          " ".intercalate [
+            if r.covered then "1" else "0",
+            fmtNatList (boolArrToList r.read),
+            fmtNatList (boolArrToList r.guard),
+            fmtNatList (boolArrToList r.judges),
+            fmtNatList (boolArrToList r.named),
+            fmtNatList (boolArrToList r.sources),
+            fmtNatList (boolArrToList r.evaluated),
+            fmtNatList (boolArrToList r.watch),
+            fmtNatList (boolArrToList r.fallback)
+          ]
+      | none => "E"
+  | "DL" :: rest =>
+      let ts := rest.map String.toNat!
+      match parseDL ts with
+      | some (F, grounded, D) =>
+          fmtNatList (boolArrToList (execDirty F grounded D))
       | none => "E"
   | _ =>
       let ts := raw.map String.toNat!

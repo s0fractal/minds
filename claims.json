@@ -2618,7 +2618,13 @@
    "witnesses": [
     "witness:test_17_a_status_is_unchanged_while_nothing_touches_its_frame",
     "witness:test_18_random_extensions_keep_what_nothing_touches",
-    "witness:test_19_the_live_chain_at_a_named_tip"
+    "witness:test_19_the_live_chain_at_a_named_tip",
+    "witness:test_31_lean_exec_frame_and_delta_match_python",
+    "witness:test_32_lean_exec_frame_and_delta_match_live_chain",
+    "lean:clos_iff_rtc",
+    "lean:execFrame_fields_iff",
+    "lean:execFrame_guard_settled_iff",
+    "lean:execFrame_guard_grounded_iff"
    ],
    "mutants": [
     "m-frame-edge",
@@ -2632,7 +2638,10 @@
     "m-frame-scope",
     "m-frame-waiting",
     "m-frame-grounded",
-    "m-frame-judges-rely"
+    "m-frame-judges-rely",
+    "m-frame-lean-supersedes",
+    "m-frame-lean-named",
+    "m-frame-lean-latching"
    ]
   },
   {
@@ -2672,10 +2681,14 @@
    "witnesses": [
     "witness:test_25_a_commit_dirties_exactly_the_frames_it_touches",
     "witness:test_26_the_live_chain_dirties_what_touches_says",
+    "witness:test_31_lean_exec_frame_and_delta_match_python",
+    "witness:test_32_lean_exec_frame_and_delta_match_live_chain",
     "lean:rtc_flip",
     "lean:up_settled_iff",
     "lean:up_grounded_iff",
-    "lean:unreached_frame_untouched"
+    "lean:unreached_frame_untouched",
+    "lean:execUpLiftArr_iff",
+    "lean:execDirty_iff_execTouches"
    ],
    "mutants": [
     "m-delta-relies",
@@ -2690,7 +2703,8 @@
     "m-delta-latching",
     "m-delta-scope",
     "m-delta-seal",
-    "m-delta-verdict-ev"
+    "m-delta-verdict-ev",
+    "m-delta-lean-uncovered"
    ]
   },
   {
