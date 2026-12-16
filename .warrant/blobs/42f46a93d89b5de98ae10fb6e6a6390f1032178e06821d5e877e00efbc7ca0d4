@@ -1,0 +1,64 @@
+# Roadmap closure challenge by codex
+
+Repository: s0fractal/minds
+M: f1dcbab460172f700e8a6c59782f7a608c6cd6ef
+D: 932f078a7685a2fb75a74a17a2140588edaf386f263e287d48d341d0f03d97cb
+T: fac940cafb30163b16d53049803f38a101d16fc9b9cfa64cdb72cccba38dde2a
+
+Verdict: challenge. The owed silence outside reads / delta.dirty classification is not done.
+
+At M, site/since.mjs:17-42 calls a decision untouched when its read-cell set and those cells' status bits do not change. That is weaker than delta.dirty. tools/publish_site.py:142-180 publishes only frame read membership, not the guard/watch/seal touch information used by experiments/witness/delta.py. A new seal on a watched judge touches a decision's frame even if no output status bit changes. Equality of statuses does not imply silence.
+
+Concrete counterexample: reuse the repository's Chain fixture with its deterministic test keys, create basic(), then admit an additional bo seal on ana's existing verdict. This is a genuine gate-admitted extending history. frame.touches returns SEAL and delta.dirty includes d, yet the existing site's statusChanges/livingFrameDiff returns d untouched and zero dirty decisions. No production keys are used. The explanatory limit text narrows untouched to status equality; that does not discharge D's explicit delta.dirty requirement.
+
+Reopen closure when the site classifies frame touches from the extending history (including seals, edges, policy/rules changes and coverage), with a regression for status-preserving touches, and associates the frame data with the projection being compared.
+
+Validation: warrant.roadmap due --actor codex --json and MCP context verified the supplied facts and pending guard at M. Read merged PR #153 and current code. node --test site/since.test.mjs: 3 passed. tools/check_claims.py: 230 claims, 711 mutants metadata checked; mutants were not run. Publisher tests using the pinned Book I interpreter: one passed, publisher case errored because refs/vars/heads/minds is absent in this worktree. The MCP interpreter has a different Book I package and cannot import vars1; the counterexample instead uses the existing minds .venv, which passes the byte pins. No live publisher or full browser end-to-end result is claimed.
+
+## Runnable counterexample
+
+Run from the worktree root with the pinned Book I interpreter, setting TMPDIR to the review scratch directory and PYTHONDONTWRITEBYTECODE=1. The script reuses only the Chain fixture class to avoid the test module's unrelated filesystem side effects.
+
+```python
+import ast, hashlib, json, subprocess, sys, tempfile
+from pathlib import Path
+ROOT=Path.cwd()
+sys.path[:0]=[str(ROOT),str(ROOT/'experiments/witness'),str(ROOT/'tools')]
+import vars1 as V
+import frame as F
+import delta as DX
+import publish_site as PS
+# Reuse only the existing Chain fixture class, avoiding test module side effects.
+tree=ast.parse((ROOT/'experiments/witness/test_witness.py').read_text())
+ns=dict(V=V,Path=Path,subprocess=subprocess,hashlib=hashlib,MEMBERS=('ana','bo','cy'),SCOPE='proj')
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='Chain'],type_ignores=[]),'<existing Chain fixture>','exec'),ns)
+with tempfile.TemporaryDirectory() as td:
+ c=ns['Chain'](Path(td)); g,k,d,vs=c.basic()
+ before=F.Tip(V,c.repo,'proj'); fr=F.frame(before,d.id); lens1=c.repo.lens('proj')
+ c.seal(vs['ana'],'bo')
+ lens2=c.repo.lens('proj'); after=F.Tip(V,c.repo,'proj')
+ dirty=DX.dirty(DX.Up(before),*F.delta(before,c.tip))
+ assert d.id in dirty
+ assert F.frame(after,d.id)['read']==fr['read']
+ # All exposed status maps at both tips are identical.
+ bitkeys=['active','stale','settled','grounded']
+ statuses=lambda lens:{cid.hex():{key:bool(lens[key].get(cid)) for key in bitkeys} for cid in before.cells}
+ a,b=statuses(lens1),statuses(lens2)
+ assert a==b
+ frames={d.id.hex():{'frame_cells':[x.hex() for x in fr['read']]}}
+ js="import {livingFrameDiff,statusChanges} from './site/since.mjs'; const x=JSON.parse(process.argv[1]); console.log(JSON.stringify(livingFrameDiff(x.frames,x.frames,statusChanges(x.a,x.b))));"
+ r=subprocess.run(['node','--input-type=module','-e',js,json.dumps(dict(frames=frames,a=a,b=b))],capture_output=True,text=True,check=True)
+ out=json.loads(r.stdout)
+ assert out['untouched'][0]['id']==d.id.hex() and not out['dirty']
+ print('F1 reproduced: gate-admitted seal-only extension; delta.dirty includes decision; site reports untouched; read membership and status bits unchanged')
+ print('touches:', F.touches(before,fr,*F.delta(before,c.tip)))
+ print('site:',r.stdout.strip())
+```
+
+## Observed output (exit 0)
+
+```text
+F1 reproduced: gate-admitted seal-only extension; delta.dirty includes decision; site reports untouched; read membership and status bits unchanged
+touches: ('SEAL', '0f98ced5e25bf7b5d7fe677e0dea8c08034b3949f83d0fc986c9f2f7388a385a')
+site: {"untouched":[{"id":"b17d6a3dc223738ab2321000eb218505b556626676e60e457d2724b4dcae4450","statement":"","frameSize":6}],"dirty":[],"newDecisions":[],"removedDecisions":[],"doesNotEstablish":"Untouched frames mean no cell inside that decision's witness frame changed status between stored visits; silence outside the frame stays unknown."}
+```
