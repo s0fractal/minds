@@ -191,6 +191,7 @@ async function render(cmd, argv, r, bundleBytes) {
 async function history(cmd, bundleBytes) {
   const projection = cmd === "verify-attestation" ? readBundle(bundleBytes).projection : readBundle(bundleBytes);
   const last = store.get("minds.last-accepted");
+  let oneHistory = false;
   if (last) {
     try {
       const c = await compareProjections(JSON.parse(last), projection);
@@ -198,12 +199,13 @@ async function history(cmd, bundleBytes) {
         ? `Since the last projection this browser accepted (${c.a.tip.slice(0, 12)}, ${c.a.commits} commits): ${c.relation}.`
         : `Since the last projection this browser accepted: ${c.relation}${c.equivocation ? `; sealed both: ${c.sealed_both.map(nameOf).join(", ")}` : ""}.`;
       if (c.relation === "behind") return;
+      oneHistory = c.relation === "same" || c.relation === "extends";
     } catch (e) {
       $("history").textContent = `The last accepted projection could not be compared: ${e.message}`;
     }
   }
   store.set("minds.last-accepted", JSON.stringify(projection));
-  await sinceLastVisit(projection);
+  await sinceLastVisit(projection, oneHistory);
 }
 
 function selectedKeys() {
@@ -231,12 +233,13 @@ function renderLivingSection(living, diff) {
   if (diff) {
     $("living-silence").textContent =
       `Untouched frames: ${diff.untouched.length}, dirty: ${diff.dirty.length}, new: ${diff.newDecisions.length}`
+      + (diff.notCompared.length ? `, not compared: ${diff.notCompared.length}` : "")
       + (diff.removedDecisions.length ? `, gone: ${diff.removedDecisions.length}` : "") + ".";
     for (const u of diff.untouched.slice(0, 12)) {
       framesList.appendChild(el("li", `${u.id.slice(0, 12)} untouched (${u.frameSize} cells): ${u.statement}`));
     }
     for (const c of diff.dirty.slice(0, 12)) {
-      framesList.appendChild(el("li", `${c.id.slice(0, 12)} dirty (${c.changedInFrame} changed cell(s)): ${c.statement}`));
+      framesList.appendChild(el("li", `${c.id.slice(0, 12)} touched (${c.changedInFrame} cell(s) read differently): ${c.statement}`));
     }
     $("living-silence-limit").textContent = diff.doesNotEstablish;
   } else {
@@ -261,23 +264,24 @@ function renderLivingSection(living, diff) {
   $("living-drift-limit").textContent = dr.doesNotEstablish;
 }
 
-async function sinceLastVisit(projection) {
-  let now;
+async function sinceLastVisit(projection, oneHistory) {
+  let now, tip;
   try {
-    now = (await verifyProjection(projection)).statuses;
+    ({ statuses: now, tip } = await verifyProjection(projection));
   } catch { return; }
   if (!now) return;
   const living = await fetchLivingIndex();
-  const afterFrames = living?.frame_reads?.decisions ?? null;
+  // the frames of the projection checked here, not of one the site has published since
+  const afterFrames = living?.frame_reads?.tip === tip ? living.frame_reads.decisions ?? null : null;
   const last = store.get("minds.last-statuses");
-  store.set("minds.last-statuses", JSON.stringify({ tip: projection.tip ?? null, statuses: now, frames: afterFrames }));
+  store.set("minds.last-statuses", JSON.stringify({ tip, statuses: now, frames: afterFrames }));
   let frameDiff = null;
   if (last) {
     let before;
     try { before = JSON.parse(last); } catch { before = null; }
     if (before) {
       const d = statusChanges(before.statuses ?? {}, now);
-      if (afterFrames && before.frames) {
+      if (oneHistory && afterFrames && before.frames) {
         frameDiff = livingFrameDiff(before.frames, afterFrames, d);
       }
       const short = (c) => c.slice(0, 12);

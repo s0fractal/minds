@@ -1143,7 +1143,8 @@ class T(unittest.TestCase):
 
     def _step(self, c, d, act, grounded=False):
         """What `touches` says of the objects `act` adds to the chain, against d's frame before it, and whether d's
-        status changed: (reason or None, changed). Where nothing touches the frame the status must be the same."""
+        status changed: (reason or None, changed). Where nothing touches the frame the status must be the same, and
+        where something does, `mark` must not be (None promises nothing)."""
         T = FR.Tip(V, c.repo, SCOPE, c.tip)
         fr = FR.frame(T, d.id, grounded)
         before = status(T.lens, d.id, grounded)
@@ -1153,6 +1154,9 @@ class T(unittest.TestCase):
         after = status(c.repo.lens(SCOPE, at=c.tip), d.id, grounded)
         if t is None:
             self.assertEqual(before, after, f"nothing touched the frame of {d.id.hex()[:8]}, yet its status changed")
+        kept = FR.mark(T, fr)
+        later = FR.Tip(V, c.repo, SCOPE, c.tip)
+        self.assertEqual(kept is not None and kept == FR.mark(later, FR.frame(later, d.id, grounded)), t is None, t)
         return (t[0] if t else None, before != after)
 
     def test_17_a_status_is_unchanged_while_nothing_touches_its_frame(self):
@@ -1515,6 +1519,7 @@ class T(unittest.TestCase):
             seen += dirty_holds(self, c.repo, SCOPE, tips)
         self.assertGreater(seen["dirty"], 1000, seen)
         self.assertGreater(seen["clean"], 1000, seen)
+        self.assertGreater(seen["marked clean"], seen["clean"] * 0.9, f"a mark that moves untouched says little: {seen}")
 
     def test_26_the_live_chain_dirties_what_touches_says(self):
         """Test 25 on refs/vars/heads/minds: every pair of tips, every decision, both frames. With DELTA_STATS=1 it
@@ -1809,6 +1814,40 @@ class T(unittest.TestCase):
                     touched[hit] += 1
         self.assertGreater(min(touched[True], touched[False]), 1000)
 
+    def test_34_a_seal_that_moves_no_status_is_no_silence(self):
+        """Codex's counterexample to the site's "untouched" (challenge 47ebce69): bo also seals ana's verdict on d. No
+        status moves and d's frame reads the same cells, but a later object did touch it. `frame.mark` moves, at the old
+        tip it is still what it was, and the page's own livingFrameDiff (site/since.mjs, run by node) says touched;
+        a decision on its own ground beside it stays untouched."""
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("no node on this host")
+        c = Chain(scratch())
+        _, _, d, vs = c.basic()
+        e = c.decision("decision/e", [])
+        c.commit((e, "cy"))
+        before = FR.Tip(V, c.repo, SCOPE)
+        c.seal(vs["ana"], "bo")
+        after = FR.Tip(V, c.repo, SCOPE)
+        bits = lambda t: {x.hex(): {"settled": bool(t.lens["settled"].get(x))} for x in t.cells}  # noqa: E731
+        self.assertEqual(bits(before), bits(after), "the seal moves no status")
+
+        def frames(t):
+            out = {}
+            for x in (d, e):
+                fr = FR.frame(t, x.id)
+                out[x.id.hex()] = {"frame_cells": [y.hex() for y in fr["read"]], "mark": FR.mark(t, fr)}
+            return out
+        self.assertEqual(frames(FR.Tip(V, c.repo, SCOPE, before.tip)), frames(before))
+        js = ("import(process.argv[1]).then((m) => { const [b, a, s] = JSON.parse(process.argv[2]); "
+              "const r = m.livingFrameDiff(b, a, m.statusChanges(s, s)); "
+              "console.log(JSON.stringify([r.untouched.map((x) => x.id), r.dirty.map((x) => x.id)])); })")
+        r = subprocess.run([node, "-e", js, (ROOT / "site" / "since.mjs").as_uri(),
+                            json.dumps([frames(before), frames(after), bits(after)])], capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), json.dumps([[e.id.hex()], [d.id.hex()]], separators=(",", ":")), r.stderr)
+        unit = subprocess.run([node, "--test", str(ROOT / "site" / "since.test.mjs")], capture_output=True, text=True)
+        self.assertEqual(unit.returncode, 0, unit.stdout[-2000:])
+
     def test_24_a_fraud_proof_carries_its_own_evidence(self):
         """`portable` puts into `refute`'s proof the git objects from the tip's commit down to the object it names (and
         to the edge list that object's field names), and `judge_portable` decides it from the signed root and the tip's
@@ -1906,9 +1945,18 @@ def dirty_holds(test, repo, scope: str, tips, schemas=("contract", "decision", "
 
 
 def dirty_pairs(test, Ts, per, schemas=("contract", "decision", "question"), stats=None) -> collections.Counter:
-    """`dirty_holds` over tips given as `Tip`s (or `FakeTip`s) and, for each but the first, the objects it adds."""
+    """`dirty_holds` over tips given as `Tip`s (or `FakeTip`s) and, for each but the first, the objects it adds. Along the
+    way, `frame.mark`: a touched frame's mark is another one at the later tip (or None from the start), whatever the
+    statuses say, and "marked clean" counts the marks that stayed."""
     wanted = {V.H_SCHEMA[s] for s in schemas}
     seen = collections.Counter()
+    marks: dict = {}
+
+    def mark(j, d, gr):
+        if (j, d, gr) not in marks:
+            marks[j, d, gr] = FR.mark(Ts[j], FR.frame(Ts[j], d, gr))
+        return marks[j, d, gr]
+
     for i, T in enumerate(Ts):
         subjects = sorted(x for x, c in T.cells.items() if c.h_schema in wanted)
         if not subjects:
@@ -1930,6 +1978,9 @@ def dirty_pairs(test, Ts, per, schemas=("contract", "decision", "question"), sta
                                  f"tips {i} to {j}, {'Grounded' if gr else 'Settled'}: dirty is not what touches says")
                 seen["dirty"] += len(dirt)
                 seen["clean"] += len(subjects) - len(dirt)
+                kept = {d for d in subjects if mark(i, d, gr) is not None and mark(i, d, gr) == mark(j, d, gr)}
+                test.assertEqual(kept & touched, set(), f"tips {i} to {j}: a touched frame kept its mark")
+                seen["marked clean"] += len(kept)
     return seen
 
 

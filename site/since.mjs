@@ -14,6 +14,10 @@ export function statusChanges(before, after) {
   return { same, changed, added, gone: Object.keys(before).filter((cid) => !(cid in after)) };
 }
 
+// Which decisions' frames no object of the commits between two visits touched. A frame's `mark` (experiments/witness/
+// frame.py) names everything such an object is compared with, the seals on the cells it watches among them, so statuses
+// that read the same are not enough: an equal mark is. A frame without one on either side is not compared. Only for two
+// projections of one history, which the caller has checked.
 export function livingFrameDiff(beforeFrames, afterFrames, statusDelta) {
   const dirty = new Set();
   for (const item of statusDelta?.changed ?? []) dirty.add(item.cid);
@@ -21,6 +25,7 @@ export function livingFrameDiff(beforeFrames, afterFrames, statusDelta) {
   for (const cid of statusDelta?.gone ?? []) dirty.add(cid);
   const untouched = [];
   const changedFrames = [];
+  const notCompared = [];
   const newDecisions = [];
   const removedDecisions = [];
   const before = beforeFrames ?? {};
@@ -36,7 +41,9 @@ export function livingFrameDiff(beforeFrames, afterFrames, statusDelta) {
     const curSet = new Set(curCells);
     const touchedInFrame = curCells.filter((c) => dirty.has(c));
     const frameChanged = prevSet.size !== curSet.size || curCells.some((c) => !prevSet.has(c));
-    if (!frameChanged && touchedInFrame.length === 0) {
+    if (!prev.mark || !cur.mark) {
+      notCompared.push({ id: did, statement: cur.statement ?? "" });
+    } else if (prev.mark === cur.mark && !frameChanged && touchedInFrame.length === 0) {
       untouched.push({ id: did, statement: cur.statement ?? "", frameSize: curCells.length });
     } else {
       changedFrames.push({ id: did, statement: cur.statement ?? "", changedInFrame: touchedInFrame.length, frameChanged });
@@ -48,10 +55,11 @@ export function livingFrameDiff(beforeFrames, afterFrames, statusDelta) {
   return {
     untouched,
     dirty: changedFrames,
+    notCompared,
     newDecisions,
     removedDecisions,
     doesNotEstablish:
-      "Untouched frames mean no cell inside that decision's witness frame changed status between stored visits; silence outside the frame stays unknown.",
+      "Untouched: by the publisher's frames, no edge, verdict, seal or scope change since your last visit touched what that decision's status reads. This page does not recompute the frames; silence outside the frame stays unknown.",
   };
 }
 

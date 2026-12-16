@@ -29,6 +29,7 @@ no further edge, verdict or seal that touches the frame; nothing proves it short
 
 This module reads vars1 through the `V` it is given and imports nothing of minds itself, so a copy of it runs anywhere.
 """
+import hashlib
 import json
 import statistics
 from typing import Dict, Iterable, List, Optional, Set, Tuple
@@ -212,6 +213,21 @@ def touches(T: Tip, fr: Dict[str, object], new_atoms, new_cells, new_seals, memo
         if new_seals[sid].h_target in watch:
             return ("SEAL", sid.hex())
     return None
+
+
+def mark(T: Tip, fr: Dict[str, object]) -> Optional[str]:
+    """An identity of everything `touches` compares a later object with, so a reader who kept it and nothing else can ask
+    at a later tip of the same history whether the frame was touched: an equal mark says that nothing did. Each rule
+    of `touches` moves it: an edge or a judge enters `guard` or `judges`, a seal on `watch` is in it, and so is every
+    scope cell the frame could read. None where `touches` answers before it reads an object (a foreign cell, a waiting
+    rotation the frame reads): no later mark can clear those."""
+    if not fr["covered"] or fr["rules_change_waiting"] or (fr["fallback"] and fr["waiting"]):
+        return None
+    V, watch = T.V, set(fr["watch"])
+    scopes = [x for x, c in T.cells.items() if c.h_schema == V.H_SCHEMA["scope"] and (fr["fallback"] or c.slots[2] != fr["rules"])]
+    seals = [i for i, s in T.seals.items() if s.h_target in watch]
+    parts = [[fr["decision"], fr["rules"]], *(fr[k] for k in ("evaluated", "guard", "judges", "named", "watch")), scopes, seals]
+    return hashlib.sha256(json.dumps([sorted(x.hex() for x in p) for p in parts]).encode()).hexdigest()
 
 
 # --- measurements -------------------------------------------------------------------------------------------------

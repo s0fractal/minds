@@ -553,6 +553,13 @@ object per later store, and test 25 reads them first: each of the six now fails 
 that removed a loop's `pop` with its body hung test 25 rather than failing it; the runner now stops a test at five
 times its baseline and counts the hang as a survivor.
 
+A visitor who keeps nothing of the store can still ask the question: `frame.mark` hashes everything `touches` compares an
+object with (the guard, the judges, the seals on watched cells, the scope cells the frame could read), so an equal mark at
+a later tip of the same history says nothing touched the frame. The release page keeps the marks of the last visit. Comparing
+statuses instead, as it did at first, calls a frame untouched when a new seal moved no status (Codex, challenge 47ebce69;
+test 34). Tests 17, 25 and 26 hold the mark to `touches` at every step and pair of tips; a frame `touches` refuses
+before it reads an object has no mark.
+
 On the live chain at fd7b2f9 (100 commits, 49 decisions at the tip), for each of the 98 commits made after the first
 decision, for Settled and for Grounded alike:
 
