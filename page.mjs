@@ -260,7 +260,7 @@ function renderLivingSection(living, diff) {
   fact(ddl, "Latest release commit", dr.releaseCommit ?? "unknown");
   fact(ddl, "Main head", dr.mainHead ? dr.mainHead.slice(0, 12) : "unknown");
   fact(ddl, "Commits ahead", dr.commitsAhead === null ? "unknown" : String(dr.commitsAhead));
-  fact(ddl, "Claims touched", dr.claimsTouched.length ? dr.claimsTouched.slice(0, 10).join(", ") : "none");
+  fact(ddl, "Claims touched", dr.claimsTouched);
   $("living-drift-limit").textContent = dr.doesNotEstablish;
 }
 

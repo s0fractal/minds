@@ -85,15 +85,23 @@ export function quorumSummary(quorum, pinnedKeys) {
   };
 }
 
+// "none" only where the publisher read the commits and counted no claim; an index that does not say reads "unknown".
+function touchedLine(drift) {
+  const n = drift?.claims_touched_count, by = Object.entries(drift?.claims_touched_by ?? {});
+  if (!Number.isInteger(n) || !drift.claims_touched_by) return "unknown";
+  if (n === 0) return "none";
+  const named = by.slice(0, 6).map(([what, k]) => `${what} (${k})`).join(", ");
+  return `${n} of ${drift.claims_of}, by a change of ${named}${by.length > 6 ? ` and ${by.length - 6} more` : ""}`;
+}
+
 export function driftSummary(drift) {
   return {
     releaseCommit: drift?.release_commit ?? null,
     mainHead: drift?.main_head ?? null,
     commitsAhead: drift?.commits_ahead ?? null,
-    claimsTouched: drift?.claims_touched ?? [],
-    claimsTouchedCount: Number(drift?.claims_touched_count ?? (drift?.claims_touched ?? []).length),
+    claimsTouched: touchedLine(drift),
     doesNotEstablish:
       drift?.does_not_establish ??
-      "Commits ahead and touched claims count changes on main since the attested release commit only; untouched claims are not re-verified here.",
+      "This index does not say how touched claims were counted.",
   };
 }

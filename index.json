@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "63b23e40771af852ec0f9eff4a28906e261c167d",
+  "main": "44883e5ab1be44dba065e05928426b6fda85fbb7",
   "file": "minds_verify.mjs",
   "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  },
@@ -1840,12 +1840,13 @@
   },
   "main_drift": {
    "release_commit": "6944c76660a4b3c7863c97fa6637f0c0c25d2330",
-   "main_head": "63b23e40771af852ec0f9eff4a28906e261c167d",
-   "commits_ahead": 35,
+   "main_head": "44883e5ab1be44dba065e05928426b6fda85fbb7",
+   "commits_ahead": 46,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
     "assurance.claim-rows",
+    "assurance.claims-touched",
     "assurance.cosign",
     "assurance.cosign-ledger",
     "assurance.delta",
@@ -1881,11 +1882,23 @@
     "assurance.release-requirements",
     "assurance.release-witness",
     "assurance.revindex",
-    "assurance.silence",
-    "assurance.since-last-visit"
+    "assurance.silence"
    ],
-   "claims_touched_count": 67,
-   "does_not_establish": "Commits ahead and touched claims count changes on main since the attested release commit; untouched claims on main are not re-verified until a witness attests main's commit."
+   "claims_touched_count": 209,
+   "claims_of": 232,
+   "claims_touched_by": {
+    "test_vars1.py": 189,
+    "ASSURANCE.md": 68,
+    "assurance.json": 68,
+    "tools/minds_chain.py": 35,
+    "experiments/witness/test_witness.py": 12,
+    "tools/check_claims.py": 4,
+    "experiments/witness/frame.py": 3,
+    "its entry in claims.json": 3,
+    "site/since.mjs": 2,
+    "tools/claims_touched.py": 1
+   },
+   "does_not_establish": "Every commit on main since the attested release is read: a claim is touched when one changed its entry, the document that carries it, a file that holds one of its witnesses or one its mutants change. What those files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
   }
  }
 }
