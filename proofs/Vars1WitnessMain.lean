@@ -1,4 +1,5 @@
 import Vars1.WitnessGrounded
+import Vars1.WitnessUnfounded
 
 /-! `vars1witness`: one line in (a store and a derivation, as `experiments/witness/check.py --lean` writes them),
 `ACCEPT` or `REJECT` out (`Vars1.Witness.accepts`), `E` for a line it cannot read. With `--prove` the line's
@@ -8,7 +9,9 @@ with every seal on the decision's verdicts). With `--ground` the line's derivati
 for Grounded runs on the one `Vars1.Witness.proveGround` builds over the standing cells Grounded may read for the
 decision (`groundCands`), in rounds, to the first that adds no cell (`groundRounds`), and answers `ACCEPT` when it
 concludes the decision grounded (`groundCheck`, `groundCheck_iff`; `check.py --lean --ground` writes such a line,
-with every seal on a verdict and every evaluator policy).
+with every seal on a verdict and every evaluator policy). With `--unfounded`, the line gives a witness set `U`
+instead of derivation lines and checks `unfoundedCheck` (`unfoundedCheck_sound`); with `--prove-unfounded`, the
+derivation is ignored (`0`) and `unfoundedProveCheck` builds `suppClose \ G` (`unfoundedProveCheck_iff_not_grounded`).
 
 Every number is a natural. Cells are `0 … N-1`; an id the store does not hold gets a number `≥ N`. A list is its
 length, then its items.
@@ -130,19 +133,16 @@ def line : Parser (Line Nat Nat) := do
   let prem ← listOf concl
   pure { rule, concl := c, prem }
 
-def input : Parser (Store Nat Nat Nat × List (Line Nat Nat) × Nat) := do
+def storePrefix : Parser (Store Nat Nat Nat) := do
   let rows := (← listOf row).toArray
   let scope ← nat
   let pol0 ← nat
   let ctxs ← listOf (do let c ← nat; let p ← nat; pure (c, p))
   let pols ← listOf (do let id ← nat; let thr ← nat; let keys ← listOf nat; pure (id, thr, keys))
   let seals ← listOf (do let target ← nat; let ctx ← nat; let key ← nat; pure ({ target, ctx, key } : Seal Nat Nat))
-  let lines ← listOf line
-  let d ← nat
-  if !(← get).isEmpty then failure
   let r (c : Nat) : Row := rows.getD c default
   let pol (p : Nat) := pols.find? (·.1 == p)
-  let S : Store Nat Nat Nat :=
+  pure
     { cells := List.range rows.size
       schema := fun c => (r c).schema
       isLocal := fun c => (r c).isLocal
@@ -161,24 +161,49 @@ def input : Parser (Store Nat Nat Nat × List (Line Nat Nat) × Nat) := do
       pols := pols.map (·.1)
       keys := fun p => ((pol p).map (·.2.2)).getD []
       thr := fun p => ((pol p).map (·.2.1)).getD 0 }
+
+def input : Parser (Store Nat Nat Nat × List (Line Nat Nat) × Nat) := do
+  let S ← storePrefix
+  let lines ← listOf line
+  let d ← nat
+  if !(← get).isEmpty then failure
   pure (S, lines, d)
 
-/-- What a line asks: Settled with its own derivation, Settled with `prove`'s, or Grounded with `proveGround`'s. -/
+def inputUnfounded : Parser (Store Nat Nat Nat × List Nat × Nat) := do
+  let S ← storePrefix
+  let U ← listOf nat
+  let d ← nat
+  if !(← get).isEmpty then failure
+  pure (S, U, d)
+
+/-- What a line asks: Settled with its own derivation, Settled with `prove`'s, Grounded with `proveGround`'s,
+Unfounded given `U`, or Unfounded proved via `suppClose \ G`. -/
 inductive Mode where
-  | check | prove | ground
+  | check | prove | ground | unfounded | proveUnfounded
 
 def evalLine (mode : Mode) (s : String) : String :=
   let ts := ((s.replace "\n" " ").splitOn " ").filter (· ≠ "") |>.map String.toNat?
   if ts.any Option.isNone then "E" else
-  match (input.run (ts.filterMap id)) with
-  | some ((S, lines, d), _) =>
-    let n := S.cells.length + 1
-    let ok := match mode with
-      | .check => accepts S lines d
-      | .prove => accepts S (prove S n d) d
-      | .ground => groundCheck S n d
-    if ok then "ACCEPT" else "REJECT"
-  | none => "E"
+  let nums := ts.filterMap id
+  match mode with
+  | .unfounded =>
+    match inputUnfounded.run nums with
+    | some ((S, U, d), _) =>
+      let n := S.cells.length + 1
+      if unfoundedCheck S n U d then "ACCEPT" else "REJECT"
+    | none => "E"
+  | _ =>
+    match input.run nums with
+    | some ((S, lines, d), _) =>
+      let n := S.cells.length + 1
+      let ok := match mode with
+        | .check => accepts S lines d
+        | .prove => accepts S (prove S n d) d
+        | .ground => groundCheck S n d
+        | .proveUnfounded => unfoundedProveCheck S n d
+        | .unfounded => false
+      if ok then "ACCEPT" else "REJECT"
+    | none => "E"
 
 partial def loop (mode : Mode) (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit := do
   let l ← stdin.getLine
@@ -192,4 +217,6 @@ def main (args : List String) : IO UInt32 := do
   | [] => loop .check (← IO.getStdin) (← IO.getStdout); pure 0
   | ["--prove"] => loop .prove (← IO.getStdin) (← IO.getStdout); pure 0
   | ["--ground"] => loop .ground (← IO.getStdin) (← IO.getStdout); pure 0
-  | _ => IO.eprintln "usage: vars1witness [--prove | --ground] < lines"; pure 2
+  | ["--unfounded"] => loop .unfounded (← IO.getStdin) (← IO.getStdout); pure 0
+  | ["--prove-unfounded"] => loop .proveUnfounded (← IO.getStdin) (← IO.getStdout); pure 0
+  | _ => IO.eprintln "usage: vars1witness [--prove | --ground | --unfounded | --prove-unfounded] < lines"; pure 2
