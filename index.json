@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "79237545cf4d58b95bca7f19b5d897418761de6e",
+  "main": "d806d0e2057564b22a481e5f1a576e0b7921494a",
   "file": "minds_verify.mjs",
   "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  },
@@ -1840,8 +1840,8 @@
   },
   "main_drift": {
    "release_commit": "6944c76660a4b3c7863c97fa6637f0c0c25d2330",
-   "main_head": "79237545cf4d58b95bca7f19b5d897418761de6e",
-   "commits_ahead": 53,
+   "main_head": "d806d0e2057564b22a481e5f1a576e0b7921494a",
+   "commits_ahead": 56,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
@@ -1892,10 +1892,12 @@
     "assurance.json": 68,
     "tools/minds_chain.py": 35,
     "experiments/witness/test_witness.py": 12,
+    "experiments/witness/check.py": 6,
+    "its entry in claims.json": 4,
     "tools/check_claims.py": 4,
     "experiments/witness/frame.py": 3,
-    "its entry in claims.json": 3,
     "site/since.mjs": 2,
+    "proofs/Vars1/WitnessUnfounded.lean": 1,
     "tools/claims_touched.py": 1
    },
    "does_not_establish": "Every commit on main since the attested release is read: a claim is touched when one changed its entry, the document that carries it, a file that holds one of its witnesses or one its mutants change. What those files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
