@@ -70,9 +70,17 @@ test("driftSummary preserves release commit, commits ahead, and touched claims l
     commits_ahead: 5,
     claims_touched: ["claim.a", "claim.b"],
     claims_touched_count: 2,
+    claims_of: 9,
+    claims_touched_by: { "a.py": 2, "b.py": 1 },
+    does_not_establish: "not verified on main",
   });
   assert.equal(dr.releaseCommit, "43eb60f0");
   assert.equal(dr.commitsAhead, 5);
-  assert.deepEqual(dr.claimsTouched, ["claim.a", "claim.b"]);
-  assert.match(dr.doesNotEstablish, /not re-verified/i);
+  assert.equal(dr.claimsTouched, "2 of 9, by a change of a.py (2), b.py (1)");
+  assert.equal(dr.doesNotEstablish, "not verified on main");
+  const said = (d) => driftSummary(d).claimsTouched;
+  assert.equal(said({ claims_touched: [], claims_touched_count: 0, claims_of: 9, claims_touched_by: {} }), "none");
+  assert.equal(said({ claims_touched: null, claims_touched_count: null, claims_of: null, claims_touched_by: null }), "unknown");
+  assert.equal(said({ claims_touched: [], claims_touched_count: 0 }), "unknown", "an index of the old count, which missed touches");
+  assert.equal(said(undefined), "unknown");
 });

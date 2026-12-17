@@ -4695,6 +4695,110 @@
    "test_19c_a_member_without_push_hands_its_verdict_over_as_a_bundle"
   ]
  },
+ "m-touched-history": {
+  "file": "tools/claims_touched.py",
+  "find": "    changed = set().union(*(paths for *_, paths in steps))",
+  "replace": "    changed = set(_git(root, \"diff\", \"-z\", \"--name-only\", \"--no-renames\", f\"{base}..{head}\").split(\"\\0\")) - {\"\"}",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-merge": {
+  "file": "tools/claims_touched.py",
+  "find": "[p for p in parents if p in since] or parents, bool(since & {*parents}))",
+  "replace": "parents, False)",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-merge-old-side": {
+  "file": "tools/claims_touched.py",
+  "find": "[p for p in parents if p in since] or parents, bool(since & {*parents}))",
+  "replace": "parents, True)",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-merge-before": {
+  "file": "tools/claims_touched.py",
+  "find": "bool(since & {*parents})",
+  "replace": "True",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-witness": {
+  "file": "tools/claims_touched.py",
+  "find": "*(f for w in c.get(\"witnesses\", []) for f in self.holds(w)),",
+  "replace": "*(),",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-mutated": {
+  "file": "tools/claims_touched.py",
+  "find": "                      *(mutated[m] for m in c.get(\"mutants\", []) if m in mutated)} for cid",
+  "replace": "                      } for cid",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-text": {
+  "file": "tools/claims_touched.py",
+  "find": "{*TEXT.get(c.get(\"source\"), (c.get(\"source\"),)), ",
+  "replace": "{",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-version": {
+  "file": "tools/claims_touched.py",
+  "find": "            key = line, self.ids[path]",
+  "replace": "            key = line, path",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-rests-then": {
+  "file": "tools/claims_touched.py",
+  "find": "    for commit in (base, *(c for c, *_ in steps)):",
+  "replace": "    for commit in (base, head):",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-entry": {
+  "file": "tools/claims_touched.py",
+  "find": "        if CLAIMS not in paths:",
+  "replace": "        if True:",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-shallow": {
+  "file": "tools/claims_touched.py",
+  "find": "        if _git(root, \"rev-parse\", \"--is-shallow-repository\").strip() != \"false\":",
+  "replace": "        if False:",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-ancestor": {
+  "file": "tools/claims_touched.py",
+  "find": "        _git(root, \"merge-base\", \"--is-ancestor\", base, head)\n",
+  "replace": "",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-unknown": {
+  "file": "site/since.mjs",
+  "find": "  if (!Number.isInteger(n) || !drift.claims_touched_by) return \"unknown\";\n",
+  "replace": "",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
  "m-since-bits": {
   "file": "site/since.mjs",
   "find": "filter((k) => Boolean(bits[k]) !== Boolean(was[k]))",

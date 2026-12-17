@@ -110,28 +110,25 @@ def assurance_rows(doc: dict) -> list[tuple[str, str]]:
             and part["table"]["header"][0] == "Claim" for r in part["table"]["rows"]]
 
 
-def witness_exists(w: str) -> bool:
+def witness_place(w: str) -> tuple[str, str]:
+    """(which files, the pattern of the line in one of them) that make witness `w`; ("", "") for a kind that is none."""
     kind, _, name = w.partition(":")
-    if kind == "test":
-        return re.search(rf"^    def {re.escape(name)}\(", (ROOT / "test_vars1.py").read_text(), re.M) is not None
-    if kind == "witness":  # a test of the witness spike's checker (experiments/witness)
-        return re.search(rf"^    def {re.escape(name)}\(", (ROOT / WITNESS / "test_witness.py").read_text(), re.M) is not None
-    if kind == "decision":  # a test of fold-candidates or of the profile lens (experiments/decisions)
-        return any(re.search(rf"^    def {re.escape(name)}\(", f.read_text(), re.M) is not None
-                   for f in sorted((ROOT / "experiments" / "decisions").glob("test_*.py")))
-    if kind == "import":  # a check vars1.py makes as it loads, named by its message
-        return name in (ROOT / "vars1.py").read_text()
-    if kind == "prop":
-        return re.search(rf"\b{re.escape(name)}\b", (ROOT / "test_vars1_props.py").read_text()) is not None
-    if kind == "lean":
-        return any(re.search(rf"^(theorem|lemma) {re.escape(name)}\b", f.read_text(), re.M)
-                   for f in (ROOT / "proofs").rglob("*.lean") if ".lake" not in f.parts)
-    if kind == "kani":
-        src = (ROOT / "kernel" / "src" / "lib.rs").read_text()
-        return re.search(rf"#\[kani::proof\][^\n]*\n(?:\s*#\[[^\n]*\n)*\s*fn {re.escape(name)}\(", src) is not None
-    if kind == "ci":
-        return any(f"name: {name}" in f.read_text() for f in (ROOT / ".github" / "workflows").glob("*.yml"))
-    return False
+    n, test = re.escape(name), rf"^    def {re.escape(name)}\("
+    return {
+        "test": ("test_vars1.py", test),
+        "witness": (f"{WITNESS}/test_witness.py", test),  # a test of the witness spike's checker
+        "decision": ("experiments/decisions/test_*.py", test),  # of fold-candidates or of the profile lens
+        "import": ("vars1.py", n),  # a check vars1.py makes as it loads, named by its message
+        "prop": ("test_vars1_props.py", rf"\b{n}\b"),
+        "lean": ("proofs/**/*.lean", rf"^(theorem|lemma) {n}\b"),
+        "kani": ("kernel/src/lib.rs", rf"#\[kani::proof\][^\n]*\n(?:\s*#\[[^\n]*\n)*\s*fn {n}\("),
+        "ci": (".github/workflows/*.yml", f"name: {n}"),
+    }.get(kind, ("", ""))
+
+
+def witness_exists(w: str) -> bool:
+    files, line = witness_place(w)
+    return bool(files) and any(re.search(line, f.read_text(), re.M) for f in ROOT.glob(files) if ".lake" not in f.parts)
 
 
 def main(argv: list[str]) -> int:
