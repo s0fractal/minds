@@ -65,12 +65,13 @@
   }
  ],
  "verifier": {
-  "main": "9f15d3dbeecf4b0f529ec06678571837c39621b0",
+  "main": "277bc3b61f699f6290f2c8d2c2a6e89a55268309",
   "file": "minds_verify.mjs",
   "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  },
  "living": {
   "frame_reads": {
+   "tip": "028990381d1bb9bb3b8d23bf73a0171d65633256",
    "decisions": {
     "00f978cc066a10140f6978b51f71ece9802dbcae506f0ec1023ff3105d0085d2": {
      "statement": "minds release main@86bdad9915d82fa2c4e40fc09908443e45756295 rules@874e714dd14e6d7c144a4c377ae649f4124ea3788b17fa1ff86cf1be8a168ecb; checks: lake build OK; lake build vars1exec OK; lake build vars1fold OK; lake build vars1cycle OK; lake buil",
@@ -102,6 +103,7 @@
       "f3d09510ed1cab3ccb0bb71529a66f4055b0a2d276c87715677f99b5849413d2",
       "fdee87bfe681d51046d2eab69e8e7df35e1ed6bc883c19e11e6d2e1d2c0ad87e"
      ],
+     "mark": "d11f7f7512b53d60142fb18422f747b251c773d5884389ec8d5acf7d38aaa2d9",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -135,6 +137,7 @@
       "dd8bd2f46b537467ab1c101311514a46e0597afd8c9e1bfb40f4985426529861",
       "eceeedc9faebdb398663054efb85aeaad320dc9c8eb7ffd97512152c21ea76d6"
      ],
+     "mark": "61229c8d080389237774817403e650ec846e2deea7d38159da21de3a851c153f",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -145,6 +148,7 @@
       "43bb3a911769feacc831d82aaeaae6c83ce1ec192717dfa55647dc6c714e622c",
       "9360fbf46fab3eec7c1a121783ffbec14601d36e03678470115f766b120b7cad"
      ],
+     "mark": "10e8e300ef0fe229f6dd2d5639b6da71f24b9f7799c3dc3d1eb26a01c2f08c56",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -180,6 +184,7 @@
       "eb3077aacc86dce62aff802335471c3b6b6cde5d12699616f617ec5e7481302e",
       "eb75bc6b3e9a0e8edc1e5e055879b938dff3ae2bf54703db8f0b61c3a3441ac0"
      ],
+     "mark": "937382c63b98e0b74e0b751fae472e4451dcfc84e28ca64d45cad36fe32d5424",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -202,6 +207,7 @@
       "f57242b28ba10726b5e942931154e1655432ce6ca7298e39f6fa72610d2f767c",
       "fbb5c05e3ecba33d3a6ecd7c74aa8d428345c1adc93d74fb4ad8d95b0bba8410"
      ],
+     "mark": "bbb9cad5a76c8afb3b9e585b1128078e2aedc4bc341429dd70e683f771a2dd7d",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -235,6 +241,7 @@
       "eac83ae99bcd4d689179bd79bd22107f7806cfc285bd5fcd2b391818caafc872",
       "fb9ff92da9743d4da4d043931737f3c3f451a982dfe4749e04f714bcc70f02fa"
      ],
+     "mark": "84bba3994687173c6011a90f62ce92c759d790eba06a71e306057b4d2603e2e2",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -245,6 +252,7 @@
       "1536bf2f4fa55f4ccb1423cd74c0fef0f7690baf09bd54c8e9a43fef155c5042",
       "7ae044fa979480123dc3920f7521435622be00f9dab924bedb2f9f9d85214961"
      ],
+     "mark": "d0d931a9d3a91888d2c27122bb593c31d5f5314bd9f8b4f03fd03a0276621bfe",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -282,6 +290,7 @@
       "ef0c22e8c87670aa9f68f95251cc8c399634aa07d58ad4329c662dff867cd171",
       "f18d03582c43e0c844a2df3934b7089b7cc68bd1a46f567222124b62a947a6bb"
      ],
+     "mark": "5fe48b33be471f56f73a697c94b724d8ef62a7d79e71f7df71d3611ef0596e31",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -291,6 +300,7 @@
       "17156b644980b7aa708c1baafd4f25a707b75c65c2f266076fb0532fcefa3241",
       "d4d06ffa20598183d8a3caa6e5c8380fee020bbeacdc1d85f4560ffcd7a6c95a"
      ],
+     "mark": "96422147bc14de449bc69fef908050d7e7784832aa5b6bceea1fe3b7763d993a",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -313,6 +323,7 @@
       "e1f877bcfcbcef68c93d78cfc6b849645f732e69b67a8f0b806c9e2ca4a263ac",
       "eff3df5adc5eed59acb005421b381b68c1d0db1192005813db55573829abbcac"
      ],
+     "mark": "14d0643b90f2872f804c004acee8a41aaf2e11a3675c2a9698240361792b1522",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -323,6 +334,7 @@
       "8347c606518cea48ebbcc4d41ee877091602622e3d4e2b6ec7a63b147c9d3996",
       "bd9baf96bb9f455c294f575ab3483dbfb8878c7d8256d94b0c365f5cad2cd3bb"
      ],
+     "mark": "5b0610bc8b692cc8ca8bc0740ac58d009117863e114be570f1f56537c0d6bfe2",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -360,6 +372,7 @@
       "db29de038722ae325d50e64ee4deb515a1faabfdd1122ba37f31e9b024866c92",
       "fa72390ce63bfe2f5310324687988687ea966d0944ae3557fdc5d49d355b318e"
      ],
+     "mark": "8dd1a140d6cf40939f9dd3d134219a213a6146bf0354a08543e7dc833856c297",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -370,6 +383,7 @@
       "2e72933485e0e5155e265902af9b144ec0432d9db8497d5d4f31b48036d8ae42",
       "8a0bd7d4f3de7cd0de68fe860859f656c5076a7d742b0d1d3f5de8166209077c"
      ],
+     "mark": "9a8d03aa4eb9c2616872d6228ead3e24a012d5d6cef78d3324dcfe4cd3eb5bc5",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -405,6 +419,7 @@
       "f4c69eb2104acd02af33b99ea53f3097cea482cab30999bfb7abdcd8cb8b34a6",
       "f5b8e7867dd3dda370175951b18585c0b66302d27ed7eec3eea9fc25aec39f24"
      ],
+     "mark": "03e61ff1d3b2165df7c281a348f2f708ae5c372f58c643bfa4887e8c7559eb08",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -415,6 +430,7 @@
       "1b38b673d4d170b6c6f247c6185ecece50d3dd9c4d86f1e6d418b6278c39ee52",
       "369cf51fc8284dd97c03f7a91ff5d29fce7079434ef8863d7434b6e1a28d669f"
      ],
+     "mark": "84fdbfa1ff643e334319f502d23af63491807c6e2f2b643759b03072232d2642",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -448,6 +464,7 @@
       "f5db990704d4744d65a39f287685bd5e8acff3f8a22336d953d5effbc4b02d7f",
       "fb89c4dd57455a343ab18c1726b665c25e214401d882bef5dded24d02322d7a9"
      ],
+     "mark": "fce7a649a327f5d051ba3fc863f3cfb9b1352e0a6907f22c6a5d11e392716ed6",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -458,6 +475,7 @@
       "3f50fdf2df2e78fce1cd0d507fc3d5ddb266b2d796554626a133e0a546fb098a",
       "ac027aec470d37e36567b7f3ed46e0619142eafac3ab64c93a81a11c179ca47c"
      ],
+     "mark": "a16ea4978e557969e5e65758bcb20787eeb81bdd098ddc06eda4065f203cdca0",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -495,6 +513,7 @@
       "f1038eb8d87fb0386b2b300f0d80cff88a0f2b0a4ea9ea821180e9d636c8eb19",
       "f28af2b7db8e4818309d3f3ad2fe495f0ad0affd80213f379d7f1da8d151a375"
      ],
+     "mark": "9804116900d49776b1ee4ab5ae9ad79e472a3f9da1a54d400a3613dca21425d3",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -528,6 +547,7 @@
       "e6df24ee2a7356659c3ca55e85f6f570da8bdf4ce7bb47a629146ffa4dc2158c",
       "f7b1c35196cb2ab2049758e87de581e4719c5a3b187bfb860e72c79609d3b332"
      ],
+     "mark": "13085bc8d381adfd608353f0216906142a8300136e0bf390bd9c414799ae205d",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -561,6 +581,7 @@
       "fc3e987c5e8ba6d4b23a08f7fa080b516c06075eacb8672ec88a67654ae9f724",
       "ffd565ceb4ae341f90650af6b7a73be23794d14cca7cbdbfb18399faff31e9ba"
      ],
+     "mark": "295c26cc4d5f20537356fdf12226c496acef4e21c1741affa407acd4b8dec83f",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -594,6 +615,7 @@
       "fa329f2c18068a70b210697e7737d8f67109ada17c0fc47a1876af1f3cd261d2",
       "fefb5ddebe87eef4b147176e12094bec4d60f582d0f9537459a6f9b7785eede0"
      ],
+     "mark": "2d9fbe062912b88076abacbd11c6c35c9b18706a30beab86179c1fc581bfa070",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -631,6 +653,7 @@
       "daec91ac2cf7a4a886ae8aa6c5d9335217cfbe800bf43a0664c0d2ab7f716f85",
       "f3f2ec5e33b5225f97d7bef7b14830455dc686ed3c60fa6575bd0f292afc53ab"
      ],
+     "mark": "723423faea7c3e6f4273529dfd40fe0332630a2f9f1cca914a8425ffe3012738",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -653,6 +676,7 @@
       "f1be895d815895e3a78c51b27f8d0263665d4666c1af2f9a79614791c59b122e",
       "fe289e97bca3557567eff4aeef7f2711b5e239b6cbd3f14bcaf5a796c439cf2d"
      ],
+     "mark": "f080e8a1990ce52d9721b04726615616dd5619f0cacd3a6166a0b8964a673e23",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -662,6 +686,7 @@
       "0731ca64959ad5336ba6be1bc4d20f357131c92190431ce50d4537e3ee5e11ea",
       "4a2a22eb7c614a0b27bb9698d5d451da40fda54f9a446929370489a9b1abddbc"
      ],
+     "mark": "2ba27a7047a7b4c39e2343042b47e2a206fdd27630ee72527622270164d3052c",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -696,6 +721,7 @@
       "cff9f9fd90e4d24c5d085dcbaea37676b38b38748378e0584657a55b1ecf0bf1",
       "e918c6ba87ecd997819b5e1ce99972c5c9a212517ae75ca093d54b6d83e7ca2b"
      ],
+     "mark": "bb1da421b657de80ad6c6e9c92eab647eb90ac5d1c0435a0b137108a73ae6911",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -733,6 +759,7 @@
       "e0b78c11a1a1d49a15dc28e484e6414eb96c754c82aa87cb23797f1ace964208",
       "ec889d9c4be6ec4d6c0a75dfa0b3b24c720e4833602842630220e26e95db285c"
      ],
+     "mark": "33ce65d10e14d4cca5544604d51462920c23a9ddd575e5214ca370b9db38d3c9",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -743,6 +770,7 @@
       "6236d9fff554ecb620f8e5f4ac5f05fca18fd8f9856a313b51503a433a09c659",
       "95911a6b7db5ef8c825c928a35e9119bca95bc137368499545652a85c462738c"
      ],
+     "mark": "cc0dc27614f59f55f7b847e59679085e69c5e6acc8d2a7804759c31c08b83da6",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -780,6 +808,7 @@
       "ee7f4498d6b742b205168aeabcd92fba1ec095d8d92ab033d54c28d70e4f863c",
       "f7d397dfdc3d4839575e85a4b7f0aeec0a03006ae549f838ed122cc92e4ef5aa"
      ],
+     "mark": "fe1425323ca18c9678181b6bf112daef8c5abf6f0ab69dbb589ed6c24b01810a",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -817,6 +846,7 @@
       "f655585afa9c74ac15f1ff011438a00abd720db0225e8e66c957d7a942d1cea5",
       "fe6876851fafe657ebd73825bd067cbf385bcdeaa7f1f290d55f2af75e9e5dc2"
      ],
+     "mark": "8496dffe779512b72d573c78b05e5a952bac308e228038f5667021e48d985001",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -827,6 +857,7 @@
       "70c09a0f646aa70bfbc612c6ab6826465e414727126a563addf6c36a5cb2f3c3",
       "8ce7ea1a68367b14df0ab93f4611c0c95134fd8f6fcddb2aa7938a45f8b7f0cd"
      ],
+     "mark": "72a4a351901d1ca2a9a57589c82b76dc006bf7ae440f7c506c813fa6b03bd25d",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -837,6 +868,7 @@
       "71c0a8f86ea7e500d540e08da6ab19dd98330c23fbb6c87547e26f0a7933b271",
       "e4677efffc4111aea4a12b0be1877f5fa5b46bc7a2425d60f9706d939fa685b7"
      ],
+     "mark": "07bc0a9297de0383f59b74dbdebc29150f8f874c13a1ac58be85b5213c0b57d0",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -870,6 +902,7 @@
       "f29be44f168f861d1badf11109fcba75048e06b4a0a9c1c828fd4a11fed6045c",
       "f382f42f3fb174df3ee21816cdd3fbd40c0b9919c72f31f54ed97ce0ac01ee93"
      ],
+     "mark": "521d220b446c7465a9240218e5a929552ea990b89e5eb032bd66587cd822b81c",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -903,6 +936,7 @@
       "ed10501cdbee0f01bd02e82ab1a1020e3fb7eaef0e26143226b98d8952e9e470",
       "f6ffee52b7589d4a593493d06feb0ea1726c43cedc24c7df34917e92ec81e9de"
      ],
+     "mark": "32c46dbc3a08c057947e8b360634b9e08a01c1d36d31953d3e5e21d3891472b2",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -936,6 +970,7 @@
       "fe25d4053f89ccc59aa446323bb923e512ff9b39cb3c20885932f2041b012bd1",
       "ff3f46b324f0a83d57433d8083e3ca04118457b1bf12e240c2f683bf016b2e21"
      ],
+     "mark": "52b7bfa30ab1eeda31b2ec28f2bc52679ab47ce8ffc27cc945e92b0e2b34a809",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -982,6 +1017,7 @@
       "d8d0bd196029356144eb083befba48510c6b1fa3e0aed606e60d52e6f674ea7e",
       "ffcd619fc365f3217acf2524e684ea964bbe72ec0ccba9033141db81e009d619"
      ],
+     "mark": "d0b16b1889b453a9f51950b43980a1da3f244028367ad782720c0827b9d46105",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1019,6 +1055,7 @@
       "fe5e62adb18e47b49ab9e4e2bf9cdbf72a0b4b33471cc0ea3be5094936e50de7",
       "ff89eef4a768df2779f1fca5800df56b32a4ff782d19fcb27495d17b7cfc4af5"
      ],
+     "mark": "fe3cf8fb12b1973a456f25c8c09f3392d0f06aa621e283e39208834eede2d881",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1052,6 +1089,7 @@
       "d0e91415f5fc47753ce827783ddbab7c7720b240b8447fff382fb371449b8e60",
       "de811fee42ed89c5aca4af3af3fee2ebd26102cb90d6e8a1a45b0952d3a687e5"
      ],
+     "mark": "5245ab802b3aff6b5a56f152bb35defb62a3e554b0bce2c09319585024e1ead5",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1062,6 +1100,7 @@
       "95ab2942572563e15a3a77af6d1e26839485bfb4c67a80c61b7e353f9cec5dae",
       "d677f0478860c91dcce31b8bd7a19af11800307c6e8e2aa3a0ab6a29c07d0682"
      ],
+     "mark": "c58738f0ae49f3563df74524ed45abe395633f72ed5216311f11ebaeaf92804c",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1095,6 +1134,7 @@
       "e3b3b62d2324551a9ccae65359e07b254a4d647984c3a102594ea64b7cda70c3",
       "fa4ea90e289c2377b925354a310c5916aa769121bcbc8fa96d68269d5ff0b24f"
      ],
+     "mark": "5871017a1fc71151cc941d611e258267b54c2df7a4959009a87dd8e150f4293d",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1132,6 +1172,7 @@
       "faa112d85bdf3d75be5ce91950345641eeafd4743f6c0281c5cd6cbc694362fb",
       "fb1cf0c96153713d5a2a6fae135da8b750fc2d5bca8544e0a6413e5c3b610938"
      ],
+     "mark": "3c21e6f9abf7627736a73d8efaf5727609e3e9c4af4d786e58c126a9f45f5456",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1165,6 +1206,7 @@
       "f45ef164054133b79fb60818d15bba9bdeeb0364690424d9c08252275bcb8af4",
       "fcde5120cbbc0e72532cf509e8309f5247cd76b3e9989893f51691628f0c6247"
      ],
+     "mark": "3c0166950670315ca039d1e522c17fa938cd89351a67e098719cb08ef9a3a9da",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1175,6 +1217,7 @@
       "668f3e7c4771f906315740d845ca1ef6dca46e9d48107f926bd11e007b292a46",
       "8a926fdc1f32c89ab12740519ebf43f9b94e3d02b97d12e86b68d99c8456c509"
      ],
+     "mark": "2c703e009b8f9d4d5bca77d498c42d95a6cebc166d74158939dc6b7c69431c9c",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1185,6 +1228,7 @@
       "a30cca17e7679d30b7736cf4452fd267a9c316ac285ba496cd2d2c6e48eaa638",
       "c62514da1e56259fb13c35daf19ddfbd424ea5ab1c8cbdf6ec0414867f3079a2"
      ],
+     "mark": "e4f5aadb64586ad1c04ce0ddfef0b7ea10b1efbddcf2dce03ab8cf2e7fa50f78",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1195,6 +1239,7 @@
       "971038ab678b6d6bd6b0bd7c6d2e799eca17d296b9376b0dc7d50602522cc541",
       "bc5821e5e54517b92741fd5572dd3840ac14575a6d329e9db453eb9b79af6a60"
      ],
+     "mark": "8fc516805d3792970714c274a0670e79a89d0d4d51f956a7d72ea353850446f8",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1204,6 +1249,7 @@
       "7277dab36af99cfec594743553956ddcc56c2043d408743b6997959b76adff41",
       "9be3d435626bf314621b8ba1c9399dd411dc9442ccca4ed5e995544d4af83723"
      ],
+     "mark": "1926cf42b00b849911433f10c634c96a784a720dc15313067b198664db9360c7",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1241,6 +1287,7 @@
       "ed291be617dbfee0d590d5bfb88ef7a4b28ef74cd08b99524e3fd7e1c66f36f4",
       "fc8852267c69749cd1d613bee0c4f1a70fb5df62c6ac8450a1be3015e6f1a174"
      ],
+     "mark": "b528f34b92c90e173ca6fd0eac6b958f2f3eb8ec04b905a8bfd3cb934f678c3c",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1274,6 +1321,7 @@
       "e113a0e80efb0fe32c442192b4a67d6033648a608d1d2307e78589b1de251055",
       "fde15b9bf0d2203d83c9b70361794561ba8c91dfe171a39715cd318fa122583a"
      ],
+     "mark": "7fa711317d991fa1698ada17ff444b0df76929a904ac52d3269e5dcb22f62a85",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1307,6 +1355,7 @@
       "df9b9661540862ed6e1ddf87dd7339c20451bf56b3451edabaea5b448532e215",
       "ebae03fcdcb9289dbd99040b29ff29586e727a407a944d9d6d9e34186c89d928"
      ],
+     "mark": "d363caf1f5a63917f18a537e40b9d1a6ee4b99d83e1512569f5417c42e0abf39",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1344,6 +1393,7 @@
       "f75f7dde74ac948efbd1da4df50c462b0b9dbfffe5af67737565e3d3efad0a1e",
       "fa63ce44ebafb64a46adb563ba6051b6de6a5209d9bb00998c734bf89d54bee3"
      ],
+     "mark": "e35009362084e2501740b7e34785ffe06a83b0ee09662449211d28edea1aa713",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1381,6 +1431,7 @@
       "e2e5dd0c92052786a09a4b9efeaabd4d9657c46a74c4ad7d98e817569c60eb56",
       "f93605c76bc0a17c40a50e60bf95ffa2a1d54cdd5bd4a76271d542611173e8fc"
      ],
+     "mark": "489e424521fd4ef2e749857e776eb025b4ff9f3aeb3093abaed1ee4ec1126004",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1391,6 +1442,7 @@
       "bd31fb88e914bf2d127f324a5ece3610376d40a73cf29dce14587dca30b4ada7",
       "db5aa50426f8feb91f7f30abf7cf3213c055a47deb231cdf7c3faf82e1efbd32"
      ],
+     "mark": "2d18d54c0b1441c70cfe8de1c18863a631ada6a6d4ebdfa6eeefa7536f322460",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1428,6 +1480,7 @@
       "f5c742dd6c13bdacaa49ec108e963332d81004dc52587ae8f43ece1ee763bdbf",
       "f905a5b90b0bce1857b47631c34699dcb21e621bb19c75d70c77f419d3ab17d9"
      ],
+     "mark": "40685e2b6c4d328574c9587087caf3c1948a11fc88535329b91ee499482b296f",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1461,6 +1514,7 @@
       "f16c8e7ff54a1315e3087733ac86c506ae1d11f61264120a24449d04e228bd99",
       "ff8d6e5e78a101f088213bd9f023227737e2d445e0a81fdd1bf7a4070a1a265b"
      ],
+     "mark": "f314d38fc07e6acf3b022bf109ccfc280f2a3d306bf39f8f832e16a36b0631f4",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1471,6 +1525,7 @@
       "6702bd2d617c61da2e86031ad5e0096e860061f0be3f7b6fb84e2fd9fd9b8b69",
       "cb863df1d05ed38703bfc85c0b00177a41ddf428aafb69bacec5c23e8f77e785"
      ],
+     "mark": "014ee013b8c86fc0fd859739bccab2cce3e690335dbaa01118b430ed202bf543",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1519,6 +1574,7 @@
       "f5459a5909ea639a3cc15c2b7bc01a800751c247f624f4cbbcea8c51a6c3e524",
       "f751cd6f833e0756f0d52e22c784997fc62869e654b1b98466ab6e18878fd0d8"
      ],
+     "mark": "01a68a71a2e651953a86167d747cf17c1eb3cdb7ae0ef6dc1f5a9f17c4d30c0d",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1528,6 +1584,7 @@
       "e7005e36830df78e1629eef850ff92ba2a23c27dc14b280e78689923d9e600b5",
       "ec40ae450bab1a8e1928cbf46251739481c073a49ce7c9b78540b55d9e208848"
      ],
+     "mark": "39fc720b4aa12ed4e85637c2c81282d60aa9c2f0d05e65c746e484c15eda87f4",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1561,6 +1618,7 @@
       "fe3fd43cdd34a028183822f152b57c94ee4d3278f5c7355d313f5ca1ccfe2a7e",
       "feb13ac253eb658e2c2951d5ba9a422ada9f893de9bc140d849634e39b6b4cba"
      ],
+     "mark": "9e1e89c7b169a0e4d484ea0f56b6b62558d04b3ebafa9f6d52a9cfa217c3701e",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1598,6 +1656,7 @@
       "f27216264fff4a6307359f3b998c016d970472ef7f84b55237f7068a9390b4de",
       "f4fda9847526ae34e8b482f365134c7f8069aa8f01f131aee6b14b0cfff60219"
      ],
+     "mark": "ef3f3eab8a4e4ea49f7504f2679b75c1886e2ee775585578c6dab9018d31cd87",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1631,6 +1690,7 @@
       "f3a475978c4438cb534adfb391067df22e082cf98ccf652c6cd883c8b939a257",
       "ffad4fa669df1285682007d01b077e21004bc6b01354a0b11deaba001411073a"
      ],
+     "mark": "ac93b97fed7b4f02e436245f49a033bcd483a64bb72ea7acb4c5c4d2dd32f639",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1641,6 +1701,7 @@
       "ddb1b71721bfa2d9857c44ed85e00194f88ef7a45fb8a024d21bb7b6109723ec",
       "f51935b3bdb72bde918917f8230acd397964c62665937d0b0c444a7217182f91"
      ],
+     "mark": "00cc1e120d738324782c47f5fab4afeb4cb586ecc7314f147e977f438067d7a9",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1678,6 +1739,7 @@
       "f715bf351e13ac7076c5dce2132a4ad9aa3cfd9622b8e749fb12d19a7d8d361c",
       "fd25d1161f9ab8a149b98061b635596c847216a21bb9cc9db4d505cf0cead100"
      ],
+     "mark": "5570264c9bab6a5262b9e2fb9ff4bfee33f07edd9c279720d0bcd6c65145000f",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1711,6 +1773,7 @@
       "f5500365332cea90c9edc25cfe3152589d220c06951f47cd2fc9c38f3db90604",
       "fa1a343d77f93a9ba1fe27eb32193806f5a34f83e341ccae86f34e73da988404"
      ],
+     "mark": "a30ad8bba85a3abc59744339f26af0bf800c22de86371b87611e70e377f42e16",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     },
@@ -1748,11 +1811,12 @@
       "f9677d55fd366e04c3bf592bf755abfad69b44e1b6613990278bb39338aa656e",
       "fb80479ffa7396232982806acf4f735dbf20867e938fef9305ca34cbfaffdfb0"
      ],
+     "mark": "3857f7a3e8626da50d145417515ce907d3472584cc8d189148e8a8ec86e98745",
      "epoch": "1ca798b5013bf45735d3de836ecff23ca148e5bac2f6ca2c7d6289c2cf26707e",
      "settled": true
     }
    },
-   "does_not_establish": "Frame membership records what this decision's witnesses read at the projection tip; silence outside the frame (unfetched stores, unindexed branches, or keys outside this policy cone) is not checked."
+   "does_not_establish": "Frames and marks are the publisher's word, computed at the projection's tip and not recomputed by this page. Frame membership records what this decision's witnesses read there; silence outside the frame (unfetched stores, unindexed branches, or keys outside this policy cone) is not checked."
   },
   "quorum": {
    "decision": "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1",
@@ -1776,8 +1840,8 @@
   },
   "main_drift": {
    "release_commit": "6944c76660a4b3c7863c97fa6637f0c0c25d2330",
-   "main_head": "9f15d3dbeecf4b0f529ec06678571837c39621b0",
-   "commits_ahead": 8,
+   "main_head": "277bc3b61f699f6290f2c8d2c2a6e89a55268309",
+   "commits_ahead": 27,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
@@ -1787,6 +1851,7 @@
     "assurance.delta",
     "assurance.f42-oracle",
     "assurance.fold-candidates",
+    "assurance.frame-mark",
     "assurance.ground",
     "assurance.grounded-circuit",
     "assurance.member-bundle",
@@ -1817,10 +1882,9 @@
     "assurance.release-witness",
     "assurance.revindex",
     "assurance.silence",
-    "assurance.since-last-visit",
-    "assurance.spec-coverage"
+    "assurance.since-last-visit"
    ],
-   "claims_touched_count": 66,
+   "claims_touched_count": 67,
    "does_not_establish": "Commits ahead and touched claims count changes on main since the attested release commit; untouched claims on main are not re-verified until a witness attests main's commit."
   }
  }
