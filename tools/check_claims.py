@@ -110,16 +110,11 @@ def assurance_rows(doc: dict) -> list[tuple[str, str]]:
             and part["table"]["header"][0] == "Claim" for r in part["table"]["rows"]]
 
 
-def _files(pattern: str):
-    """(path, text) of each file of this checkout that `pattern` names."""
-    return [(str(f.relative_to(ROOT)), f.read_text()) for f in sorted(ROOT.glob(pattern)) if ".lake" not in f.parts]
-
-
-def witness_files(w: str, files=_files) -> list[str]:
-    """The files that hold witness `w`, among those `files(pattern)` gives; none when it does not exist."""
+def witness_place(w: str) -> tuple[str, str]:
+    """(which files, the pattern of the line in one of them) that make witness `w`; ("", "") for a kind that is none."""
     kind, _, name = w.partition(":")
     n, test = re.escape(name), rf"^    def {re.escape(name)}\("
-    pattern, is_there = {
+    return {
         "test": ("test_vars1.py", test),
         "witness": (f"{WITNESS}/test_witness.py", test),  # a test of the witness spike's checker
         "decision": ("experiments/decisions/test_*.py", test),  # of fold-candidates or of the profile lens
@@ -129,11 +124,11 @@ def witness_files(w: str, files=_files) -> list[str]:
         "kani": ("kernel/src/lib.rs", rf"#\[kani::proof\][^\n]*\n(?:\s*#\[[^\n]*\n)*\s*fn {n}\("),
         "ci": (".github/workflows/*.yml", f"name: {n}"),
     }.get(kind, ("", ""))
-    return [path for path, text in files(pattern) if re.search(is_there, text, re.M)] if pattern else []
 
 
 def witness_exists(w: str) -> bool:
-    return bool(witness_files(w))
+    files, line = witness_place(w)
+    return bool(files) and any(re.search(line, f.read_text(), re.M) for f in ROOT.glob(files) if ".lake" not in f.parts)
 
 
 def main(argv: list[str]) -> int:

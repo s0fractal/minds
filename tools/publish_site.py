@@ -207,7 +207,7 @@ def _main_drift_meta(root: Path, statement: str) -> dict:
         "does_not_establish": (
             "Every commit on main since the attested release is read: a claim is touched when one changed its entry, "
             "the document that carries it, a file that holds one of its witnesses or one its mutants change. What those "
-            "files import is not followed, and no claim, touched or not, is verified on main until a witness attests it."
+            "files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
         ),
     }
 

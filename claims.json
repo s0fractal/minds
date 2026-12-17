@@ -2690,6 +2690,8 @@
     "m-touched-witness",
     "m-touched-mutated",
     "m-touched-text",
+    "m-touched-rests-then",
+    "m-touched-version",
     "m-touched-entry",
     "m-touched-shallow",
     "m-touched-ancestor",

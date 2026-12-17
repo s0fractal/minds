@@ -4729,24 +4729,40 @@
  },
  "m-touched-witness": {
   "file": "tools/claims_touched.py",
-  "find": "        out.update(CC.witness_files(w, tree.files))",
-  "replace": "        pass",
+  "find": "*(f for w in c.get(\"witnesses\", []) for f in self.holds(w)),",
+  "replace": "*(),",
   "kills": [
    "test_147_a_claim_touched_since_the_release_is_named"
   ]
  },
  "m-touched-mutated": {
   "file": "tools/claims_touched.py",
-  "find": "    out.update(mutants[m][\"file\"] for m in claim.get(\"mutants\", []) if m in mutants)\n",
-  "replace": "",
+  "find": "                      *(mutated[m] for m in c.get(\"mutants\", []) if m in mutated)} for cid",
+  "replace": "                      } for cid",
   "kills": [
    "test_147_a_claim_touched_since_the_release_is_named"
   ]
  },
  "m-touched-text": {
   "file": "tools/claims_touched.py",
-  "find": "    out = set(TEXT.get(claim.get(\"source\"), (claim.get(\"source\"),)))",
-  "replace": "    out = set()",
+  "find": "{*TEXT.get(c.get(\"source\"), (c.get(\"source\"),)), ",
+  "replace": "{",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-version": {
+  "file": "tools/claims_touched.py",
+  "find": "            key = line, self.ids[path]",
+  "replace": "            key = line, path",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-rests-then": {
+  "file": "tools/claims_touched.py",
+  "find": "    for commit in (base, *(c for c, *_ in steps)):",
+  "replace": "    for commit in (base, head):",
   "kills": [
    "test_147_a_claim_touched_since_the_release_is_named"
   ]

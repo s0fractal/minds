@@ -5,16 +5,18 @@ the release it shows (tools/publish_site.py), and a command.
     python3 tools/claims_touched.py BASE [HEAD]      # HEAD: this checkout's by default
 
 A commit touches a claim when it changes the claim's own entry, or a file the claim rests on: the document that carries
-its text with the data it is rendered from, the file each named witness is in (`check_claims.witness_files`), and the file
-each of its mutants changes. Every commit of BASE..HEAD is read, not the difference of the two trees, so a change that a
+its text with the data it is rendered from, the file each named witness is in (`check_claims.witness_place`), and the file
+each of its mutants changes, as any commit since BASE had them. Every commit of BASE..HEAD is read, not the difference of the two trees, so a change that a
 later commit took back is still a touch. A merge counts for what differs from any parent that holds BASE: taking the older
-side of a file changes it since BASE, though no commit in between did. The grain is the file: one edit of test_vars1.py touches every claim with a witness there. What those files import is not followed.
+side of a file changes it since BASE, though no commit in between did. The grain is the file: one edit of test_vars1.py touches every claim with a witness there. What those files import is not
+followed, and a mutant's own definition is not counted.
 
 No answer, never an empty one, where it cannot be known: BASE is not an ancestor of HEAD, or this clone is shallow."""
 from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -28,21 +30,19 @@ TEXT = {None: ("VARS-1-SPEC.md", "spec.json"), "ASSURANCE.md": ("ASSURANCE.md", 
 
 
 class Tree:
-    """The files of one commit, read from Git once each."""
+    """The files of one commit, by the ids Git gives their bytes: `read` keeps each text, `held` each witness found or not
+    in one, so a history is read once for each version of a file, not once for each commit."""
 
-    def __init__(self, root: Path, commit: str) -> None:
-        self.root, self.commit = root, commit
-        self.names = _git(root, "ls-tree", "-r", "-z", "--name-only", commit).split("\0")
-        self._text: dict[str, str] = {}
+    def __init__(self, root: Path, commit: str, read: dict, held: dict) -> None:
+        self.root, self.read, self.held = root, read, held
+        rows = [r.split("\t", 1) for r in _git(root, "ls-tree", "-r", "-z", commit).split("\0") if r]
+        self.ids = {path: meta.split()[2] for meta, path in rows}
 
     def text(self, path: str) -> str:
-        if path not in self._text:
-            self._text[path] = _git(self.root, "show", f"{self.commit}:{path}") if path in self.names else ""
-        return self._text[path]
-
-    def files(self, pattern: str):
-        flat = pattern.replace("/**/", "/")              # fnmatch's * crosses a slash, so this is every depth
-        return [(p, self.text(p)) for p in self.names if fnmatch.fnmatchcase(p, flat)]
+        oid = self.ids.get(path)
+        if oid not in self.read:
+            self.read[oid] = _git(self.root, "cat-file", "blob", oid) if oid else ""
+        return self.read[oid]
 
     def json(self, path: str, empty):
         return json.loads(self.text(path) or empty)
@@ -50,20 +50,32 @@ class Tree:
     def claims(self) -> dict[str, dict]:
         return {c["id"]: c for c in self.json(CLAIMS, '{"claims": []}')["claims"]}
 
+    def mutated(self) -> dict[str, str]:
+        """{mutant id: the file it changes}."""
+        spike = {m: f"{CC.WITNESS}/{mu.get('file', 'check.py')}" for m, mu in self.json(SPIKE_MUTANTS, "{}").items()}
+        return {**{m: mu["file"] for m, mu in self.json("mutants.json", "{}").items()}, **spike}
+
+    def holds(self, w: str) -> set[str]:
+        """The files that hold witness `w` (check_claims.witness_place)."""
+        files, line = CC.witness_place(w)
+        flat, out = files.replace("/**/", "/"), set()    # fnmatch's * crosses a slash, so this is every depth
+        for path in fnmatch.filter(self.ids, flat) if files else ():
+            key = line, self.ids[path]
+            if key not in self.held:
+                self.held[key] = re.search(line, self.text(path), re.M) is not None
+            if self.held[key]:
+                out.add(path)
+        return out
+
+    def rests(self) -> dict[str, set[str]]:
+        """{claim id: the files it rests on}."""
+        mutated = self.mutated()
+        return {cid: {*TEXT.get(c.get("source"), (c.get("source"),)), *(f for w in c.get("witnesses", []) for f in self.holds(w)),
+                      *(mutated[m] for m in c.get("mutants", []) if m in mutated)} for cid, c in self.claims().items()}
+
 
 def _git(root: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=True).stdout.decode()
-
-
-def rests_on(claim: dict, tree: Tree) -> set[str]:
-    """The files `claim` rests on, as `tree` holds them."""
-    spike = {m: {**mu, "file": f"{CC.WITNESS}/{mu.get('file', 'check.py')}"} for m, mu in tree.json(SPIKE_MUTANTS, "{}").items()}
-    mutants = {**tree.json("mutants.json", "{}"), **spike}
-    out = set(TEXT.get(claim.get("source"), (claim.get("source"),)))
-    for w in claim.get("witnesses", []):
-        out.update(CC.witness_files(w, tree.files))
-    out.update(mutants[m]["file"] for m in claim.get("mutants", []) if m in mutants)
-    return out
 
 
 def _steps(root: Path, base: str, head: str) -> list[tuple[str, list[str], bool, set[str]]]:
@@ -93,27 +105,22 @@ def touched(root: Path, base: str, head: str = "HEAD") -> dict | None:
         _git(root, "merge-base", "--is-ancestor", base, head)
     except subprocess.CalledProcessError:
         return None
-    steps = _steps(root, base, head)
+    steps, read, held = _steps(root, base, head), {}, {}
     changed = set().union(*(paths for *_, paths in steps))
-    trees = Tree(root, base), Tree(root, head)
-    entries: dict[str, list[dict]] = {}                  # each version of a claim the history in between held
-    for t in trees:
-        for cid, c in t.claims().items():
-            entries.setdefault(cid, []).append(c)
+    tree = lambda commit: Tree(root, commit, read, held)  # noqa: E731
+    rests: dict[str, set[str]] = {}                      # on what each claim rested in any commit since
+    for commit in (base, *(c for c, *_ in steps)):
+        for cid, files in tree(commit).rests().items():
+            rests.setdefault(cid, set()).update(files)
     own = set()
     for commit, parents, some, paths in steps:
         if CLAIMS not in paths:
             continue
-        now, before = Tree(root, commit).claims(), [Tree(root, p).claims() for p in parents]
-        for cid in _differs([{c for c in {*now, *b} if now.get(c) != b.get(c)} for b in before], some):
-            own.add(cid)
-            entries.setdefault(cid, []).extend(x for x in [now.get(cid), *(b.get(cid) for b in before)] if x)
-    out = {}
-    for cid, versions in entries.items():
-        why = {f for c in versions for t in trees for f in rests_on(c, t)} & changed
-        if why or cid in own:
-            out[cid] = sorted(why) + ([f"its entry in {CLAIMS}"] if cid in own else [])
-    return {"claims": dict(sorted(out.items())), "of": len(trees[1].claims())}
+        now, before = tree(commit).claims(), [tree(p).claims() for p in parents]
+        own |= _differs([{c for c in {*now, *b} if now.get(c) != b.get(c)} for b in before], some)
+    why = {cid: sorted(rests.get(cid, set()) & changed) + ([f"its entry in {CLAIMS}"] if cid in own else [])
+           for cid in sorted({*rests, *own})}
+    return {"claims": {cid: w for cid, w in why.items() if w}, "of": len(tree(head).claims())}
 
 
 def by_what(claims: dict[str, list[str]]) -> dict[str, int]:

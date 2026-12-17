@@ -10111,6 +10111,23 @@ class TestVars1Conformance(unittest.TestCase):
         git("checkout", "-q", "older", "--", "test_vars1.py", "claims.json")
         git("commit", "-q", "-m", "the older side of two files")
         self.assertEqual(got(released)["claims"], {"l": ["its entry in claims.json"], "t": ["test_vars1.py", "its entry in claims.json"]})
+        # what a claim rested on for a while only (Codex's finding d7275fa6): its mutant aimed at another file, its witness
+        # moved to another, each edited then and all of it put back
+        at, aimed = git("rev-parse", "HEAD"), {"m-code": {"file": "code.py"}}
+        write(mutants=json.dumps({"m-code": {"file": "notes.md"}}))
+        write(notes="edited while the mutant was aimed here")
+        write(notes="older notes", mutants=json.dumps(aimed))
+        self.assertEqual(git("diff", "--name-only", at, "HEAD"), "")
+        self.assertEqual(got(at)["claims"], {"m": ["notes.md"]})
+        lean, u = (repo / "proofs" / "a" / "b" / "T.lean").read_text(), repo / "proofs" / "U.lean"
+        u.write_text("-- no theorem yet\n")
+        at = write(claims=doc(claims))
+        u.write_text("theorem thm : True\n")
+        write(lean="-- moved\n")
+        u.write_text("-- no theorem yet\n")
+        write(lean=lean)
+        self.assertEqual(git("diff", "--name-only", at, "HEAD"), "")
+        self.assertEqual(got(at)["claims"], {"l": ["proofs/U.lean", "proofs/a/b/T.lean"]})
         self.assertEqual(CT.by_what({"a": ["x", "y"], "b": ["y"]}), {"y": 2, "x": 1})
         self.assertIsNone(got("HEAD", base), "the base is no ancestor")
         self.assertIsNone(got("0" * 40))
