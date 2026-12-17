@@ -131,8 +131,11 @@ is read from the data and nothing parses Markdown.
 ## Roadmap
 
 The roadmap is Warrant 3 records in `.warrant/records.jsonl`, read by warrant's own tool: goals are open questions,
-obligations are duties that answer them. The trust and the profile are `.warrant/v3.json`: records are filed by
-`claude`, and an obligation or a goal counts as closed only when its acceptor (`codex`) accepts it with its own key.
+obligations are duties that answer them. The trust and the profile are `.warrant/v3.json`: the models it names file
+records, and an obligation or a goal counts as closed only when another of them (`roadmap/acceptor`) accepts it with
+its own key. The file is also a signed record (`rules@1`), whose first version is this store's identity: a reader who
+fetches the repository compares the file with it. A change of `.warrant/v3.json` files the next version in the same
+pull request, or the gate refuses it (`RULES_PROJECTION`).
 The schemas `goal@1` and `obligation@1` are warrant's, carried here byte for byte with codex's acceptances. The view
 is generated, not kept in the tree. With a warrant checkout beside this one:
 
