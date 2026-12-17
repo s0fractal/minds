@@ -417,6 +417,35 @@ def lean_grounds(path, tip, scope, ds) -> dict:
     return {**{d: False for d in ds}, **{d: o == "ACCEPT" for d, o in zip(kept, out)}}
 
 
+def lean_unfounded_certs(path, certs) -> list:
+    """`vars1witness --unfounded` on `minds.witness.unfounded@1` certs, in one run."""
+    lines = [CK.lean_unfounded_line(str(path), cert, None, prove=False) for cert in certs]
+    if not lines:
+        return []
+    out = subprocess.run([str(LEAN), "--unfounded"], input="".join(x + "\n" for x in lines),
+                         capture_output=True, text=True, check=True).stdout.split()
+    assert len(out) == len(lines) and set(out) <= {"ACCEPT", "REJECT"}, out
+    return [o == "ACCEPT" for o in out]
+
+
+def lean_prove_unfounded(path, tip, scope, ds) -> dict:
+    """`vars1witness --prove-unfounded` on the store at `tip` for each of `ds`, in one run."""
+    lines, kept = [], []
+    for d in ds:
+        t = {"format": CK.UNFOUNDED, "scope": scope, "tip": tip, "decision": d.hex(), "unfounded": []}
+        try:
+            lines.append(CK.lean_unfounded_line(str(path), t, None, prove=True))
+            kept.append(d)
+        except CK.Refused:
+            pass
+    if not lines:
+        return {d: False for d in ds}
+    out = subprocess.run([str(LEAN), "--prove-unfounded"], input="".join(x + "\n" for x in lines),
+                         capture_output=True, text=True, check=True).stdout.split()
+    assert len(out) == len(kept) and set(out) <= {"ACCEPT", "REJECT"}, out
+    return {**{d: False for d in ds}, **{d: o == "ACCEPT" for d, o in zip(kept, out)}}
+
+
 def need_lean(test) -> None:
     """Skip without the Lean checker, unless MINDS_REQUIRE_LEAN=1."""
     if not LEAN.exists():
@@ -1895,6 +1924,127 @@ class T(unittest.TestCase):
         true_leaf = honest.leaf(d.id)
         accused = RX.portable(T, {"leaf": true_leaf, "kind": "attests", "lists": true_leaf["attests"][0]})
         self.assertFalse(RX.judge_portable(V, c.tip, honest.root, len(honest.keys), accused), "it does attest d")
+
+    def test_35_lean_unfounded_matches_check_unfounded_and_is_dual_to_ground(self):
+        """`vars1witness --unfounded` and `vars1witness --prove-unfounded` (proofs/Vars1/WitnessUnfounded.lean
+        `unfoundedCheck_sound`, `groundCheck_and_unfoundedCheck_false`, `unfoundedProveCheck_iff_not_grounded`):
+        on test 27's world, `--unfounded` agrees with `check.py --unfounded` on valid certs and negative cases
+        (missing decision, incomplete `U`, grounded targets, wrong format), `--prove-unfounded` is the exact
+        complement of `--ground` on every named decision, and on random walks and real histories `vars1witness
+        --prove-unfounded` never accepts a Grounded or `--ground`-accepted cell (and matches `--ground` duality
+        where `check_unfounded` / `--ground` covers the cell)."""
+        need_lean(self)
+        c, x = grounding_world()
+        lens = c.repo.lens(SCOPE)
+        path = str(c.path)
+        names = ("d0", "e0", "e1", "dk", "dw", "dd", "dr", "dg", "dh", "dp", "dq")
+        unf_names = ("d0", "e0", "e1", "dk", "dw", "dd", "dr")
+        gnd_names = ("dg", "dh", "dp", "dq")
+        got_g = lean_grounds(c.path, c.tip, SCOPE, [x[k].id for k in names])
+        got_u = lean_prove_unfounded(c.path, c.tip, SCOPE, [x[k].id for k in names])
+        self.assertEqual({k: got_u[x[k].id] for k in names}, {k: k in unf_names for k in names})
+        self.assertEqual({k: got_u[x[k].id] for k in names}, {k: not got_g[x[k].id] for k in names})
+        self.assertEqual({k: got_u[x[k].id] for k in names}, {k: not lens["grounded"][x[k].id] for k in names})
+
+        # --unfounded accepts every valid PR.prove_unfounded certificate and rejects grounded / malformed ones
+        certs = [PR.prove_unfounded(c.repo, SCOPE, x[k].id) for k in unf_names]
+        self.assertEqual(lean_unfounded_certs(c.path, certs), [True] * len(unf_names))
+        cert_d0 = certs[0]
+        hx = lambda *xs: [y.id.hex() for y in xs]  # noqa: E731
+        bad_certs = [
+            {**cert_d0, "unfounded": hx(x["w"])},                    # d0 missing from U
+            {**cert_d0, "unfounded": hx(x["d0"])},                   # incomplete U: w stands outside U
+            {**cert_d0, "decision": x["dg"].id.hex(), "unfounded": hx(x["dg"])},
+            {**cert_d0, "decision": x["dp"].id.hex(), "unfounded": hx(x["dp"])},
+        ]
+        loose = {cid.hex() for cid in c.repo.read_cas_tree(c.tip)[1] if not lens["grounded"].get(cid)}
+        for k in gnd_names:
+            bad_certs.append({**cert_d0, "decision": x[k].id.hex(), "unfounded": sorted(loose | {x[k].id.hex()})})
+        self.assertEqual(lean_unfounded_certs(c.path, bad_certs), [False] * len(bad_certs))
+
+        # malformed format rejected by lean_unfounded_line unless prove=True
+        with self.assertRaises(CK.Refused) as ctx:
+            CK.lean_unfounded_line(path, {**cert_d0, "format": CK.FORMAT}, None, prove=False)
+        self.assertEqual(ctx.exception.code, "FORMAT")
+
+        # differential CLI pipeline check (`check.py --lean --unfounded` / `--prove-unfounded` | `vars1witness`)
+        tfile = WORK / "test35-unf.json"
+        tfile.write_text(json.dumps(cert_d0))
+        for ck_args, lean_args in ((["--lean", "--unfounded"], ["--unfounded"]),
+                                   (["--lean", "--prove-unfounded"], ["--prove-unfounded"])):
+            r1 = subprocess.run([sys.executable, "-I", str(HERE / "check.py"), *ck_args, path, str(tfile)],
+                                capture_output=True, text=True, check=True)
+            r2 = subprocess.run([str(LEAN), *lean_args], input=r1.stdout, capture_output=True, text=True, check=True)
+            self.assertEqual(r2.stdout.strip(), "ACCEPT", (ck_args, lean_args))
+
+        # differential soundness & mutual exclusion across random_walk and history_chain
+        seen = collections.Counter()
+
+        def check_tips(repo, rpath, scope, tips):
+            for tip in tips:
+                l = repo.lens(scope, at=tip)
+                ds = [cid for cid, y in l["cells"].items()
+                      if y.h_schema in (V.H_SCHEMA["contract"], V.H_SCHEMA["decision"])]
+                if not ds:
+                    continue
+                gmap = lean_grounds(rpath, tip, scope, ds)
+                umap = lean_prove_unfounded(rpath, tip, scope, ds)
+                certs_to_check = []
+                for d in ds:
+                    g, u = gmap[d], umap[d]
+                    self.assertFalse(g and u, (tip, d.hex(), "mutual exclusion"))
+                    self.assertTrue((not u) or (not l["grounded"].get(d)), (tip, d.hex(), "soundness"))
+                    seen[("G" if g else "U" if u else "NONE", bool(l["grounded"].get(d)))] += 1
+                    if not l["grounded"].get(d):
+                        cert = PR.prove_unfounded(repo, scope, d, tip=tip)
+                        if CK.check_unfounded(str(rpath), cert)["result"] == "UNFOUNDED":
+                            certs_to_check.append((d, cert, u))
+                if certs_to_check:
+                    oks = lean_unfounded_certs(rpath, [c for _, c, _ in certs_to_check])
+                    for (d, _, u), ok_cert in zip(certs_to_check, oks):
+                        self.assertTrue(ok_cert, (tip, d.hex(), "unfounded cert"))
+                        self.assertTrue(u, (tip, d.hex(), "prove-unfounded completeness"))
+
+        for seed, rules, thr in ((1, V.H_LENS_KERNEL, 1), (2, V.H_LENS_KERNEL_V2, 1), (3, V.H_LENS_KERNEL, 2)):
+            rc, tips = random_walk(seed, rules, thr, 60)
+            check_tips(rc.repo, rc.path, SCOPE, tips[::8] + tips[-1:])
+        for i in (0, 1):
+            _, ch, hpath, before, after = history_chain(i)
+            check_tips(ch["repo"], hpath, HI.SCOPE, [before, after])
+        self.assertGreater(seen[("G", True)], 10, seen)
+        self.assertGreater(seen[("U", False)], 10, seen)
+
+    def test_36_lean_unfounded_on_live_chain(self):
+        """`vars1witness --prove-unfounded` and `vars1witness --unfounded` on refs/vars/heads/minds at its tip:
+        `--prove-unfounded` matches `not lens["grounded"]` for every contract and decision (including both the
+        grounded decisions and any ungrounded ones), is the exact complement of `--ground`, and `--unfounded`
+        accepts `PR.prove_unfounded` certificates for ungrounded cells while rejecting grounded cells. Skipped
+        without Lean or the fetched chain, unless MINDS_REQUIRE_LEAN=1 and MINDS_REQUIRE_CHAIN=1."""
+        need_lean(self)
+        repo = V.GitVarsRepo(ROOT)
+        tip = repo.ref_commit("minds")
+        if tip is None:
+            if os.environ.get("MINDS_REQUIRE_CHAIN") == "1":
+                self.fail("refs/vars/heads/minds is not fetched, and MINDS_REQUIRE_CHAIN=1 requires it")
+            self.skipTest("refs/vars/heads/minds is not fetched in this clone")
+        lens = repo.lens("minds", at=tip)
+        ds = [cid for cid, y in lens["cells"].items()
+              if y.h_schema in (V.H_SCHEMA["decision"], V.H_SCHEMA["contract"])]
+        got_u = lean_prove_unfounded(ROOT, tip, "minds", ds)
+        self.assertEqual(got_u, {d: not bool(lens["grounded"].get(d)) for d in ds})
+        self.assertGreater(sum(not v for v in got_u.values()), 40)
+        unf_ds = [d for d in ds if not lens["grounded"].get(d)]
+        gnd_ds = [d for d in ds if lens["grounded"].get(d)][:10]
+        got_g = lean_grounds(ROOT, tip, "minds", unf_ds + gnd_ds)
+        self.assertEqual(got_g, {d: bool(lens["grounded"].get(d)) for d in unf_ds + gnd_ds})
+        self.assertTrue(all(got_g[d] != got_u[d] for d in unf_ds + gnd_ds))
+        if unf_ds:
+            unf_certs = [PR.prove_unfounded(repo, "minds", d) for d in unf_ds]
+            unf_certs = [c for c in unf_certs if CK.check_unfounded(str(ROOT), c)["result"] == "UNFOUNDED"]
+            self.assertEqual(lean_unfounded_certs(ROOT, unf_certs), [True] * len(unf_certs))
+        gnd_certs = [{"format": CK.UNFOUNDED, "scope": "minds", "tip": tip, "decision": d.hex(),
+                      "unfounded": [d.hex()]} for d in gnd_ds]
+        self.assertEqual(lean_unfounded_certs(ROOT, gnd_certs), [False] * len(gnd_certs))
 
 
 def status(lens, d: bytes, grounded: bool = True):

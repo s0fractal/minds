@@ -6,6 +6,8 @@
     python3 -I check.py --lean --prove REPO TERM.json [--scope-cell HEX] | proofs/.lake/build/bin/vars1witness --prove
     python3 -I check.py --lean --ground REPO TERM.json [--scope-cell HEX] | proofs/.lake/build/bin/vars1witness --ground
     python3 -I check.py --unfounded REPO TERM.json [--scope-cell HEX]   # a certificate that it is not Grounded
+    python3 -I check.py --lean --unfounded REPO TERM.json [--scope-cell HEX] | proofs/.lake/build/bin/vars1witness --unfounded
+    python3 -I check.py --lean --prove-unfounded REPO TERM.json [--scope-cell HEX] | proofs/.lake/build/bin/vars1witness --prove-unfounded
 
 A witness (format `minds.witness.held@1`) is a proof term for one decision at one commit: the decision's cone (the
 cells it and its counted verdicts rely on, closed under `relies`) and seals, by distinct keys of its evaluator
@@ -837,15 +839,90 @@ def lean_line(repo: str, term: Dict[str, object], scope_cell: Optional[bytes] = 
     return " ".join(map(str, out))
 
 
+def lean_unfounded_line(repo: str, term: Dict[str, object], scope_cell: Optional[bytes] = None,
+                        prove: bool = False) -> str:
+    """The store at the term's tip and an unfounded candidate set (or `0` when `prove=True`), encoded for
+    `vars1witness --unfounded` / `vars1witness --prove-unfounded` (`proofs/Vars1/WitnessUnfounded.lean`)."""
+    expected_formats = (FORMAT, UNFOUNDED) if prove else (UNFOUNDED,)
+    if not isinstance(term, dict) or term.get("format") not in expected_formats or not isinstance(term.get("scope"), str):
+        raise refuse("FORMAT", f"not a {UNFOUNDED} term")
+    d = _ids([term.get("decision")], "decision")[0]
+    members = [] if prove else _ids(term.get("unfounded"), "unfounded")
+    atoms, cells, seals, chain, sc = _fragment(repo, term, scope_cell)
+    order = sorted(cells)
+    ids = {cid: i for i, cid in enumerate(order)}
+    num = lambda h: ids.setdefault(h, len(ids))  # noqa: E731
+    keys: Dict[object, int] = {}
+    key = lambda k: keys.setdefault(k, len(keys))  # noqa: E731
+    pols: Dict[bytes, int] = {}
+    pol = lambda h: pols.setdefault(h, len(pols))  # noqa: E731
+    out: List[int] = [len(order)]
+    for cid in order:
+        c = cells[cid]
+        slots = c["slots"]
+        kind = LEAN_SCHEMA.get(c["schema"], 11)
+        custom = slots[3] if kind in (2, 3) and len(slots) > 3 else slots[1] if kind == 4 and len(slots) > 1 else H_EMPTY
+        local = cid in STANDARD or origin(atoms, c) == term["scope"]
+        is_owner = 1 if kind in (2, 3) and slots[:1] == [H_OWNER] else 0
+        is_att = 1 if slots[1:2] == [H_ATTESTED] else 0
+        is_inv = 1 if slots[1:2] == [H_VERDICT_INVALID] else 0
+        wit_empty = 1 if slots[:1] in ([], [H_EMPTY]) else 0
+        req_empty = 1 if kind not in (2, 3) or slots[1:2] == [H_EMPTY] else 0
+        ver_id = num(slots[2]) if kind == 5 and len(slots) > 2 else 0
+        out += [kind, int(local), ids[c["payload"]] + 1 if c["payload"] in cells else 0,
+                0 if custom == H_EMPTY else pol(custom) + 1, is_owner,
+                is_att, is_inv, wit_empty, req_empty, ver_id]
+        for edge in EDGES:
+            edge_items = hvec(atoms, c[edge])
+            out += [len(edge_items), *map(num, edge_items)]
+    pol0 = sc["slots"][0]
+    used = [pol0] + [cells[x]["slots"][0] for x in chain]
+    chain_pairs = [n for x in chain for n in (ids[x], pol(cells[x]["slots"][0]))]
+    out += [ids[chain[0]], pol(pol0), len(chain), *chain_pairs]
+    sources = {cid for cid, c in cells.items() if any(hvec(atoms, c[k]) for k in KILLS)}
+    targets = {t for cid in sources for k in KILLS for t in hvec(atoms, cells[cid][k]) if t in cells}
+
+    def own_pol(cid: bytes) -> bytes:
+        slots, kind = cells[cid]["slots"], LEAN_SCHEMA.get(cells[cid]["schema"], 11)
+        return slots[3] if kind in (2, 3) and len(slots) > 3 else slots[1] if kind == 4 and len(slots) > 1 else H_EMPTY
+
+    used += [own_pol(t) for t in sorted(targets) if own_pol(t) != H_EMPTY]
+    for x in order:
+        if LEAN_SCHEMA.get(cells[x]["schema"]) in (2, 3) and own_pol(x) != H_EMPTY:
+            used.append(own_pol(x))
+    out += [len(set(used))]
+    for h in dict.fromkeys(used):
+        thr, ks = policy(atoms, h)
+        out += [pol(h), thr, len(ks), *(key(k) for k in sorted(ks))]
+    evicted = {t for cid in sources for k in ("retires", "supersedes") for t in hvec(atoms, cells[cid][k])}
+    named = sorted(sid for sid, x in seals.items()
+                   if (x["target"] in cells and cells[x["target"]]["schema"] == SCHEMA["verdict"])
+                   or x["target"] in sources | evicted)
+    good = []
+    for s in named:
+        x = seals[s]
+        if ed25519_verify(x["key"], x["signed"], x["signature"]):
+            seal_tuple = (num(x["target"]), num(x["ctx"]), key(x["key"]))
+            good.append(seal_tuple)
+    good = list(dict.fromkeys(good))
+    out += [len(good), *(n for g in good for n in g)]
+    if prove:
+        return " ".join(map(str, out + [0, num(d)]))
+    out += [len(members), *map(num, members), num(d)]
+    return " ".join(map(str, out))
+
+
 def main(argv: List[str]) -> int:
+    lean = argv[:1] == ["--lean"]
+    argv = argv[1:] if lean else argv
     unfounded = argv[:1] == ["--unfounded"]
     argv = argv[1:] if unfounded else argv
-    lean = not unfounded and argv[:1] == ["--lean"]
-    argv = argv[1:] if lean else argv
     prove = lean and argv[:1] == ["--prove"]
     argv = argv[1:] if prove else argv
-    ground = lean and not prove and argv[:1] == ["--ground"]
+    ground = lean and not unfounded and not prove and argv[:1] == ["--ground"]
     argv = argv[1:] if ground else argv
+    prove_unfounded = lean and not unfounded and not prove and not ground and argv[:1] == ["--prove-unfounded"]
+    argv = argv[1:] if prove_unfounded else argv
     if len(argv) not in (2, 4) or (len(argv) == 4 and (argv[2] != "--scope-cell"
                                                        or not re.fullmatch(r"[0-9a-f]{64}", argv[3]))):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
@@ -855,7 +932,10 @@ def main(argv: List[str]) -> int:
             raw, pin = f.read(), bytes.fromhex(argv[3]) if len(argv) == 4 else None
         if lean:
             try:
-                print(lean_line(argv[0], read_term(raw), pin, prove or ground, ground))
+                if unfounded or prove_unfounded:
+                    print(lean_unfounded_line(argv[0], read_term(raw), pin, prove or prove_unfounded))
+                else:
+                    print(lean_line(argv[0], read_term(raw), pin, prove or ground, ground))
                 return 0
             except Refused as e:
                 out = {"result": e.result, "code": e.code, "detail": e.detail}

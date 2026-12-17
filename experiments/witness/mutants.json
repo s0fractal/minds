@@ -671,5 +671,25 @@
   "find": "            for x in self.T.cells:\n                if not self.T.is_local(x):\n                    self._uncovered |= self.guard(x)",
   "replace": "            for x in self.T.cells:\n                if False:\n                    self._uncovered |= self.guard(x)",
   "kills": "test_31_lean_exec_frame_and_delta_match_python"
+ },
+ "m-lean-unf-format": {
+  "find": "    expected_formats = (FORMAT, UNFOUNDED) if prove else (UNFOUNDED,)",
+  "replace": "    expected_formats = (FORMAT, UNFOUNDED)",
+  "kills": "test_35_lean_unfounded_matches_check_unfounded_and_is_dual_to_ground"
+ },
+ "m-lean-unf-members": {
+  "find": "    out += [len(members), *map(num, members), num(d)]",
+  "replace": "    out += [0, num(d)]",
+  "kills": "test_35_lean_unfounded_matches_check_unfounded_and_is_dual_to_ground"
+ },
+ "m-lean-unf-decision": {
+  "find": "    if prove:\n        return \" \".join(map(str, out + [0, num(d)]))\n    out += [len(members), *map(num, members), num(d)]",
+  "replace": "    if prove:\n        return \" \".join(map(str, out + [0, len(order)]))\n    out += [len(members), *map(num, members), num(d)]",
+  "kills": "test_35_lean_unfounded_matches_check_unfounded_and_is_dual_to_ground"
+ },
+ "m-lean-unf-fragment": {
+  "find": "    for x in order:\n        if LEAN_SCHEMA.get(cells[x][\"schema\"]) in (2, 3) and own_pol(x) != H_EMPTY:\n            used.append(own_pol(x))",
+  "replace": "    for x in order:\n        pass",
+  "kills": "test_35_lean_unfounded_matches_check_unfounded_and_is_dual_to_ground"
  }
 }
