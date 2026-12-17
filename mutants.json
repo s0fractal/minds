@@ -4697,16 +4697,32 @@
  },
  "m-touched-history": {
   "file": "tools/claims_touched.py",
-  "find": "\"log\", \"-z\", \"--format=\", \"--name-only\", \"--no-renames\", \"-c\", f\"{base}..{head}\"",
-  "replace": "\"diff\", \"-z\", \"--name-only\", \"--no-renames\", f\"{base}..{head}\"",
+  "find": "    changed = set().union(*(paths for *_, paths in steps))",
+  "replace": "    changed = set(_git(root, \"diff\", \"-z\", \"--name-only\", \"--no-renames\", f\"{base}..{head}\").split(\"\\0\")) - {\"\"}",
   "kills": [
    "test_147_a_claim_touched_since_the_release_is_named"
   ]
  },
  "m-touched-merge": {
   "file": "tools/claims_touched.py",
-  "find": "\"--no-renames\", \"-c\", f\"{base}",
-  "replace": "\"--no-renames\", f\"{base}",
+  "find": "[p for p in parents if p in since] or parents, bool(since & {*parents}))",
+  "replace": "parents, False)",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-merge-old-side": {
+  "file": "tools/claims_touched.py",
+  "find": "[p for p in parents if p in since] or parents, bool(since & {*parents}))",
+  "replace": "parents, True)",
+  "kills": [
+   "test_147_a_claim_touched_since_the_release_is_named"
+  ]
+ },
+ "m-touched-merge-before": {
+  "file": "tools/claims_touched.py",
+  "find": "bool(since & {*parents})",
+  "replace": "True",
   "kills": [
    "test_147_a_claim_touched_since_the_release_is_named"
   ]
@@ -4737,8 +4753,8 @@
  },
  "m-touched-entry": {
   "file": "tools/claims_touched.py",
-  "find": "    if CLAIMS in changed:",
-  "replace": "    if False:",
+  "find": "        if CLAIMS not in paths:",
+  "replace": "        if True:",
   "kills": [
    "test_147_a_claim_touched_since_the_release_is_named"
   ]

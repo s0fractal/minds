@@ -7,8 +7,8 @@ the release it shows (tools/publish_site.py), and a command.
 A commit touches a claim when it changes the claim's own entry, or a file the claim rests on: the document that carries
 its text with the data it is rendered from, the file each named witness is in (`check_claims.witness_files`), and the file
 each of its mutants changes. Every commit of BASE..HEAD is read, not the difference of the two trees, so a change that a
-later commit took back is still a touch; a merge counts for what differs from each of its parents. The grain is the
-file: one edit of test_vars1.py touches every claim with a witness there. What those files import is not followed.
+later commit took back is still a touch. A merge counts for what differs from any parent that holds BASE: taking the older
+side of a file changes it since BASE, though no commit in between did. The grain is the file: one edit of test_vars1.py touches every claim with a witness there. What those files import is not followed.
 
 No answer, never an empty one, where it cannot be known: BASE is not an ancestor of HEAD, or this clone is shallow."""
 from __future__ import annotations
@@ -66,6 +66,24 @@ def rests_on(claim: dict, tree: Tree) -> set[str]:
     return out
 
 
+def _steps(root: Path, base: str, head: str) -> list[tuple[str, list[str], bool, set[str]]]:
+    """(commit, the parents it is compared with, whether any of them is enough, the paths it changed), base..head. A commit
+    is compared with its parents that descend from `base`, and what differs from any of them is a change; a parent that does
+    not lacks what `base` had already, and the difference from it is no change since. A commit with no such parent (of a
+    branch that began before `base`) changed what differs from all of its parents."""
+    rows = [x.split() for x in _git(root, "rev-list", "--parents", f"{base}..{head}").splitlines()]
+    since = {base, *_git(root, "rev-list", "--ancestry-path", f"{base}..{head}").split()}
+    against = [(c, [p for p in parents if p in since] or parents, bool(since & {*parents})) for c, *parents in rows]
+    told = subprocess.run(["git", "-C", str(root), "diff-tree", "--stdin", "--always", "-r", "-z", "--name-only", "--format=%x01"],
+                          input="".join(f"{c} {p}\n" for c, ps, _ in against for p in ps).encode(), capture_output=True, check=True)
+    edges = iter([{n.strip("\n") for n in part.split("\0")} - {""} for part in told.stdout.decode().split("\x01")[1:]])
+    return [(c, ps, some, _differs([next(edges) for _ in ps], some)) for c, ps, some in against]
+
+
+def _differs(sides: list[set], some: bool) -> set:
+    return (set.union if some else set.intersection)(*sides) if sides else set()
+
+
 def touched(root: Path, base: str, head: str = "HEAD") -> dict | None:
     """{claims: {id: [what touched it]}, of: how many claims HEAD has} for the commits of base..head; None: not known."""
     try:
@@ -75,22 +93,21 @@ def touched(root: Path, base: str, head: str = "HEAD") -> dict | None:
         _git(root, "merge-base", "--is-ancestor", base, head)
     except subprocess.CalledProcessError:
         return None
-    changed = set(_git(root, "log", "-z", "--format=", "--name-only", "--no-renames", "-c", f"{base}..{head}").split("\0"))
-    changed = {p.strip("\n") for p in changed} - {""}
+    steps = _steps(root, base, head)
+    changed = set().union(*(paths for *_, paths in steps))
     trees = Tree(root, base), Tree(root, head)
     entries: dict[str, list[dict]] = {}                  # each version of a claim the history in between held
     for t in trees:
         for cid, c in t.claims().items():
             entries.setdefault(cid, []).append(c)
     own = set()
-    if CLAIMS in changed:
-        for line in _git(root, "log", "--format=%H %P", f"{base}..{head}", "--full-history", "--", CLAIMS).splitlines():
-            commit, *parents = line.split()
-            now, before = Tree(root, commit).claims(), [Tree(root, p).claims() for p in parents]
-            for cid in set(now).union(*before):
-                if all(now.get(cid) != b.get(cid) for b in before):
-                    own.add(cid)
-                    entries.setdefault(cid, []).extend(x for x in [now.get(cid), *(b.get(cid) for b in before)] if x)
+    for commit, parents, some, paths in steps:
+        if CLAIMS not in paths:
+            continue
+        now, before = Tree(root, commit).claims(), [Tree(root, p).claims() for p in parents]
+        for cid in _differs([{c for c in {*now, *b} if now.get(c) != b.get(c)} for b in before], some):
+            own.add(cid)
+            entries.setdefault(cid, []).extend(x for x in [now.get(cid), *(b.get(cid) for b in before)] if x)
     out = {}
     for cid, versions in entries.items():
         why = {f for c in versions for t in trees for f in rests_on(c, t)} & changed

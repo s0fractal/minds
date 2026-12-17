@@ -2685,6 +2685,8 @@
    "mutants": [
     "m-touched-history",
     "m-touched-merge",
+    "m-touched-merge-old-side",
+    "m-touched-merge-before",
     "m-touched-witness",
     "m-touched-mutated",
     "m-touched-text",
