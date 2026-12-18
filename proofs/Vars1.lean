@@ -16,6 +16,8 @@ import Vars1.ExecPass3
 import Vars1.ExecPass3Proof
 import Vars1.ExecCut
 import Vars1.ExecCutProof
+import Vars1.ExecPivot
+import Vars1.ExecPivotProof
 import Vars1.ExecFrame
 import Vars1.ExecFrameProof
 import Vars1.Scope

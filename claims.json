@@ -2082,12 +2082,22 @@
    "status": "tested",
    "witnesses": [
     "test:test_132_next_names_the_single_act_that_changes_the_most",
+    "test:test_149_lean_exec_pivot_matches_next_predict",
+    "prop:I17",
     "lean:decisive_endorser_iff",
     "lean:decisive_withdrawal_iff",
     "lean:decisive_settled_iff",
     "lean:decisive_unsettled_iff",
     "lean:grounded_mono",
-    "lean:decisive_cascade_grounded"
+    "lean:decisive_cascade_grounded",
+    "lean:pivotAttest_settled_flip_iff",
+    "lean:pivotWithdraw_unsettled_flip_iff",
+    "lean:pivotOther_eq",
+    "lean:pivotAttest_grounded_mono",
+    "lean:pivotWitness_grounded_mono",
+    "lean:pivotWithdraw_grounded_anti",
+    "lean:pivotGrounded_correct",
+    "lean:pivotAttest_cascade_grounded"
    ],
    "mutants": [
     "m-next-attest-member",
@@ -2105,7 +2115,11 @@
     "m-what-if-statuses",
     "m-grounded-relies",
     "m-grounded-witness",
-    "m-grounded-from-above"
+    "m-grounded-from-above",
+    "m-pivot-lean-act-kind",
+    "m-pivot-lean-vid",
+    "m-pivot-lean-key",
+    "m-pivot-lean-refused"
    ]
   },
   {

@@ -2,8 +2,9 @@ import Vars1.Exec
 import Vars1.ExecPass3
 import Vars1.ExecFrame
 import Vars1.ExecCut
+import Vars1.ExecPivot
 
-/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`, `Vars1.ExecFrame`, `Vars1.ExecCut`).
+/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`, `Vars1.ExecFrame`, `Vars1.ExecCut`, `Vars1.ExecPivot`).
 
 * Base mode (`N ...`): outputs Passes 1–2 `statusByte` (`0..127`) per cell (`Vars1.Exec.statuses`).
 * Pass 3 mode (`P3 N P S scopeTip R ...`): outputs Passes 1–2 `statusByte` + bits `128` (`Settled`), `256`
@@ -13,7 +14,9 @@ import Vars1.ExecCut
 * Delta mode (`DL n kCnt rules waiting rulesWaiting [cells] grounded [delta]`): outputs count-prefixed sorted
   list of dirty evaluated cell indices (`Vars1.Exec.execDirty`).
 * Cut/Gain mode (`CT <P3 body> target admPol accPol [roster] [n × (ownerPol, [initEnd])]`): outputs
-  `<grd 0|1> <lose.length> [<co.length> <k...>] <gain.length> [<co.length> <k...>]` (`Vars1.Exec.execPowerGrounded`). -/
+  `<grd 0|1> <lose.length> [<co.length> <k...>] <gain.length> [<co.length> <k...>]` (`Vars1.Exec.execPowerGrounded`).
+* Pivot mode (`PV <P3 body> <actCount> [<kind> <key> <target> <vid>]...`): outputs
+  `<actCount> [<refused 0|1> <flips.length> [<v> <s0> <s1> <g0> <g1>]...]` (`Vars1.Exec.execPivotBatch`). -/
 
 open Vars1
 open Vars1.Exec
@@ -175,6 +178,25 @@ def parseCT (ts : List Nat) : Option (Facts3 × CutMeta) := do
     return (F3, M)).run ts
   if !rem.isEmpty then none else pure (F3, M)
 
+def pPivotAct : Parser PivotAct := do
+  let kind ← pNat
+  let key ← pNat
+  let target ← pNat
+  let vid ← pNat
+  return match kind with
+    | 0 => .attest key target
+    | 1 => .withdraw key target vid
+    | 2 => .witness key target
+    | 3 => .cosign key target
+    | _ => .other key target
+
+def parsePV (ts : List Nat) : Option (Facts3 × List PivotAct) := do
+  let ((F3, acts), rem) ← (do
+    let F3 ← pFacts3
+    let acts ← pListOf pPivotAct
+    return (F3, acts)).run ts
+  if !rem.isEmpty then none else pure (F3, acts)
+
 def pFrameCell : Parser FrameCell := do
   let isLocal ← pBool
   let isEval ← pBool
@@ -237,6 +259,17 @@ def fmtNatList (xs : List Nat) : String :=
 def fmtCoalitions (cs : List (List Nat)) : String :=
   " ".intercalate (toString cs.length :: cs.map fmtNatList)
 
+def fmtBool (b : Bool) : String :=
+  if b then "1" else "0"
+
+def fmtPivotRes (res : List (Bool × List (Nat × Bool × Bool × Bool × Bool))) : String :=
+  let entryStr : (Bool × List (Nat × Bool × Bool × Bool × Bool)) → String
+    | (refused, flips) =>
+        let flipStrs := flips.map fun (v, s0, s1, g0, g1) =>
+          " ".intercalate [toString v, fmtBool s0, fmtBool s1, fmtBool g0, fmtBool g1]
+        " ".intercalate (fmtBool refused :: toString flips.length :: flipStrs)
+  " ".intercalate (toString res.length :: res.map entryStr)
+
 def evalLine (line : String) : String :=
   let raw := (line.splitOn " ").filter (· ≠ "")
   match raw with
@@ -251,6 +284,11 @@ def evalLine (line : String) : String :=
       | some (F3, M) =>
           let (grd, lose, gain) := execPowerGrounded F3 M
           " ".intercalate [if grd then "1" else "0", fmtCoalitions lose, fmtCoalitions gain]
+      | none => "E"
+  | "PV" :: rest =>
+      let ts := rest.map String.toNat!
+      match parsePV ts with
+      | some (F3, acts) => fmtPivotRes (execPivotBatch F3 acts)
       | none => "E"
   | "FR" :: rest =>
       let ts := rest.map String.toNat!
