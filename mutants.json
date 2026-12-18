@@ -4862,5 +4862,37 @@
   "kills": [
    "test_19d_a_key_outside_the_roster_answers_as_an_overlay"
   ]
+ },
+ "m-cut-lean-owner": {
+  "file": "test_vars1_props.py",
+  "find": "        owner_pol = int(sc in (2, 3) and len(slots) > 0 and slots[0] == V.H_OWNER)",
+  "replace": "        owner_pol = 0",
+  "kills": [
+   "test_148_lean_exec_cut_matches_power_grounded"
+  ]
+ },
+ "m-cut-lean-init-end": {
+  "file": "test_vars1_props.py",
+  "find": "        init_keys = sorted(key_ix[k] for k in lens[\"initial_endorsers\"].get(c_id, ()) if k in key_ix)",
+  "replace": "        init_keys = []",
+  "kills": [
+   "test_148_lean_exec_cut_matches_power_grounded"
+  ]
+ },
+ "m-cut-lean-roster": {
+  "file": "test_vars1_props.py",
+  "find": "    roster_keys = sorted({key_ix[k] for k in (adm_keys | acc_keys) if k in key_ix})",
+  "replace": "    roster_keys = sorted({key_ix[k] for k in adm_keys if k in key_ix})",
+  "kills": [
+   "test_148_lean_exec_cut_matches_power_grounded"
+  ]
+ },
+ "m-cut-lean-acc-pol": {
+  "file": "test_vars1_props.py",
+  "find": "    acc_pol_ix = pol_ix[sc_cell.slots[1]]",
+  "replace": "    acc_pol_ix = adm_pol_ix",
+  "kills": [
+   "test_148_lean_exec_cut_matches_power_grounded"
+  ]
  }
 }

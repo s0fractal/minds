@@ -1445,6 +1445,80 @@ def exec_facts_pass3(kernel_input: bytes, kernel_output: bytes,
     return " ".join(parts), bytes(status)
 
 
+def exec_facts_cut(repo, scope: str, cid: bytes, at: Optional[str] = None) -> Tuple[str, List[bytes]]:
+    """The Cut/Gain Power oracle line (`CT ...`) for `vars1exec` (`proofs/Vars1/ExecCut.lean`), built from the
+    kernel input/output at `(scope, at)` plus `CutMeta` (`target`, `admPol`, `accPol`, `roster`, `ownerPol`,
+    `initial_endorsers`). Returns `(line, sorted_keys)`."""
+    tip = repo.ref_commit(scope) if at is None else at
+    lens = repo.lens(scope, at=tip)
+    ki_bytes = lens["kernel_input"]
+    ko_bytes = kernel_runner(lens["rules"]).run(ki_bytes)
+    encoding = V.KNOWN_RULES[lens["rules"]]
+    ki = V.parse_kernel_input(ki_bytes, encoding)
+    rok = compute_replay_ok(ki, lens)
+    p3_line, _ = exec_facts_pass3(ki_bytes, ko_bytes, rok)
+    assert p3_line.startswith("P3 ")
+    v2, _pols_arr, kcells, _seals, _C = read_kernel_input(ki_bytes)
+    words = lambda off, k=1: struct.unpack_from(f"<{k}I", ki_bytes, off)
+    off = 4 if v2 else 0
+    _C0, N, NK, P = words(off, 4); off += 16
+    pol_ix: Dict[bytes, int] = {}
+    for i in range(P):
+        pol_ix[ki_bytes[off:off + 32]] = i
+        off += 40 + 4 * words(off + 36)[0]
+    atoms_all: Dict[bytes, bytes] = {}
+    seals_all: Dict[bytes, object] = {}
+    for d_atoms, _d_cells, d_seals in repo.chain_deltas(repo.commit_chain(tip)):
+        atoms_all.update(d_atoms)
+        seals_all.update(d_seals)
+    pols_map = {}
+    for h, raw_atom in atoms_all.items():
+        if raw_atom[:4] == b"POL1":
+            got = V.strong_pol1(raw_atom, atoms_all)
+            if got is not None:
+                pols_map[h] = got
+    keys = sorted({pk for _, pks in pols_map.values() for pk in pks} | {s.actor_pubkey for s in seals_all.values()})
+    assert len(keys) == NK, (len(keys), NK)
+    key_ix = {k: i for i, k in enumerate(keys)}
+    cells_map, s_id = lens["cells"], lens["scope"]
+    sc_cell = cells_map[s_id]
+    pol_keys_of = lambda h: set(V.parse_hvec(atoms_all[V.parse_pol1(atoms_all[h])[1]], require_sorted=True))
+    adm_keys = pol_keys_of(sc_cell.slots[0])
+    acc_keys = pol_keys_of(sc_cell.slots[1])
+    adm_pol_ix = pol_ix[sc_cell.slots[0]]
+    acc_pol_ix = pol_ix[sc_cell.slots[1]]
+    roster_keys = sorted({key_ix[k] for k in (adm_keys | acc_keys) if k in key_ix})
+    idx_by_cid = {c[0]: i for i, c in enumerate(kcells)}
+    meta_parts = [str(idx_by_cid[cid]), str(adm_pol_ix), str(acc_pol_ix), str(len(roster_keys)), *map(str, roster_keys)]
+    for c_id, schema, _payload, _origin, _birth, slots, _edges, _typed in kcells:
+        sc = _P3_SCHEMA_CODES.get(schema, 11)
+        owner_pol = int(sc in (2, 3) and len(slots) > 0 and slots[0] == V.H_OWNER)
+        init_keys = sorted(key_ix[k] for k in lens["initial_endorsers"].get(c_id, ()) if k in key_ix)
+        meta_parts += [str(owner_pol), str(len(init_keys)), *map(str, init_keys)]
+    return f"CT {p3_line[3:]} {' '.join(meta_parts)}", keys
+
+
+def _parse_ct_coalitions(nums: List[int], pos: int, keys: List[bytes]) -> Tuple[List[List[str]], int]:
+    cnt = nums[pos]; pos += 1
+    out: List[List[str]] = []
+    for _ in range(cnt):
+        m = nums[pos]; pos += 1
+        out.append(sorted(keys[nums[pos + i]].hex() for i in range(m)))
+        pos += m
+    return sorted(out), pos
+
+
+def lean_cut_power(repo, scope: str, cid: bytes, at: Optional[str] = None) -> Dict[str, object]:
+    """Decode `vars1exec` `"CT"` output for `(scope, cid, at)` into `{grounded, lose, gain}`."""
+    line, keys = exec_facts_cut(repo, scope, cid, at=at)
+    nums = exec_statuses(line)
+    grd = bool(nums[0])
+    lose, pos = _parse_ct_coalitions(nums, 1, keys)
+    gain, pos = _parse_ct_coalitions(nums, pos, keys)
+    assert pos == len(nums), (pos, len(nums), nums)
+    return {"grounded": grd, "lose": lose, "gain": gain}
+
+
 def compute_replay_ok(ki: Dict[str, object], lens: Dict[str, object]) -> List[Tuple[int, int]]:
     """Verify `(witness_idx, target_idx)` replay pairs independently of `lens["counted_witnesses"]`."""
     cells, atoms = lens["cells"], lens["atoms"]
@@ -1880,6 +1954,37 @@ def check_tip(it: Interp, prev_latches: Optional[Dict[str, Set]], rng: random.Ra
         out += lean_frame_delta_checks(it.repo, SCOPE, it.tip, it.__dict__.setdefault("frame_tips", []))
     except (V.VarsError, RuntimeError) as e:
         out.append(("I15", f"raised: {e}"))
+
+    # I16: ExecCut.lean (`vars1exec` CT) matches GitVarsRepo.power["grounded"] on eligible cells (roster <= 6)
+    try:
+        s_cell = cells[lens["scope"]]
+        pkeys = lambda h: set(V.parse_hvec(atoms[V.parse_pol1(atoms[h])[1]], require_sorted=True))
+        if len(pkeys(s_cell.slots[0]) | pkeys(s_cell.slots[1])) <= 6:
+            quorate = (V.H_SCHEMA["contract"], V.H_SCHEMA["decision"])
+            hvec = lambda h: [] if h == V.H_EMPTY else V.parse_hvec(atoms[h], require_sorted=True)
+            for cid_t, ct in cells.items():
+                if (_origin(atoms, ct) != SCOPE or ct.h_schema not in quorate or ct.slots[1] != V.H_EMPTY):
+                    continue
+                fr, todo = set(), [cid_t]
+                while todo:
+                    x = todo.pop()
+                    if x in cells and x not in fr:
+                        fr.add(x)
+                        todo += hvec(cells[x].h_relies) + list(lens["counted_witnesses"].get(x, {}))
+                if any(cells[x].h_schema not in quorate or cells[x].slots[1] != V.H_EMPTY
+                       for x in fr if x in lens["evaluators"]):
+                    continue
+                py_pw = it.repo.power(SCOPE, cid_t, at=it.tip)
+                ln_pw = lean_cut_power(it.repo, SCOPE, cid_t, at=it.tip)
+                want_lose = sorted(sorted(k for k in co) for co in py_pw["grounded"]["lose"])
+                want_gain = sorted(sorted(k for k in co) for co in py_pw["grounded"]["gain"])
+                if (ln_pw["grounded"] != py_pw["status"]["grounded"]
+                        or ln_pw["lose"] != want_lose or ln_pw["gain"] != want_gain):
+                    out.append(("I16", f"CT mismatch for {cid_t.hex()[:10]}: "
+                                       f"lean={ln_pw} py={(py_pw['status']['grounded'], want_lose, want_gain)}"))
+                    break
+    except (V.VarsError, RuntimeError) as e:
+        out.append(("I16", f"raised: {e}"))
 
     # I1
     by_name: Dict[bytes, List[bytes]] = {}

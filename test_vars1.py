@@ -10145,6 +10145,122 @@ class TestVars1Conformance(unittest.TestCase):
                               check=True, capture_output=True, text=True).stdout
         self.assertEqual(json.loads(said), ["none", "unknown", "unknown", "2 of 4, by a change of x (2)"])
 
+    def test_148_lean_exec_cut_matches_power_grounded(self) -> None:
+        """`vars1exec` `"CT"` mode (`proofs/Vars1/ExecCut.lean` & `ExecCutProof.lean`) matches
+        `GitVarsRepo.power["grounded"]` across test 133's five worlds (`illusion`, `robust`, `apart`, `gain`, `evict`),
+        an acceptance-cell frame with a disjoint `acc`-roster member and waiting unlatched edge (exercising
+        `accPol`, `roster`, and `backersOn`), and all eligible decisions on `refs/vars/heads/minds`."""
+        import test_vars1_props as P
+        if not P.EXEC_BIN.exists():
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail("MINDS_REQUIRE_LEAN=1, but proofs/.lake/build/bin/vars1exec is not built")
+            self.skipTest("proofs/.lake/build/bin/vars1exec is not built")
+
+        names = ("a", "b", "c")
+        worlds = {
+            "illusion": ("ab", "ac", (("b", "d1"), ("c", "d2")), None),
+            "robust": ("abc", "ac", (("b", "d1"), ("c", "d1")), None),
+            "apart": ("ab", "ac", (("b", "d1"), ("c", "d2"), ("a", None)), None),
+            "gain": ("a", "ac", (("b", "d1"),), None),
+            "evict": ("ab", "", (("b", "d1"), ("a", "d1")), "c"),
+        }
+        for tag, (att1, att2, wits, filer) in worlds.items():
+            ch = self._small(f"cut-{tag}", adm=2, acc=2)
+            at: dict[bytes, bytes] = {}
+            pol = ch.policy(at, 2, names)
+            ds = {n: ch.decision(n, at, pol, tier=V.H_PROVISIONAL if n == "d1" and filer else V.H_OWNER)
+                  for n in ("d1", "d2", "D")}
+            ch.commit(at, list(ds.values()), [(m, x) for x in ds.values() for m in
+                                              ((filer,) if x is ds["d1"] and filer else ("a", "b"))])
+            at, vs, later = {}, [], []
+            for n, att in (("d1", att1), ("d2", att2)):
+                for m in att:
+                    v = ch.verdict(f"u-{n}-{m}", at, ds[n].id, V.H_ATTESTED, f"{n}-{m}")
+                    vs.append((att[-1], v))
+                    later += [(m, v)] if m != att[-1] else []
+            vs += [(m, ch.verdict(f"w-{m}", at, ds["D"].id, V.H_ATTESTED, f"D-{m}", relies=[ds[on].id] if on else ()))
+                   for m, on in wits]
+            ch.commit(at, [v for _, v in vs], vs)
+            if later:
+                ch.commit({}, [], later)
+            for target_id in (ds["d1"].id, ds["D"].id):
+                py = ch.repo.power(ch.scope, target_id)
+                ln = P.lean_cut_power(ch.repo, ch.scope, target_id)
+                self.assertEqual(ln["grounded"], py["status"]["grounded"], (tag, target_id.hex()[:8]))
+                self.assertEqual(ln["lose"], sorted(py["grounded"]["lose"]), (tag, "lose"))
+                self.assertEqual(ln["gain"], sorted(py["grounded"]["gain"]), (tag, "gain"))
+
+        # acceptance-cell frame with adm = 2 of (a,b,c), acc = 2 of (c,p) and a waiting unlatched invalidates edge:
+        # exercises distinct accPol, roster = adm | acc (with acc-only key p), and waiting backers
+        acc_scope = "cut-acc"
+        at = dict(V.STD_SCHEMA_ATOMS)
+        at[V.H_LENS_KERNEL_V2] = (ROOT_DIR / "kernel2" / "lens2.wasm").read_bytes()
+        put_a = SmallChain.put
+        adm_hv = put_a(at, V.atom_hvec(sorted(PK[m] for m in ("a", "b", "c"))))
+        acc_hv = put_a(at, V.atom_hvec(sorted(PK[m] for m in ("c", "p"))))
+        s_acc = V.Cell(V.H_SCHEMA["scope"], put_a(at, V.atom_utf8(f"{acc_scope}/SCOPE")),
+                       put_a(at, V.atom_utf8(acc_scope)),
+                       slots=(put_a(at, V.atom_pol1(2, adm_hv)), put_a(at, V.atom_pol1(2, acc_hv)), V.H_LENS_KERNEL_V2))
+        self.repo.admit_and_advance(acc_scope, self.repo.build_candidate_commit(
+            acc_scope, at, [*V.STD_SCHEMAS.values(), s_acc],
+            [V.Seal.sign(SK["a"], s_acc.id, s_acc.id), V.Seal.sign(SK["b"], s_acc.id, s_acc.id)],
+            parent_commit=None), expected_old=None)
+        ch = SmallChain.attach(self.repo, acc_scope, s_acc.id)
+        at = {}
+        q_hv = put_a(at, V.atom_hvec([PK["q"]]))
+        fb_pol = put_a(at, V.atom_pol1(1, q_hv))
+        fb = V.Cell(V.H_SCHEMA["scope"], put_a(at, V.atom_utf8("peerB/SCOPE")), put_a(at, V.atom_utf8("peerB")),
+                    slots=(fb_pol, fb_pol, V.H_LENS_KERNEL_V2))
+        fx = V.Cell(V.H_SCHEMA["axiom"], put_a(at, V.atom_utf8("peerB/x")), put_a(at, V.atom_utf8("foreign fact")))
+        acc_c = V.Cell(V.H_SCHEMA["acceptance"], put_a(at, V.atom_utf8(f"{acc_scope}/acc-target")),
+                       fx.id, slots=(put_a(at, V.atom_utf8("peerB")), fb.id))
+        pol_d = ch.policy(at, 2, ("a", "b", "c"))
+        d_acc = V.Cell(V.H_SCHEMA["decision"], put_a(at, V.atom_utf8(f"{acc_scope}/d-acc")),
+                       put_a(at, V.atom_utf8("d-acc")), h_relies=put_a(at, V.atom_hvec([acc_c.id])),
+                       slots=(V.H_OWNER, V.H_EMPTY, V.H_EMPTY, pol_d))
+        tip0 = ch.tip
+        cand1 = self.repo.build_candidate_commit(
+            acc_scope, at, [fb, fx, acc_c, d_acc],
+            [V.Seal.sign(SK["q"], fb.id, fb.id), V.Seal.sign(SK["q"], fx.id, fb.id),
+             V.Seal.sign(SK["a"], acc_c.id, s_acc.id), V.Seal.sign(SK["b"], acc_c.id, s_acc.id),
+             V.Seal.sign(SK["a"], d_acc.id, s_acc.id), V.Seal.sign(SK["b"], d_acc.id, s_acc.id)],
+            parent_commit=tip0)
+        self.repo.admit_and_advance(acc_scope, cand1, expected_old=tip0)
+        at = {}
+        v_a = ch.verdict("v-a", at, d_acc.id, V.H_ATTESTED, "v-a")
+        v_b = ch.verdict("v-b", at, d_acc.id, V.H_ATTESTED, "v-b")
+        inv_edge = put_a(at, V.atom_hvec([acc_c.id]))
+        ax_w = ch.axiom("wait-acc", at)
+        w_acc = V.Cell(ax_w.h_schema, ax_w.h_slot_name, ax_w.h_payload, h_invalidates=inv_edge)
+        # w_acc is sealed by "a" and "c" -> admitted, and waits for "p" (not in adm) to latch against acc_c!
+        ch.commit(at, [v_a, v_b, w_acc], [("a", v_a), ("b", v_b), ("a", w_acc), ("c", w_acc)])
+        py_acc = ch.repo.power(ch.scope, d_acc.id)
+        ln_acc = P.lean_cut_power(ch.repo, ch.scope, d_acc.id)
+        self.assertEqual(ln_acc["grounded"], py_acc["status"]["grounded"])
+        self.assertEqual(ln_acc["lose"], sorted(py_acc["grounded"]["lose"]))
+        self.assertEqual(ln_acc["gain"], sorted(py_acc["grounded"]["gain"]))
+        self.assertIn([PK["p"].hex()], ln_acc["lose"])
+
+        # live chain: every eligible decision on refs/vars/heads/minds matches GitVarsRepo.power
+        live_repo = V.GitVarsRepo(ROOT_DIR)
+        tip = live_repo.ref_commit("minds")
+        if tip is None:
+            if os.environ.get("MINDS_REQUIRE_CHAIN") == "1":
+                self.fail("refs/vars/heads/minds is not fetched, and MINDS_REQUIRE_CHAIN=1 requires it")
+            return
+        lens = live_repo.lens("minds", at=tip)
+        elig = [cid for cid, c in lens["cells"].items()
+                if V.parse_utf8(lens["atoms"][c.h_slot_name]).split("/", 1)[0] == "minds"
+                and c.h_schema in (V.H_SCHEMA["contract"], V.H_SCHEMA["decision"])
+                and c.slots[1] == V.H_EMPTY]
+        self.assertGreater(len(elig), 40)
+        for cid in elig:
+            py_l = live_repo.power("minds", cid, at=tip)
+            ln_l = P.lean_cut_power(live_repo, "minds", cid, at=tip)
+            self.assertEqual(ln_l["grounded"], py_l["status"]["grounded"], cid.hex()[:10])
+            self.assertEqual(ln_l["lose"], sorted(py_l["grounded"]["lose"]), cid.hex()[:10])
+            self.assertEqual(ln_l["gain"], sorted(py_l["grounded"]["gain"]), cid.hex()[:10])
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)
