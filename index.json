@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "d806d0e2057564b22a481e5f1a576e0b7921494a",
+  "main": "dbbaa42db09c19b6db95a8eca8138e5f6cb008a7",
   "file": "minds_verify.mjs",
   "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  },
@@ -1840,8 +1840,8 @@
   },
   "main_drift": {
    "release_commit": "6944c76660a4b3c7863c97fa6637f0c0c25d2330",
-   "main_head": "d806d0e2057564b22a481e5f1a576e0b7921494a",
-   "commits_ahead": 56,
+   "main_head": "dbbaa42db09c19b6db95a8eca8138e5f6cb008a7",
+   "commits_ahead": 59,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
@@ -1884,19 +1884,21 @@
     "assurance.revindex",
     "assurance.silence"
    ],
-   "claims_touched_count": 209,
+   "claims_touched_count": 225,
    "claims_of": 232,
    "claims_touched_by": {
     "test_vars1.py": 189,
     "ASSURANCE.md": 68,
     "assurance.json": 68,
+    "test_vars1_props.py": 42,
     "tools/minds_chain.py": 35,
     "experiments/witness/test_witness.py": 12,
     "experiments/witness/check.py": 6,
-    "its entry in claims.json": 4,
+    "its entry in claims.json": 5,
     "tools/check_claims.py": 4,
     "experiments/witness/frame.py": 3,
     "site/since.mjs": 2,
+    "proofs/Vars1/ExecCutProof.lean": 1,
     "proofs/Vars1/WitnessUnfounded.lean": 1,
     "tools/claims_touched.py": 1
    },
