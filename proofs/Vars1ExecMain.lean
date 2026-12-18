@@ -1,8 +1,9 @@
 import Vars1.Exec
 import Vars1.ExecPass3
 import Vars1.ExecFrame
+import Vars1.ExecCut
 
-/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`, `Vars1.ExecFrame`).
+/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`, `Vars1.ExecFrame`, `Vars1.ExecCut`).
 
 * Base mode (`N ...`): outputs Passes 1–2 `statusByte` (`0..127`) per cell (`Vars1.Exec.statuses`).
 * Pass 3 mode (`P3 N P S scopeTip R ...`): outputs Passes 1–2 `statusByte` + bits `128` (`Settled`), `256`
@@ -10,7 +11,9 @@ import Vars1.ExecFrame
 * Frame mode (`FR n kCnt rules waiting rulesWaiting [cells] grounded target`): outputs `covered` followed by
   8 count-prefixed sorted index lists (`read`, `guard`, `judges`, `named`, `sources`, `evaluated`, `watch`, `fallback`).
 * Delta mode (`DL n kCnt rules waiting rulesWaiting [cells] grounded [delta]`): outputs count-prefixed sorted
-  list of dirty evaluated cell indices (`Vars1.Exec.execDirty`). -/
+  list of dirty evaluated cell indices (`Vars1.Exec.execDirty`).
+* Cut/Gain mode (`CT <P3 body> target admPol accPol [roster] [n × (ownerPol, [initEnd])]`): outputs
+  `<grd 0|1> <lose.length> [<co.length> <k...>] <gain.length> [<co.length> <k...>]` (`Vars1.Exec.execPowerGrounded`). -/
 
 open Vars1
 open Vars1.Exec
@@ -118,32 +121,59 @@ def parseBase (ts : List Nat) : Option (Array CellF) :=
       if rem.isEmpty then pure cells else none
   | [] => none
 
+def pFacts3 : Parser Facts3 := do
+  let n ← pNat
+  let pCnt ← pNat
+  let sCnt ← pNat
+  let scopeTip ← pNat
+  let rCnt ← pNat
+  let pols ← pCount pCnt pPol
+  let both ← pCount n (do
+    let b ← pCellBase
+    let c ← pCell3
+    return (b, c))
+  let sealsArr ← pCount sCnt pSeal
+  let replayArr ← pCount rCnt pPair
+  let baseArr := both.map Prod.fst
+  let c3Arr := both.map Prod.snd
+  let base : Facts := { n, cell := fun w => baseArr.getD w default }
+  return {
+    base
+    cell3 := fun w => c3Arr.getD w default
+    pols
+    seals := sealsArr.toList
+    scopeTip
+    replayOK := replayArr.toList
+  }
+
 def parseP3 (ts : List Nat) : Option Facts3 := do
-  let ((n, scopeTip, pols, baseArr, c3Arr, sealsArr, replayArr), rem) ← (do
-    let n ← pNat
-    let pCnt ← pNat
-    let sCnt ← pNat
-    let scopeTip ← pNat
-    let rCnt ← pNat
-    let pols ← pCount pCnt pPol
-    let both ← pCount n (do
-      let b ← pCellBase
-      let c ← pCell3
-      return (b, c))
-    let sealsArr ← pCount sCnt pSeal
-    let replayArr ← pCount rCnt pPair
-    return (n, scopeTip, pols, both.map Prod.fst, both.map Prod.snd, sealsArr, replayArr)).run ts
-  if !rem.isEmpty then none
-  else
-    let base : Facts := { n, cell := fun w => baseArr.getD w default }
-    pure {
-      base
-      cell3 := fun w => c3Arr.getD w default
-      pols
-      seals := sealsArr.toList
-      scopeTip
-      replayOK := replayArr.toList
-    }
+  let (F3, rem) ← pFacts3.run ts
+  if !rem.isEmpty then none else pure F3
+
+def pCutMeta (n : Nat) : Parser CutMeta := do
+  let target ← pNat
+  let admPol ← pNat
+  let accPol ← pNat
+  let roster ← pListOf pNat
+  let metaArr ← pCount n (do
+    let ownerPol ← pBool
+    let initEnd ← pListOf pNat
+    return (ownerPol, initEnd))
+  return {
+    target
+    admPol
+    accPol
+    roster
+    ownerPol := fun w => (metaArr.getD w (false, [])).1
+    initEnd := fun w => (metaArr.getD w (false, [])).2
+  }
+
+def parseCT (ts : List Nat) : Option (Facts3 × CutMeta) := do
+  let ((F3, M), rem) ← (do
+    let F3 ← pFacts3
+    let M ← pCutMeta F3.base.n
+    return (F3, M)).run ts
+  if !rem.isEmpty then none else pure (F3, M)
 
 def pFrameCell : Parser FrameCell := do
   let isLocal ← pBool
@@ -204,6 +234,9 @@ def parseDL (ts : List Nat) : Option (FrameFacts × Bool × DeltaFacts) := do
 def fmtNatList (xs : List Nat) : String :=
   " ".intercalate ((xs.length :: xs).map toString)
 
+def fmtCoalitions (cs : List (List Nat)) : String :=
+  " ".intercalate (toString cs.length :: cs.map fmtNatList)
+
 def evalLine (line : String) : String :=
   let raw := (line.splitOn " ").filter (· ≠ "")
   match raw with
@@ -211,6 +244,13 @@ def evalLine (line : String) : String :=
       let ts := rest.map String.toNat!
       match parseP3 ts with
       | some F3 => " ".intercalate ((statuses3 F3).map toString)
+      | none => "E"
+  | "CT" :: rest =>
+      let ts := rest.map String.toNat!
+      match parseCT ts with
+      | some (F3, M) =>
+          let (grd, lose, gain) := execPowerGrounded F3 M
+          " ".intercalate [if grd then "1" else "0", fmtCoalitions lose, fmtCoalitions gain]
       | none => "E"
   | "FR" :: rest =>
       let ts := rest.map String.toNat!

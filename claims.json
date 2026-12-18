@@ -2933,11 +2933,20 @@
    "status": "tested",
    "witnesses": [
     "test:test_133_power_over_grounded_is_the_strongest_blow_through_the_gate",
+    "test:test_148_lean_exec_cut_matches_power_grounded",
+    "prop:I16",
     "lean:grounded_keeps_of_no_cut",
     "lean:grounded_cut_attained",
     "lean:grounded_needs_gain",
     "lean:grounded_gain_attained",
-    "lean:illusion_of_quorum"
+    "lean:illusion_of_quorum",
+    "lean:groundedCut_correct",
+    "lean:groundedGain_correct",
+    "lean:execCut_keeps_of_no_cut",
+    "lean:execGain_needs_gain",
+    "lean:minCoalitions_sound",
+    "lean:minCoalitions_minimal",
+    "lean:minCoalitions_complete"
    ],
    "mutants": [
     "m-power-grounded-attack",
@@ -2947,7 +2956,11 @@
     "m-power-grounded-frame",
     "m-power-grounded-exact-edges",
     "m-power-grounded-lose-now",
-    "m-power-grounded-gain-now"
+    "m-power-grounded-gain-now",
+    "m-cut-lean-owner",
+    "m-cut-lean-init-end",
+    "m-cut-lean-roster",
+    "m-cut-lean-acc-pol"
    ]
   },
   {
