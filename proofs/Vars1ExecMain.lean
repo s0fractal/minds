@@ -3,8 +3,9 @@ import Vars1.ExecPass3
 import Vars1.ExecFrame
 import Vars1.ExecCut
 import Vars1.ExecPivot
+import Vars1.ExecLag
 
-/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`, `Vars1.ExecFrame`, `Vars1.ExecCut`, `Vars1.ExecPivot`).
+/-! `vars1exec`: one line of facts in, one line of status words out (`Vars1.Exec`, `Vars1.ExecPass3`, `Vars1.ExecFrame`, `Vars1.ExecCut`, `Vars1.ExecPivot`, `Vars1.ExecLag`).
 
 * Base mode (`N ...`): outputs Passes 1–2 `statusByte` (`0..127`) per cell (`Vars1.Exec.statuses`).
 * Pass 3 mode (`P3 N P S scopeTip R ...`): outputs Passes 1–2 `statusByte` + bits `128` (`Settled`), `256`
@@ -16,7 +17,9 @@ import Vars1.ExecPivot
 * Cut/Gain mode (`CT <P3 body> target admPol accPol [roster] [n × (ownerPol, [initEnd])]`): outputs
   `<grd 0|1> <lose.length> [<co.length> <k...>] <gain.length> [<co.length> <k...>]` (`Vars1.Exec.execPowerGrounded`).
 * Pivot mode (`PV <P3 body> <actCount> [<kind> <key> <target> <vid>]...`): outputs
-  `<actCount> [<refused 0|1> <flips.length> [<v> <s0> <s1> <g0> <g1>]...]` (`Vars1.Exec.execPivotBatch`). -/
+  `<actCount> [<refused 0|1> <flips.length> [<v> <s0> <s1> <g0> <g1>]...]` (`Vars1.Exec.execPivotBatch`).
+* Lag mode (`LG <P3 here> <P3 there> <nUids> [<uidInHere>...] [<hereThereOrigin>...] [<hereOwnerPol>...] [<hereUid>...] [<thereUid>...] <sharedCount> [<hIdx> <tIdx>]...`): outputs
+  `<rowCount> [<hIdx> <standsH> <standsT> <followCode> <lenB> [<uid> <kind> <srcHere>...] <lenA> [<uid> <kind> <srcHere>...] <lenPins> [<accIdx>...] <lenRests> [<uIdx>...]]...` (`Vars1.Exec.execLag`). -/
 
 open Vars1
 open Vars1.Exec
@@ -197,6 +200,22 @@ def parsePV (ts : List Nat) : Option (Facts3 × List PivotAct) := do
     return (F3, acts)).run ts
   if !rem.isEmpty then none else pure (F3, acts)
 
+def pLagFacts : Parser LagFacts := do
+  let here ← pFacts3
+  let there ← pFacts3
+  let nUids ← pNat
+  let uidInHere ← pCount nUids pBool
+  let hereThereOrigin ← pCount here.base.n pBool
+  let hereOwnerPol ← pCount here.base.n pBool
+  let hereUid ← pCount here.base.n pNat
+  let thereUid ← pCount there.base.n pNat
+  let shared ← pListOf pPair
+  return { here, there, hereThereOrigin, hereOwnerPol, hereUid, thereUid, uidInHere, shared }
+
+def parseLG (ts : List Nat) : Option LagFacts := do
+  let (L, rem) ← pLagFacts.run ts
+  if !rem.isEmpty then none else pure L
+
 def pFrameCell : Parser FrameCell := do
   let isLocal ← pBool
   let isEval ← pBool
@@ -270,6 +289,25 @@ def fmtPivotRes (res : List (Bool × List (Nat × Bool × Bool × Bool × Bool))
         " ".intercalate (fmtBool refused :: toString flips.length :: flipStrs)
   " ".intercalate (toString res.length :: res.map entryStr)
 
+def fmtLagEdges (es : List (Nat × Nat × Bool)) : String :=
+  let items := es.map fun (u, k, s) => " ".intercalate [toString u, toString k, fmtBool s]
+  " ".intercalate (toString es.length :: items)
+
+def fmtLagRows (rows : List LagRow) : String :=
+  let rowStr (r : LagRow) : String :=
+    let fcode := match r.follow with | some f => f.toCode | none => 0
+    " ".intercalate [
+      toString r.hIdx,
+      fmtBool r.standsHere,
+      fmtBool r.standsThere,
+      toString fcode,
+      fmtLagEdges r.edgesThereOnly,
+      fmtLagEdges r.edgesHereOnly,
+      fmtNatList r.pinnedBy,
+      fmtNatList r.restsHere
+    ]
+  " ".intercalate (toString rows.length :: rows.map rowStr)
+
 def evalLine (line : String) : String :=
   let raw := (line.splitOn " ").filter (· ≠ "")
   match raw with
@@ -289,6 +327,11 @@ def evalLine (line : String) : String :=
       let ts := rest.map String.toNat!
       match parsePV ts with
       | some (F3, acts) => fmtPivotRes (execPivotBatch F3 acts)
+      | none => "E"
+  | "LG" :: rest =>
+      let ts := rest.map String.toNat!
+      match parseLG ts with
+      | some L => fmtLagRows (execLag L)
       | none => "E"
   | "FR" :: rest =>
       let ts := rest.map String.toNat!

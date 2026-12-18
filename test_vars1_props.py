@@ -41,6 +41,9 @@ checks:
   I16 `ExecCut.lean` (`vars1exec` CT) matches `GitVarsRepo.power["grounded"]` on eligible decisions/contracts.
   I17 `ExecPivot.lean` (`vars1exec` PV) matches `tools/minds_chain.py:NextTip.predict` (`refused` and `flips` on
       `Settled` and `Grounded`) across all non-seal menu acts on v1 and v2 generated tips.
+  I18 `ExecLag.lean` (`vars1exec` LG) matches `vars1.py:lag` across seeded random two-scope `(alpha, beta)` histories
+      (both v1 and v2): `drop-acceptance`, `invalidate-source-here`, `accept`, `cross-seal`, `out-of-reach`,
+      multi-hop `pinned_by`, multi-hop `rests_here`, and historical `at` queries.
 
 A second run writes sequences whose genesis names H_LENS_KERNEL_V2 and checks I0-I11 (I9 reads the v2 input's typed
 references and checks Passes 1–3 and Grounded via `vars1exec` against both `verify/minds_verify.py` and `vars1.py`; I10 runs the model's v2 fold, `proofs/Vars1/Fold2.lean`). The interpreter keeps the rotation delay of §4.1 latch 4a from the spec's words, so the oracles
@@ -1607,6 +1610,123 @@ def lean_pivot_predict(repo, scope: str, acts: Sequence[Dict[str, object]],
     return out
 
 
+_LAG_FOLLOW_NAMES = {
+    0: None,
+    1: "drop-acceptance",
+    2: "invalidate-source-here",
+    3: "accept",
+    4: "cross-seal",
+    5: "out-of-reach",
+}
+_LAG_KIND_NAMES = {0: "invalidates", 1: "retires", 2: "supersedes"}
+
+
+def exec_facts_lag(here, scope_here: str, there, scope_there: str,
+                   at: Optional[str] = None) -> Tuple[str, str, str, List[bytes], List[bytes], int, Dict[str, object]]:
+    """The Cross-Scope Lag oracle line (`LG ...`) for `vars1exec` (`proofs/Vars1/ExecLag.lean`), built from
+    `(here, scope_here)` and `(there, scope_there, at)`."""
+    tip_h = here.ref_commit(scope_here)
+    tip_t = at or there.ref_commit(scope_there)
+    if tip_h is None or tip_t is None:
+        raise V.VarsError("lag reads two chains that exist")
+    lens_h = here.lens(scope_here)
+    lens_t = there.lens(scope_there, at=at)
+    ki_h = lens_h["kernel_input"]
+    ki_t = lens_t["kernel_input"]
+    ko_h = kernel_runner(lens_h["rules"]).run(ki_h)
+    ko_t = kernel_runner(lens_t["rules"]).run(ki_t)
+    p3_h, _ = exec_facts_pass3(ki_h, ko_h)
+    p3_t, _ = exec_facts_pass3(ki_t, ko_t)
+    assert p3_h.startswith("P3 ") and p3_t.startswith("P3 ")
+    _, _, kcells_h, _, _ = read_kernel_input(ki_h)
+    _, _, kcells_t, _, _ = read_kernel_input(ki_t)
+    cids_h = [c[0] for c in kcells_h]
+    cids_t = [c[0] for c in kcells_t]
+    idx_h = {c: i for i, c in enumerate(cids_h)}
+    idx_t = {c: i for i, c in enumerate(cids_t)}
+    all_cids = sorted(set(cids_h) | set(cids_t))
+    uid_of = {c: i for i, c in enumerate(all_cids)}
+    uid_in_here = [int(c in idx_h) for c in all_cids]
+    cells_h, atoms_h = lens_h["cells"], lens_h["atoms"]
+    here_there_origin = [int(_origin(atoms_h, cells_h[c[0]]) == scope_there) for c in kcells_h]
+    here_owner_pol = [int(c[1] in (V.H_SCHEMA["contract"], V.H_SCHEMA["decision"]) and len(c[5]) > 0 and c[5][0] == V.H_OWNER) for c in kcells_h]
+    here_uid = [uid_of[c] for c in cids_h]
+    there_uid = [uid_of[c] for c in cids_t]
+    shared_cids = sorted(
+        c for c in cids_h
+        if _origin(atoms_h, cells_h[c]) == scope_there and c in idx_t and cells_h[c].h_schema != V.H_SCHEMA["scope"]
+    )
+    shared_pairs = [val for c in shared_cids for val in (idx_h[c], idx_t[c])]
+    parts = [
+        "LG", p3_h[3:], p3_t[3:],
+        str(len(all_cids)), *map(str, uid_in_here),
+        *map(str, here_there_origin), *map(str, here_owner_pol),
+        *map(str, here_uid), *map(str, there_uid),
+        str(len(shared_cids)), *map(str, shared_pairs),
+    ]
+    return " ".join(parts), tip_h, tip_t, cids_h, all_cids, len(shared_cids), lens_h
+
+
+def lean_lag(here, scope_here: str, there, scope_there: str,
+             at: Optional[str] = None) -> Dict[str, object]:
+    """Decode `vars1exec` `"LG"` output into the exact structure returned by `vars1.lag`."""
+    line, tip_h, tip_t, cids_h, all_cids, n_shared, lens_h = exec_facts_lag(
+        here, scope_here, there, scope_there, at=at,
+    )
+    nums = exec_statuses(line)
+    cells_h, atoms_h = lens_h["cells"], lens_h["atoms"]
+    cnt = nums[0]; pos = 1
+    rows: List[Dict[str, object]] = []
+    for _ in range(cnt):
+        h_idx, st_h, st_t, fcode = nums[pos:pos + 4]; pos += 4
+        follow = _LAG_FOLLOW_NAMES[fcode]
+        edges_b: List[Dict[str, object]] = []
+        len_b = nums[pos]; pos += 1
+        for _ in range(len_b):
+            u_idx, kcode = nums[pos], nums[pos + 1]
+            src_here = bool(nums[pos + 2])
+            pos += 3
+            edges_b.append({
+                "source": all_cids[u_idx].hex(),
+                "kind": _LAG_KIND_NAMES[kcode],
+                "source_here": src_here,
+            })
+        edges_a: List[Dict[str, object]] = []
+        len_a = nums[pos]; pos += 1
+        for _ in range(len_a):
+            u_idx, kcode = nums[pos], nums[pos + 1]
+            sh_a = bool(nums[pos + 2])
+            pos += 3
+            edges_a.append({
+                "source": all_cids[u_idx].hex(),
+                "kind": _LAG_KIND_NAMES[kcode],
+                "source_here": sh_a,
+            })
+        len_pins = nums[pos]; pos += 1
+        pinned_by = [cids_h[nums[pos + i]].hex() for i in range(len_pins)]; pos += len_pins
+        len_rests = nums[pos]; pos += 1
+        rests_here = [cids_h[nums[pos + i]].hex() for i in range(len_rests)]; pos += len_rests
+        cid = cids_h[h_idx]
+        rows.append({
+            "cell": cid.hex(),
+            "name": V.parse_utf8(atoms_h[cells_h[cid].h_slot_name]),
+            "stands_here": bool(st_h),
+            "stands_there": bool(st_t),
+            "edges_there_only": edges_b,
+            "edges_here_only": edges_a,
+            "pinned_by": pinned_by,
+            "rests_here": rests_here,
+            "follow": follow,
+        })
+    assert pos == len(nums), (pos, len(nums))
+    return {
+        "here": {"scope": scope_here, "tip": tip_h},
+        "there": {"scope": scope_there, "tip": tip_t},
+        "shared": n_shared,
+        "lag": rows,
+    }
+
+
 def compute_replay_ok(ki: Dict[str, object], lens: Dict[str, object]) -> List[Tuple[int, int]]:
     """Verify `(witness_idx, target_idx)` replay pairs independently of `lens["counted_witnesses"]`."""
     cells, atoms = lens["cells"], lens["atoms"]
@@ -2552,6 +2672,185 @@ class TestVars1Properties(unittest.TestCase):
         for verdict in ("P", "N", "R", "gate P", "gate N", "gate R"):
             self.assertGreater(counts.get(verdict, 0), 20, f"too few {verdict} cases to be meaningful: {counts}")
         self.assertGreater(counts.get("entry above the ceiling", 0), 20, f"the gate's own NOT_ASSESSED is exercised: {counts}")
+
+    def test_cross_scope_lag_agrees_with_lean(self) -> None:
+        """I18: `vars1exec` `"LG"` (`ExecLag.lean`) matches `vars1.lag` across 20 seeded random two-scope
+        `(alpha, beta)` histories (10 v1, 10 v2) and exercises `drop-acceptance`, `invalidate-source-here`,
+        `accept`, `cross-seal`, `out-of-reach`, `pinned_by`, `rests_here`, and historical `at` queries."""
+        seen_follows: Set[Optional[str]] = set()
+        seen_rules: Set[str] = set()
+        checked = 0
+        for seed in range(self.SEED0, self.SEED0 + 20):
+            rng = random.Random(seed ^ 0x1A6)
+            v2 = seed >= self.SEED0 + 10
+            rules = V.H_LENS_KERNEL_V2 if v2 else V.H_LENS_KERNEL
+            seen_rules.add("v2" if v2 else "v1")
+            with tempfile.TemporaryDirectory(prefix="vars1-i18-") as td:
+                path = Path(td)
+                subprocess.run(["git", "-C", str(path), "init", "-q"], check=True)
+                repo = MemoRepo(path)
+                base_atoms = {**V.STD_SCHEMA_ATOMS, **({rules: V.RULES_ATOMS[rules]} if v2 else {})}
+
+                def init_scope(sc: str, k_idxs: List[int], thr: int) -> Tuple[V.Cell, str]:
+                    at = dict(base_atoms)
+                    put = lambda b: _put(at, b)
+                    pks = sorted(PKS[k] for k in k_idxs)
+                    pol = put(V.atom_pol1(thr, put(V.atom_hvec(pks))))
+                    sc_cell = V.Cell(
+                        V.H_SCHEMA["scope"], put(V.atom_utf8(f"{sc}/SCOPE")), put(V.atom_utf8(sc)),
+                        slots=(pol, pol, rules),
+                    )
+                    seals = [V.Seal.sign(SKS[k], sc_cell.id, sc_cell.id) for k in k_idxs[:thr]]
+                    cand = repo.build_candidate_commit(sc, at, [*V.STD_SCHEMAS.values(), sc_cell], seals, parent_commit=None)
+                    repo.admit_and_advance(sc, cand, expected_old=None)
+                    return sc_cell, repo.ref_commit(sc)
+
+                s_a, tip_a = init_scope("alpha", [0, 1], 1)
+                s_b, tip_b = init_scope("beta", [2, 3, 4], 2)
+                b_cells: List[V.Cell] = []
+                b_tips: List[str] = [tip_b]
+                imported: Dict[bytes, List[V.Cell]] = {}
+                seq = 0
+
+                def check_lag_pair(at_b: Optional[str] = None) -> None:
+                    nonlocal checked
+                    py = V.lag(repo, "alpha", repo, "beta", at=at_b)
+                    ln = lean_lag(repo, "alpha", repo, "beta", at=at_b)
+                    self.assertEqual(ln, py, f"seed {seed} at={at_b}")
+                    for row in py["lag"]:
+                        seen_follows.add(row["follow"])
+                    checked += 1
+
+                def add_beta_commit() -> None:
+                    nonlocal tip_b, seq
+                    seq += 1
+                    at: Dict[bytes, bytes] = {}
+                    put = lambda b: _put(at, b)
+                    kind = rng.choice(["axiom", "dec_custom", "dec_owner", "notice", "rebind"])
+                    if kind == "axiom" or not b_cells:
+                        rel = [rng.choice(b_cells).id] if b_cells and rng.random() < 0.5 else []
+                        c = V.Cell(
+                            V.H_SCHEMA["axiom"], put(V.atom_utf8(f"beta/ax.{seq}")),
+                            put(V.atom_utf8(f"b-{seq}")),
+                            h_relies=put(V.atom_hvec(sorted(rel))) if rel else V.H_EMPTY,
+                        )
+                        signers = [2, 3]
+                    elif kind in ("dec_custom", "dec_owner"):
+                        pks_b = sorted([PKS[2], PKS[3], PKS[4]])
+                        pol_b = put(V.atom_pol1(2, put(V.atom_hvec(pks_b))))
+                        tier = V.H_OWNER if kind == "dec_owner" else V.H_PROVISIONAL
+                        rel = [rng.choice(b_cells).id] if rng.random() < 0.4 else []
+                        c = V.Cell(
+                            V.H_SCHEMA["decision"], put(V.atom_utf8(f"beta/dec.{seq}")),
+                            put(V.atom_utf8(f"dec-{seq}")),
+                            h_relies=put(V.atom_hvec(sorted(rel))) if rel else V.H_EMPTY,
+                            slots=(tier, V.H_EMPTY, V.H_EMPTY, pol_b),
+                        )
+                        signers = [2, 3]
+                    elif kind == "notice":
+                        tgt = rng.choice(b_cells)
+                        edge_kind = rng.choice(["invalidates", "retires"])
+                        signers = rng.choice([[2, 3], [2], [4]])
+                        kw = {f"h_{edge_kind}": put(V.atom_hvec([tgt.id]))}
+                        if edge_kind == "retires":
+                            kw["h_loss"] = put(V.atom_utf8(f"loss-{seq}"))
+                        c = V.Cell(V.H_SCHEMA["axiom"], put(V.atom_utf8(f"beta/not.{seq}")), put(V.atom_utf8(f"n-{seq}")), **kw)
+                    else:
+                        old = rng.choice(b_cells)
+                        atoms_b = repo.read_cas_tree(tip_b)[0]
+                        at[old.h_slot_name] = atoms_b[old.h_slot_name]
+                        for sh in old.slots:
+                            if sh in atoms_b:
+                                at[sh] = atoms_b[sh]
+                        c = V.Cell(
+                            old.h_schema, old.h_slot_name, put(V.atom_utf8(f"rebind-{seq}")),
+                            h_supersedes=put(V.atom_hvec([old.id])),
+                            h_loss=put(V.atom_utf8(f"loss-{seq}")),
+                            slots=old.slots,
+                        )
+                        signers = [2, 3]
+                    seals = [V.Seal.sign(SKS[k], c.id, s_b.id) for k in signers]
+                    try:
+                        cand = repo.build_candidate_commit("beta", at, [c], seals, parent_commit=tip_b)
+                        repo.admit_and_advance("beta", cand, expected_old=tip_b)
+                    except V.VarsError:
+                        return
+                    tip_b = repo.ref_commit("beta")
+                    b_cells.append(c)
+                    b_tips.append(tip_b)
+
+                def add_alpha_step() -> None:
+                    nonlocal tip_a, seq
+                    seq += 1
+                    atoms_b, cells_b, seals_b = repo.read_cas_tree(tip_b)
+                    atoms_a, cells_a, _ = repo.read_cas_tree(tip_a)
+                    at: Dict[bytes, bytes] = dict(atoms_b)
+                    put = lambda b: _put(at, b)
+                    new_cells: List[V.Cell] = []
+                    new_seals: List[V.Seal] = []
+                    if s_b.id not in cells_a:
+                        new_cells.append(s_b)
+                        new_seals += [sv for sv in seals_b.values() if sv.h_target == s_b.id]
+                    unimported = [c for c in b_cells if c.id not in cells_a]
+                    if unimported and rng.random() < 0.7:
+                        pick = rng.sample(unimported, k=min(len(unimported), rng.randint(1, 2)))
+                        for c in pick:
+                            new_cells.append(c)
+                            new_seals += [sv for sv in seals_b.values() if sv.h_target == c.id]
+                            if rng.random() < 0.85:
+                                acc = V.Cell(
+                                    V.H_SCHEMA["acceptance"], put(V.atom_utf8(f"alpha/acc.{seq}.{c.id.hex()[:6]}")),
+                                    c.id, slots=(put(V.atom_utf8("beta")), s_b.id),
+                                )
+                                new_cells.append(acc)
+                                new_seals.append(V.Seal.sign(SKS[0], acc.id, s_a.id))
+                                imported.setdefault(c.id, []).append(acc)
+                            if rng.random() < 0.35:
+                                new_seals.append(V.Seal.sign(SKS[0], c.id, s_a.id))
+                    elif imported and rng.random() < 0.4:
+                        fcid = rng.choice(list(imported))
+                        acc = imported[fcid][-1]
+                        if rng.random() < 0.5 and acc.id in cells_a:
+                            drop = V.Cell(
+                                V.H_SCHEMA["axiom"], put(V.atom_utf8(f"alpha/drop.{seq}")),
+                                put(V.atom_utf8(f"drop-{seq}")),
+                                h_invalidates=put(V.atom_hvec([acc.id])),
+                            )
+                            new_cells.append(drop)
+                            new_seals.append(V.Seal.sign(SKS[0], drop.id, s_a.id))
+                        else:
+                            loc = V.Cell(
+                                V.H_SCHEMA["axiom"], put(V.atom_utf8(f"alpha/loc.{seq}")),
+                                put(V.atom_utf8(f"loc-{seq}")),
+                                h_relies=put(V.atom_hvec([fcid])),
+                            )
+                            new_cells.append(loc)
+                            new_seals.append(V.Seal.sign(SKS[0], loc.id, s_a.id))
+                    elif cells_a:
+                        for c in b_cells:
+                            if c.id in cells_a and rng.random() < 0.3:
+                                new_seals.append(V.Seal.sign(SKS[0], c.id, s_a.id))
+                    if not new_cells and not new_seals:
+                        return
+                    try:
+                        cand = repo.build_candidate_commit("alpha", at, new_cells, new_seals, parent_commit=tip_a)
+                        repo.admit_and_advance("alpha", cand, expected_old=tip_a)
+                        tip_a = repo.ref_commit("alpha")
+                    except V.VarsError:
+                        return
+
+                for step_i in range(10):
+                    if step_i == 0 or rng.random() < 0.55:
+                        add_beta_commit()
+                    else:
+                        add_alpha_step()
+                    if b_cells and any(c.id in repo.lens("alpha")["cells"] for c in b_cells):
+                        check_lag_pair()
+                if len(b_tips) >= 2:
+                    check_lag_pair(at_b=b_tips[len(b_tips) // 2])
+        self.assertEqual(seen_rules, {"v1", "v2"})
+        self.assertGreater(checked, 40)
+        self.assertGreaterEqual(len(seen_follows), 4, f"too few lag follow modes covered: {seen_follows}")
 
 
 def _make_regression(name: str, inv: str, program):

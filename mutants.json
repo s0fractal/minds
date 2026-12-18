@@ -4926,5 +4926,37 @@
   "kills": [
    "test_149_lean_exec_pivot_matches_next_predict"
   ]
+ },
+ "m-lag-lean-origin": {
+  "file": "test_vars1_props.py",
+  "find": "    here_there_origin = [int(_origin(atoms_h, cells_h[c[0]]) == scope_there) for c in kcells_h]",
+  "replace": "    here_there_origin = [0 for _ in kcells_h]",
+  "kills": [
+   "test_150_lean_exec_lag_matches_vars1_lag"
+  ]
+ },
+ "m-lag-lean-owner-pol": {
+  "file": "test_vars1_props.py",
+  "find": "    here_owner_pol = [int(c[1] in (V.H_SCHEMA[\"contract\"], V.H_SCHEMA[\"decision\"]) and len(c[5]) > 0 and c[5][0] == V.H_OWNER) for c in kcells_h]",
+  "replace": "    here_owner_pol = [0 for _ in kcells_h]",
+  "kills": [
+   "test_150_lean_exec_lag_matches_vars1_lag"
+  ]
+ },
+ "m-lag-lean-follow": {
+  "file": "test_vars1_props.py",
+  "find": "        follow = _LAG_FOLLOW_NAMES[fcode]",
+  "replace": "        follow = None",
+  "kills": [
+   "test_150_lean_exec_lag_matches_vars1_lag"
+  ]
+ },
+ "m-lag-lean-source-here": {
+  "file": "test_vars1_props.py",
+  "find": "            src_here = bool(nums[pos + 2])",
+  "replace": "            src_here = False",
+  "kills": [
+   "test_150_lean_exec_lag_matches_vars1_lag"
+  ]
  }
 }

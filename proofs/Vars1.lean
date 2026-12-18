@@ -20,6 +20,8 @@ import Vars1.ExecPivot
 import Vars1.ExecPivotProof
 import Vars1.ExecFrame
 import Vars1.ExecFrameProof
+import Vars1.ExecLag
+import Vars1.ExecLagProof
 import Vars1.Scope
 import Vars1.Mask
 import Vars1.Witness
@@ -28,6 +30,7 @@ import Vars1.Grounded
 import Vars1.Power
 import Vars1.History
 import Vars1.Morphism
+import Vars1.MorphismPass3
 import Vars1.Reader
 import Vars1.Pivot
 import Vars1.Delta
