@@ -4894,5 +4894,37 @@
   "kills": [
    "test_148_lean_exec_cut_matches_power_grounded"
   ]
+ },
+ "m-pivot-lean-act-kind": {
+  "file": "test_vars1_props.py",
+  "find": "        kind_code = _PIVOT_ACT_CODES.get(str(act[\"act\"]), 4)",
+  "replace": "        kind_code = 4",
+  "kills": [
+   "test_149_lean_exec_pivot_matches_next_predict"
+  ]
+ },
+ "m-pivot-lean-vid": {
+  "file": "test_vars1_props.py",
+  "find": "        v_idx = verifier_ix.get(act[\"vid\"], len(verifier_ix)) if act[\"act\"] == \"withdraw\" else 0",
+  "replace": "        v_idx = 0",
+  "kills": [
+   "test_149_lean_exec_pivot_matches_next_predict"
+  ]
+ },
+ "m-pivot-lean-key": {
+  "file": "test_vars1_props.py",
+  "find": "        k_idx = key_ix.get(act[\"key\"], NK)",
+  "replace": "        k_idx = 0",
+  "kills": [
+   "test_149_lean_exec_pivot_matches_next_predict"
+  ]
+ },
+ "m-pivot-lean-refused": {
+  "file": "test_vars1_props.py",
+  "find": "        refused = bool(nums[pos]); pos += 1",
+  "replace": "        refused = False; pos += 1",
+  "kills": [
+   "test_149_lean_exec_pivot_matches_next_predict"
+  ]
  }
 }

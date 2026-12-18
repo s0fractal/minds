@@ -10261,6 +10261,100 @@ class TestVars1Conformance(unittest.TestCase):
             self.assertEqual(ln_l["lose"], sorted(py_l["grounded"]["lose"]), cid.hex()[:10])
             self.assertEqual(ln_l["gain"], sorted(py_l["grounded"]["gain"]), cid.hex()[:10])
 
+    def test_149_lean_exec_pivot_matches_next_predict(self) -> None:
+        """`vars1exec` `"PV"` mode (`proofs/Vars1/ExecPivot.lean` & `ExecPivotProof.lean`) matches
+        `tools/minds_chain.py:NextTip.predict` across `test_132`'s worlds (at admission threshold 1 and 2,
+        covering `attest`, `withdraw`, `witness`, `cosign`, `other`, verifier-id scoping, withdrawn
+        endorsers, and non-roster refusal) and all non-seal menu acts on `refs/vars/heads/minds`."""
+        import test_vars1_props as P
+        if not P.EXEC_BIN.exists():
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail("MINDS_REQUIRE_LEAN=1, but proofs/.lake/build/bin/vars1exec is not built")
+            self.skipTest("proofs/.lake/build/bin/vars1exec is not built")
+
+        mc = self._minds_chain()
+        ska, skb, skc = b"\x07" * 32, b"\x08" * 32, b"\x09" * 32
+        pka, pkb, pkc = (V.ed25519_pubkey(k) for k in (ska, skb, skc))
+        mc.init(self.repo_path, ska)
+        mc.join(self.repo_path, ska, pkb, "bob")
+        mc.join(self.repo_path, ska, pkc, "carol")
+        _, r1 = mc.release(self.repo_path, ska, "a" * 40, ["test_vars1 OK"])
+        repo = V.GitVarsRepo(self.repo_path)
+        s = mc.governing_scope(repo)
+        atoms: dict[bytes, bytes] = {}
+        pol2 = self._pol(atoms, 2, [pka, pkb, pkc])
+        put = lambda t: self._put_atom(atoms, V.atom_utf8(t))  # noqa: E731
+
+        def decision(name: str, relies: list, pol: bytes = pol2) -> V.Cell:
+            return V.Cell(h_schema=V.H_SCHEMA["decision"], h_slot_name=put(f"minds/decision/{name}"), h_payload=put(name),
+                          h_relies=self._hv(atoms, sorted(relies)) if relies else V.H_EMPTY,
+                          slots=(V.H_PROVISIONAL, V.H_EMPTY, V.H_EMPTY, pol))
+
+        def verdict(d: V.Cell, vid: str, ok: bool = True) -> V.Cell:
+            return V.Cell(h_schema=V.H_SCHEMA["verdict"],
+                          h_slot_name=put(f"{V.parse_utf8(atoms[d.h_slot_name])}/{vid}/{'ok' if ok else 'invalid'}"),
+                          h_payload=d.id, h_attests=self._hv(atoms, [d.id]),
+                          slots=(V.H_EMPTY, V.H_ATTESTED if ok else V.H_VERDICT_INVALID, put(vid)))
+
+        d0 = decision("d0", [])
+        ds = [decision(f"d{i}", [d0.id]) for i in (1, 2, 3)]
+        e = decision("e", [], self._pol(atoms, 2, [pka, pkb]))
+        f = decision("f", [])
+        va0, vaf = verdict(d0, "alice"), verdict(f, "alice")
+        vs = [(verdict(d, "alice"), ska) for d in ds] + [(verdict(d, "bob"), skb) for d in ds]
+        again = verdict(ds[0], "alice-again")
+        cross = verdict(ds[0], "bob", ok=False)
+        own = verdict(f, "alice", ok=False)
+        z = self._axiom(atoms, "minds/notice/d3-wrong", "d3 is wrong", invalidates=[ds[2].id])
+        new = [(d0, ska), *[(d, ska) for d in ds], (e, ska), (f, ska), (va0, ska), (verdict(e, "alice"), ska),
+               (vaf, ska), *vs, (again, ska), (cross, skc), (own, skc), (z, ska)]
+        tip = repo.ref_commit("minds")
+        c = repo.build_candidate_commit("minds", atoms, [x for x, _ in new], [V.Seal.sign(k, x.id, s) for x, k in new],
+                                        parent_commit=tip)
+        repo.admit_and_advance("minds", c, expected_old=tip)
+
+        def check_world(nt: object, extra_acts: list) -> None:
+            acts = [a for a in nt.menu(every=True) if a["act"] != "seal"] + extra_acts
+            ln = P.lean_pivot_predict(nt.repo, mc.SCOPE, acts, at=nt.tip)
+            py = [nt.predict(a) for a in acts]
+            self.assertEqual(len(ln), len(py))
+            for a, lp, pp in zip(acts, ln, py):
+                self.assertEqual(lp, pp, (a["act"], a["key"].hex()[:8], a["cell"].hex()[:8]))
+
+        nt1 = mc.NextTip(self.repo_path)
+        outsider = V.ed25519_pubkey(b"\x0a" * 32)
+        outsider_acts = [
+            {"act": "attest", "key": outsider, "cell": d0.id},
+            {"act": "withdraw", "key": outsider, "cell": ds[1].id,
+             "vid": nt1.cells[next(iter(nt1.lens["counted_witnesses"][ds[1].id]))].slots[2]},
+            {"act": "witness", "key": outsider, "cell": r1["projection"]},
+            {"act": "cosign", "key": outsider, "cell": va0.id},
+            {"act": "other", "key": outsider, "cell": d0.id},
+        ]
+        # Refused non-adm acts must return {"refused": True} in both NextTip and vars1exec PV.
+        for oa in outsider_acts[:2]:
+            self.assertEqual(nt1.predict(oa), {"refused": True})
+        check_world(nt1, outsider_acts)
+
+        # Admission threshold 2 world: a single adm key's attest/withdraw still succeeds.
+        mc.set_threshold(self.repo_path, [ska, skb], 2)
+        nt2 = mc.NextTip(self.repo_path)
+        check_world(nt2, [])
+
+        # Live chain: all non-seal acts on refs/vars/heads/minds.
+        live_repo = V.GitVarsRepo(ROOT_DIR)
+        live_tip = live_repo.ref_commit("minds")
+        if live_tip is None:
+            if os.environ.get("MINDS_REQUIRE_CHAIN") == "1":
+                self.fail("refs/vars/heads/minds is not fetched, and MINDS_REQUIRE_CHAIN=1 requires it")
+            return
+        nt_live = mc.NextTip(ROOT_DIR)
+        live_acts = [a for a in nt_live.menu(every=False) if a["act"] != "seal"]
+        self.assertGreater(len(live_acts), 100)
+        ln_live = P.lean_pivot_predict(nt_live.repo, mc.SCOPE, live_acts, at=nt_live.tip)
+        for a, lp in zip(live_acts, ln_live):
+            self.assertEqual(lp, nt_live.predict(a), (a["act"], a["key"].hex()[:8], a["cell"].hex()[:8]))
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)

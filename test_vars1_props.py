@@ -38,6 +38,9 @@ checks:
       computation expecting `H_CYCLE_PROVEN`
   I15 `ExecFrame.lean` (`vars1exec` FR/DL) matches `experiments/witness/frame.py:frame` on all 9 fields,
       `experiments/witness/delta.py:dirty`, and `frame.py:touches` across v1 and v2 generated tips and deltas.
+  I16 `ExecCut.lean` (`vars1exec` CT) matches `GitVarsRepo.power["grounded"]` on eligible decisions/contracts.
+  I17 `ExecPivot.lean` (`vars1exec` PV) matches `tools/minds_chain.py:NextTip.predict` (`refused` and `flips` on
+      `Settled` and `Grounded`) across all non-seal menu acts on v1 and v2 generated tips.
 
 A second run writes sequences whose genesis names H_LENS_KERNEL_V2 and checks I0-I11 (I9 reads the v2 input's typed
 references and checks Passes 1–3 and Grounded via `vars1exec` against both `verify/minds_verify.py` and `vars1.py`; I10 runs the model's v2 fold, `proofs/Vars1/Fold2.lean`). The interpreter keeps the rotation delay of §4.1 latch 4a from the spec's words, so the oracles
@@ -1519,6 +1522,91 @@ def lean_cut_power(repo, scope: str, cid: bytes, at: Optional[str] = None) -> Di
     return {"grounded": grd, "lose": lose, "gain": gain}
 
 
+_PIVOT_ACT_CODES = {"attest": 0, "withdraw": 1, "witness": 2, "cosign": 3, "other": 4}
+_MINDS_CHAIN_MOD = None
+
+
+def _minds_chain():
+    global _MINDS_CHAIN_MOD
+    if _MINDS_CHAIN_MOD is None:
+        _MINDS_CHAIN_MOD = _load_witness_mod("_props_minds_chain", "tools/minds_chain.py")
+    return _MINDS_CHAIN_MOD
+
+
+def exec_facts_pivot(repo, scope: str, acts: Sequence[Dict[str, object]],
+                     at: Optional[str] = None) -> Tuple[str, List[bytes]]:
+    """The Pivot / Next-Act oracle line (`PV ...`) for `vars1exec` (`proofs/Vars1/ExecPivot.lean`), built from
+    the kernel input/output at `(scope, at)` plus `<actCount> [<kind> <key> <target> <vid>]...`."""
+    tip = repo.ref_commit(scope) if at is None else at
+    lens = repo.lens(scope, at=tip)
+    ki_bytes = lens["kernel_input"]
+    ko_bytes = kernel_runner(lens["rules"]).run(ki_bytes)
+    encoding = V.KNOWN_RULES[lens["rules"]]
+    ki = V.parse_kernel_input(ki_bytes, encoding)
+    rok = compute_replay_ok(ki, lens)
+    p3_line, _ = exec_facts_pass3(ki_bytes, ko_bytes, rok)
+    assert p3_line.startswith("P3 ")
+    v2, _pols_arr, kcells, _seals, _C = read_kernel_input(ki_bytes)
+    words = lambda off, k=1: struct.unpack_from(f"<{k}I", ki_bytes, off)
+    off = 4 if v2 else 0
+    _C0, N, NK, P = words(off, 4); off += 16
+    for _ in range(P):
+        off += 40 + 4 * words(off + 36)[0]
+    atoms_all: Dict[bytes, bytes] = {}
+    seals_all: Dict[bytes, object] = {}
+    for d_atoms, _d_cells, d_seals in repo.chain_deltas(repo.commit_chain(tip)):
+        atoms_all.update(d_atoms)
+        seals_all.update(d_seals)
+    pols_map = {}
+    for h, raw_atom in atoms_all.items():
+        if raw_atom[:4] == b"POL1":
+            got = V.strong_pol1(raw_atom, atoms_all)
+            if got is not None:
+                pols_map[h] = got
+    keys = sorted({pk for _, pks in pols_map.values() for pk in pks} | {s.actor_pubkey for s in seals_all.values()})
+    assert len(keys) == NK, (len(keys), NK)
+    key_ix = {k: i for i, k in enumerate(keys)}
+    idx_by_cid = {c[0]: i for i, c in enumerate(kcells)}
+    verifier_ix: Dict[bytes, int] = {}
+    for _cid, schema, _pay, _org, _birth, slots, _edges, _typed in kcells:
+        if schema == V.H_SCHEMA["verdict"] and len(slots) > 2:
+            verifier_ix.setdefault(slots[2], len(verifier_ix))
+    act_parts = [str(len(acts))]
+    for act in acts:
+        kind_code = _PIVOT_ACT_CODES.get(str(act["act"]), 4)
+        k_idx = key_ix.get(act["key"], NK)
+        t_idx = idx_by_cid[act["cell"]]
+        v_idx = verifier_ix.get(act["vid"], len(verifier_ix)) if act["act"] == "withdraw" else 0
+        act_parts += [str(kind_code), str(k_idx), str(t_idx), str(v_idx)]
+    return f"PV {p3_line[3:]} {' '.join(act_parts)}", [c[0] for c in kcells]
+
+
+def lean_pivot_predict(repo, scope: str, acts: Sequence[Dict[str, object]],
+                       at: Optional[str] = None) -> List[Dict[str, object]]:
+    """Decode `vars1exec` `"PV"` output for `acts` into `[{refused, flips}]` matching `NextTip.predict`."""
+    line, cids = exec_facts_pivot(repo, scope, acts, at=at)
+    nums = exec_statuses(line)
+    cnt = nums[0]; pos = 1
+    assert cnt == len(acts), (cnt, len(acts))
+    out: List[Dict[str, object]] = []
+    for _ in range(cnt):
+        refused = bool(nums[pos]); pos += 1
+        nflips = nums[pos]; pos += 1
+        flips: Dict[bytes, Dict[str, Tuple[bool, bool]]] = {}
+        for _ in range(nflips):
+            v, s0, s1, g0, g1 = nums[pos:pos + 5]; pos += 5
+            row: Dict[str, Tuple[bool, bool]] = {}
+            if s0 != s1:
+                row["settled"] = (bool(s0), bool(s1))
+            if g0 != g1:
+                row["grounded"] = (bool(g0), bool(g1))
+            if row:
+                flips[cids[v]] = row
+        out.append({"refused": True} if refused else {"refused": False, "flips": flips})
+    assert pos == len(nums), (pos, len(nums))
+    return out
+
+
 def compute_replay_ok(ki: Dict[str, object], lens: Dict[str, object]) -> List[Tuple[int, int]]:
     """Verify `(witness_idx, target_idx)` replay pairs independently of `lens["counted_witnesses"]`."""
     cells, atoms = lens["cells"], lens["atoms"]
@@ -1985,6 +2073,41 @@ def check_tip(it: Interp, prev_latches: Optional[Dict[str, Set]], rng: random.Ra
                     break
     except (V.VarsError, RuntimeError) as e:
         out.append(("I16", f"raised: {e}"))
+
+    # I17: ExecPivot.lean (`vars1exec` PV) matches NextTip.predict on all non-seal menu acts
+    try:
+        mc = _minds_chain()
+        prev_scope = mc.SCOPE
+        mc.SCOPE = SCOPE
+        try:
+            nt = object.__new__(mc.NextTip)
+            nt.repo_dir, nt.repo, nt.tip = it.path, it.repo, it.tip
+            nt.lens, nt.cells, nt.atoms, nt.names = lens, cells, atoms, {}
+            nt.scope = lens["scope"]
+            nt.adm = nt.pol(cells[nt.scope].slots[0])
+            nt.keys = sorted(nt.adm[1])
+            nt.latched = fold["latched_edge_auth"]
+            pv_acts = [a for a in nt.menu(every=False) if a["act"] != "seal"]
+            outsider = next((pk for pk in PKS if pk not in nt.adm[1]), None)
+            judged_local = next(
+                (d for d in lens["evaluators"]
+                 if nt.name(d).startswith(f"{SCOPE}/") and nt.judged(d)),
+                None,
+            )
+            if outsider is not None and judged_local is not None:
+                pv_acts.append({"act": "attest", "key": outsider, "cell": judged_local})
+            if pv_acts:
+                ln_preds = lean_pivot_predict(it.repo, SCOPE, pv_acts, at=it.tip)
+                for a, ln_p in zip(pv_acts, ln_preds):
+                    py_p = nt.predict(a)
+                    if ln_p != py_p:
+                        out.append(("I17", f"PV mismatch on {a['act']} cell={a['cell'].hex()[:10]}: "
+                                           f"lean={ln_p} py={py_p}"))
+                        break
+        finally:
+            mc.SCOPE = prev_scope
+    except (V.VarsError, RuntimeError) as e:
+        out.append(("I17", f"raised: {e}"))
 
     # I1
     by_name: Dict[bytes, List[bytes]] = {}
