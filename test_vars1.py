@@ -10355,6 +10355,126 @@ class TestVars1Conformance(unittest.TestCase):
         for a, lp in zip(live_acts, ln_live):
             self.assertEqual(lp, nt_live.predict(a), (a["act"], a["key"].hex()[:8], a["cell"].hex()[:8]))
 
+    def test_150_lean_exec_lag_matches_vars1_lag(self) -> None:
+        """`vars1exec` `"LG"` mode (`proofs/Vars1/ExecLag.lean` & `ExecLagProof.lean`, plus
+        `MorphismPass3.lean`) matches `vars1.lag` across all `follow` outcomes (`drop-acceptance`,
+        `invalidate-source-here`, `accept`, `cross-seal`, `out-of-reach`, `None`), `edges_there_only` with
+        both `source_here=False` and `source_here=True`, `edges_here_only`, multi-hop `pinned_by` and
+        `rests_here`, `H_OWNER` vs `H_PROVISIONAL` policy fallback on waiting `supersedes`, historical
+        `at` queries, and cross-scope Pass 3 `Settled` agreement / fallback divergence."""
+        import test_vars1_props as P
+        if not P.EXEC_BIN.exists():
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail("MINDS_REQUIRE_LEAN=1, but proofs/.lake/build/bin/vars1exec is not built")
+            self.skipTest("proofs/.lake/build/bin/vars1exec is not built")
+
+        here, there = self._two_scopes()
+        check = lambda at=None: self.assertEqual(
+            P.lean_lag(self.repo, "alpha", self.repo, "beta", at=at),
+            V.lag(self.repo, "alpha", self.repo, "beta", at=at),
+            f"at={at}",
+        )
+
+        at: dict[bytes, bytes] = {}
+        pol_b = there.policy(at, 2, ["p", "q", "c"])
+        x = there.axiom("x", at)
+        y = there.axiom("y", at)
+        z = there.axiom("z", at)
+        base = there.axiom("base", at)
+        mid = there.axiom("mid", at, relies=[base.id])
+        d_own = there.decision("d-own", at, pol_b, tier=V.H_PROVISIONAL)
+        d_owner_old = V.Cell(
+            V.H_SCHEMA["decision"], there.put(at, V.atom_utf8("beta/decision/owner-rebind")),
+            there.put(at, V.atom_utf8("owner-v0")), slots=(V.H_OWNER, V.H_EMPTY, V.H_EMPTY, pol_b),
+        )
+        d_prov_old = there.decision("prov-rebind", at, pol_b, tier=V.H_PROVISIONAL)
+        d_fall = there.decision("d-fall", at, V.H_EMPTY, tier=V.H_OWNER)
+        cells_b = [x, y, z, base, mid, d_own, d_owner_old, d_prov_old, d_fall]
+        there.commit(at, cells_b, [(k, c) for c in cells_b for k in ("p", "q")])
+        tip_old = there.tip
+
+        # Import x, y, z, base, mid (accept only mid -> multi-hop pinned_by reaches base), d_owner_old, d_prov_old.
+        accs_xyz = dict(zip("xyz", self._import(here, there, [x, y, z])))
+        [acc_mid] = self._import(here, there, [base, mid], accept=[mid])
+        self._import(here, there, [d_owner_old, d_prov_old])
+        at = {}
+        mine = here.axiom("mine", at, relies=[x.id])
+        ours = here.axiom("ours", at, relies=[mine.id])
+        here.commit(at, [mine, ours], [("a", mine), ("a", ours)])
+        check()
+
+        # 1. drop-acceptance + multi-hop rests_here + edges_there_only(source_here=False)
+        wx = self._notice(there, "wx", [x.id], ["p", "q"])
+        r1 = P.lean_lag(self.repo, "alpha", self.repo, "beta")
+        self.assertEqual(r1, V.lag(self.repo, "alpha", self.repo, "beta"))
+        rx = next(r for r in r1["lag"] if r["cell"] == x.id.hex())
+        self.assertEqual((rx["follow"], rx["edges_there_only"][0]["source_here"]), ("drop-acceptance", False))
+        self.assertEqual(rx["rests_here"], sorted([mine.id.hex(), ours.id.hex()]))
+
+        # 2. Drop pin on x -> follow=None; then import wx without cross-seal -> edges_there_only(source_here=True)
+        self._notice(here, "drop-x", [accs_xyz["x"].id], ["a"])
+        r2 = P.lean_lag(self.repo, "alpha", self.repo, "beta")
+        self.assertEqual(r2, V.lag(self.repo, "alpha", self.repo, "beta"))
+        self.assertIsNone(next(r for r in r2["lag"] if r["cell"] == x.id.hex())["follow"])
+        self._import(here, there, [wx], accept=[])
+        r2b = P.lean_lag(self.repo, "alpha", self.repo, "beta")
+        self.assertEqual(r2b, V.lag(self.repo, "alpha", self.repo, "beta"))
+        self.assertTrue(next(r for r in r2b["lag"] if r["cell"] == x.id.hex())["edges_there_only"][0]["source_here"])
+
+        # 3. invalidate-source-here on y
+        wy = self._notice(there, "wy", [y.id], ["c"])
+        self._import(here, there, [wy], cross=[wy])
+        check()
+        self.assertEqual(next(r for r in P.lean_lag(self.repo, "alpha", self.repo, "beta")["lag"]
+                              if r["cell"] == y.id.hex())["follow"], "invalidate-source-here")
+
+        # 4. accept on z (and verify multi-hop pinned_by on base)
+        self._notice(here, "drop-z", [accs_xyz["z"].id], ["a"])
+        self._notice(there, "w-base", [base.id], ["p", "q"])
+        check()
+        lag_rows = {r["cell"]: r for r in P.lean_lag(self.repo, "alpha", self.repo, "beta")["lag"]}
+        self.assertEqual(lag_rows[z.id.hex()]["follow"], "accept")
+        self.assertEqual(lag_rows[base.id.hex()]["pinned_by"], [acc_mid.id.hex()])
+
+        # 5. cross-seal on H_OWNER decision (uses alpha's adm policy despite pol_b in slots[3]) vs out-of-reach on H_PROVISIONAL
+        def rebind(old: V.Cell, text: str) -> V.Cell:
+            atoms_t = self.repo.read_cas_tree(there.tip)[0]
+            at_r = {h: atoms_t[h] for h in (old.h_slot_name, *old.slots) if h in atoms_t}
+            nc = V.Cell(old.h_schema, old.h_slot_name, there.put(at_r, V.atom_utf8(text)),
+                        h_supersedes=there.put(at_r, V.atom_hvec([old.id])),
+                        h_loss=there.put(at_r, V.atom_utf8("rebound")), slots=old.slots)
+            there.commit(at_r, [nc], [("p", nc), ("q", nc)])
+            return nc
+
+        d_owner_new = rebind(d_owner_old, "owner-v1")
+        d_prov_new = rebind(d_prov_old, "prov-v1")
+        self._import(here, there, [d_owner_new, d_prov_new], cross=[])
+        check()
+        lag_rows2 = {r["cell"]: r for r in P.lean_lag(self.repo, "alpha", self.repo, "beta")["lag"]}
+        self.assertEqual(lag_rows2[d_owner_new.id.hex()]["follow"], "cross-seal")
+        self.assertEqual(lag_rows2[d_prov_new.id.hex()]["follow"], "out-of-reach")
+
+        # 6. Historical query at tip_old
+        check(at=tip_old)
+
+        # 7. Cross-scope Pass 3 Settled agreement (own policy + withdrawal) and fallback divergence (MorphismPass3)
+        at = {}
+        va = there.verdict("va-own", at, d_own.id, V.H_ATTESTED, "pe")
+        vb = there.verdict("vb-own", at, d_own.id, V.H_ATTESTED, "qu")
+        vf = there.verdict("vf-fall", at, d_fall.id, V.H_ATTESTED, "qu")
+        there.commit(at, [va, vb, vf], [("p", va), ("q", va), ("p", vb), ("q", vb), ("p", vf), ("q", vf)])
+        self._import(here, there, [d_own, d_fall, va, vb, vf])
+        check()
+        self.assertEqual((here.lens()["settled"][d_own.id], there.lens()["settled"][d_own.id]), (True, True))
+        self.assertEqual((here.lens()["settled"][d_fall.id], there.lens()["settled"][d_fall.id]), (False, True))
+        at = {}
+        no_a = there.verdict("no-a", at, d_own.id, V.H_VERDICT_INVALID, "pe")
+        no_b = there.verdict("no-b", at, d_own.id, V.H_VERDICT_INVALID, "qu")
+        there.commit(at, [no_a, no_b], [("p", no_a), ("q", no_a), ("p", no_b), ("q", no_b)])
+        self._import(here, there, [no_a, no_b])
+        check()
+        self.assertEqual((here.lens()["settled"][d_own.id], there.lens()["settled"][d_own.id]), (False, False))
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)

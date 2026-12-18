@@ -3188,7 +3188,10 @@
    "status": "proved",
    "witnesses": [
     "lean:import_faithful",
-    "lean:stale_faithful"
+    "lean:stale_faithful",
+    "lean:cross_settled_faithful",
+    "lean:cross_grounded_faithful",
+    "lean:cross_fallback_settled_diverges"
    ],
    "mutants": []
   },
@@ -3208,7 +3211,15 @@
    "quote": "`vars1.lag` (`minds_chain.py lag REPO SCOPE`) reads the two chains and moves nothing",
    "status": "tested",
    "witnesses": [
-    "test:test_129_lag_reads_what_two_scopes_disagree_on"
+    "test:test_129_lag_reads_what_two_scopes_disagree_on",
+    "test:test_150_lean_exec_lag_matches_vars1_lag",
+    "prop:I18",
+    "lean:lag_empty_when_faithful",
+    "lean:lag_follow_iff",
+    "lean:lag_outOfReach_no_latch",
+    "lean:lag_restsHere_iff_rests",
+    "lean:lag_restsHere_not_grounded",
+    "lean:lag_pinnedBy_iff_foreignRtc"
    ],
    "mutants": [
     "m-lag-follow-drop",
@@ -3217,7 +3228,11 @@
     "m-lag-reach",
     "m-lag-cross-seal",
     "m-lag-scope",
-    "m-lag-pins"
+    "m-lag-pins",
+    "m-lag-lean-origin",
+    "m-lag-lean-owner-pol",
+    "m-lag-lean-follow",
+    "m-lag-lean-source-here"
    ]
   },
   {
