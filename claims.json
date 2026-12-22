@@ -695,7 +695,7 @@
   },
   {
    "id": "fold.latch-edges-author",
-   "quote": "`Endorsers_i(w)` holds at least one key of `InitialEndorsers(v)`: one initial endorser alone may supersede or retire `v`.",
+   "quote": "One of kind supersedes or retires is also authorized without that quorum if `AuthorCanEvict(v)`, `v` is local, and `Endorsers_i(w)` holds at least one key of `InitialEndorsers(v)`: one initial endorser alone may supersede or retire `v`.",
    "status": "differential",
    "witnesses": [
     "test:test_97_one_initial_endorser_alone_may_evict_under_v1",
@@ -1044,7 +1044,7 @@
   },
   {
    "id": "lens.pass3-exclusion",
-   "quote": "a key's endorsement through a witness is withdrawn if that key endorses an Active, non-Stale verdict with `H_VERDICT_INVALID` and the witness's `verifier_id`",
+   "quote": "a key's endorsement through a witness is withdrawn if that key endorses an Active, non-Stale verdict with `H_VERDICT_INVALID` and the witness's `verifier_id`, on `v` or naming the checkpoint or cycle witness the witness names. An INVALID verdict withdraws the endorsement of the keys that endorse that verdict and of no other key",
    "status": "tested",
    "witnesses": [
     "lean:settled_keeps",
@@ -3022,7 +3022,7 @@
   },
   {
    "id": "hist.proof",
-   "quote": "`minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and\nat least one key sealed both",
+   "quote": "`minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and at least one key sealed both: both seals verify, each on a projection whose digest is its input's, so anyone can recheck it with no trust in who brought it. It exits 4 for a fork no key sealed both of, which names no one, and 1 when there is no fork; two chains of different genesis are `unrelated`, which is no fork (exit 1) and names no one.",
    "status": "tested",
    "witnesses": [
     "test:test_111_two_bundles_prove_a_fork_and_a_key_that_sealed_both",
@@ -3036,7 +3036,8 @@
     "m-history-consistent",
     "m-equivocation-needs-key",
     "m-extends-behind",
-    "m-exit-fork-no-key"
+    "m-exit-fork-no-key",
+    "m-history-genesis"
    ]
   },
   {
