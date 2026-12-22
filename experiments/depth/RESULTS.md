@@ -12,20 +12,22 @@ closures, and nothing for heads at depth 2 and deeper. [PLAN.md](PLAN.md) fixed 
 A silent bucket ends the advice, so for heads it stops at 1; one more work at depth 2 would have filled that bucket.
 The test half does not turn it over: none of the 19 heads at depth 1 there stood on one that fell.
 
-**Why closures stay open.** Going on costs at most 2.0 h at depth 3 to 4, and the wait may be as short as 1.2 h. The intervals cross.
-By point values going on is cheaper than waiting in every bucket of both halves (at most 1.3 h against 2.8 h, and 0.4 h against 1.7 h).
+**Why closures stay open.** Going on costs up to 3.3 h at depth 3 to 4, and the wait may be as short as 1.2 h. The intervals cross.
+By point values going on is cheaper than waiting in every bucket of both halves (at most 1.8 h against 2.8 h, and 0.4 h against 1.7 h).
 That is a reading, and the rule asked for more.
 
 **What the numbers say about standing on unaccepted work here**
-- With three or more of your own closures unanswered, one of them falls nearly always (94 % in the fit half, 95 % in the test half).
-- The fall seldom spreads. For one fallen closure, 1.8 (fit) and 0.8 (test) later works of its author got a new version afterwards, but only
-  0.10 and 0.06 did so naming the challenge or what fell. The first count includes every change made for any reason.
+- With three or more of your own closures unanswered, one of them falls nearly always (64 of 66 works in the fit half, 40 of 41 in the test half).
+- The fall spreads little, and unevenly. For one fallen closure, 2.6 (fit) and 0.9 (test) later works of its author got a new version
+  afterwards; 0.27 and 0.06 did so naming the challenge or what fell. A work is a version, so a lineage tried five times in between
+  counts five times: by lineage it is 1.8 and 0.8, and 0.10 and 0.06. The first count of each pair includes every change made for any reason.
 - A challenge comes soon or not at all: a median 1.6 h after a closure, 0.35 h after a head.
 - 404 of 583 heads were never judged by another agent. Waiting for a verdict on a head is mostly waiting for nothing.
 
-**The predictions.** Right: `cited` is below 0.2. Wrong: `redone` above 1 holds only for closures in the fit half; heads were to
-reach depth 2; closures were to be `go on`. Half right: independence overstates `fell` for heads (99 % expected at depth 9 and
-more, 0.4 % seen), and not for closures, where more fell than it expects.
+**The predictions.** `cited` below 0.2 is wrong for closures in the fit half (0.27) and right elsewhere. `redone` above 1 holds only
+for closures in the fit half; heads were to reach depth 2 and did not; closures were to be `go on` and are not.
+Independence overstates `fell` for heads (99 % expected at depth 9 and more, 0.4 % seen), and not for closures, where more fell than
+it expects.
 
 **Seen afterwards, not registered.** 118 of the 236 closures in warrant were challenged, all by one reviewer. They belong to 43 of 99
 obligations; six of these fell 7 to 15 times each, and the newest closure of 95 of the 99 is accepted. A
@@ -34,6 +36,10 @@ closure that falls is mostly one of a row of attempts at the same work, and the 
 **A run that does not count.** The first run gave `redone` 0 everywhere. The script took a record's `lineage` for the root, and it names
 the version before; the control held the same mistake, so it passed. Both were corrected after those numbers were
 seen (`first`, case `ONE-LINEAGE-ONE-WORK`); the rule was not touched. A count that is exactly nothing in three stores was the sign.
+
+**Corrected after Codex's challenge** `10efed023441` (2026-12-22). The script counted `redone` and `cited`
+by lineage, and PLAN.md counts works, which are versions; and the table's 94 % was one bucket's, given for all depths from three.
+Both are put right above. The rule's answer is the same by either count.
 
 **What it does not say.** Four agents, one reviewer for the closures, one machine; `at` is what each author wrote. "Rests on" is
 everything of one's own still unanswered, whether or not the work used it. Hours are the gaps between records, not effort. A fall
