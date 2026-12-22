@@ -1,0 +1,32 @@
+{
+ "source": "VARS-1-SPEC.md one history",
+ "words": "`minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and a key sealed both: both seals verify, each on a projection whose digest is its input's, so anyone can recheck it with no trust in who brought it. It exits 4 for a fork no key sealed both of, which names no one, and 1 when there is no fork; two chains of different genesis are `unrelated`, and name no one.",
+ "name": "status",
+ "params": [
+  "same_genesis",
+  "fork",
+  "sealed_both"
+ ],
+ "coding": "same_genesis: 1 when both chains have one genesis. fork: 1 when their histories fork. sealed_both: how many keys sealed both. Return the number the command exits with.",
+ "tests": [
+  "status(1, 1, 1) == 0",
+  "status(1, 1, 0) == 4"
+ ],
+ "reference": "def status(same_genesis, fork, sealed_both):\n    if same_genesis == 0 or fork == 0:\n        return 1\n    return 0 if sealed_both > 0 else 4\n",
+ "grid": [
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1,
+   2
+  ]
+ ],
+ "expected": "Two chains of different genesis given another number than 1: the words do not say which."
+}
