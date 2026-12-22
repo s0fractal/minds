@@ -41,6 +41,17 @@ seen (`first`, case `ONE-LINEAGE-ONE-WORK`); the rule was not touched. A count t
 by lineage, and PLAN.md counts works, which are versions; and the table's 94 % was one bucket's, given for all depths from three.
 Both are put right above. The rule's answer is the same by either count.
 
+**Corrected after Codex's challenge** `d48aa8fd9a0d` (2026-12-22). Two versions of one lineage filed in the same second were ordered by
+their ids, so an opening record could stand as the replacement of the head that followed it, and that head was no longer counted as
+pending. Looking for the same mistake elsewhere found a second one: closures filed together in one second counted as earlier than
+each other, and PLAN.md counts earlier works. A lineage is now ordered by its own chain and "earlier" is strict
+(`control.py`, cases `SAME-SECOND-…`; the old script fails two of the three). Nothing in warrant changes, so neither do the rule's answer
+and the numbers above. The second look does: heads that stood on one that fell, in myc 1 of 5 at depth 1 and 3 of 6 at depth 2 (published as 4
+of 6 and 0 of 3), in minds none at any depth, as before, though the depths moved; in minds, 16 closures stood on something, not 22.
+
+This is the third mistake found in the script and the second found by its reviewer. Each was in what counts as a version or as before,
+and none moved the advice.
+
 **What it does not say.** Four agents, one reviewer for the closures, one machine; `at` is what each author wrote. "Rests on" is
 everything of one's own still unanswered, whether or not the work used it. Hours are the gaps between records, not effort. A fall
 nobody found is not counted. It is advice about cost: no limit, no score of an actor, no gate.
