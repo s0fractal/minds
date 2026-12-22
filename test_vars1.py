@@ -5286,6 +5286,9 @@ class TestVars1Conformance(unittest.TestCase):
             "test_other_words_msg": "wording", "test_callable_form": "wording",
             "test_not_raised": "kill", "test_not_raised_plain": "kill", "test_other_exception": "none",
             "test_values": "kill", "test_words_then_values": "kill", "test_message_is_a_lookalike": "kill"})
+        # a test that is red without a mutant is named before any mutant runs: it would read as a kill of each
+        red = rm.already_red(["fx.T.test_pass", "fx.T.test_values", "fx.T.test_other_exception"], fixture, 2)
+        self.assertEqual([x.split(":")[0] for x in red], ["fx.T.test_other_exception", "fx.T.test_values"])
         # a refusal asked for by name: caught with only the refusal asked is `semantic`; caught only by the name is
         # `named`, and only after the run asking only for the refusal passed (a crash there is no ground: P27-F2)
         got = {t: rm.classify(f"fx.T.{t}", fixture, env)[0] for t in
@@ -9882,6 +9885,113 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertIn("frame_attestation", idx)
         self.assertTrue((site_dir / idx["frame_attestation"]["file"]).is_file())
         self.assertLess(idx["frame_attestation"]["bytes"], (site_dir / idx["attestation"]["file"]).stat().st_size)
+
+    def test_151_a_frame_accepts_only_what_the_full_bundle_accepts(self) -> None:
+        """A frame says yes only where `verify_attestation` does: not over an evicted ground, an unsettled ground, a scope
+        cell its maker chose, a withdrawal its maker hid by a shorter list of scopes, or cells of another scope."""
+        import importlib.util
+        import minds_verify as MV  # the module the vector recorder listens to (tools/verify_vectors.py)
+        spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(PS)
+
+        def start(name, relies=lambda ch: [], thr=2, own=True, who=("a", "b")):
+            ch = self._small(name, members=("a", "b"))
+            grounds = relies(ch)
+            at: dict[bytes, bytes] = {}
+            d = ch.decision("d", at, ch.policy(at, thr, ["a", "b"]) if own else V.H_EMPTY, relies=grounds)
+            ch.commit(at, [d], [("a", d)])
+            for k in who:
+                at = {}
+                v = ch.verdict("v" + k, at, d.id, V.H_ATTESTED, k + "-v")
+                ch.commit(at, [v], [(k, v)])
+            return ch, d
+
+        def ground(ch, judged=False):
+            at: dict[bytes, bytes] = {}
+            x = ch.decision("x", at, ch.policy(at, 2, ["a", "b"])) if judged else ch.axiom("x", at)
+            ch.commit(at, [x], [("a", x)])
+            return [x.id]
+
+        def rotate(ch):
+            at: dict[bytes, bytes] = {}
+            old, keys = ch.s, ch.put(at, V.atom_hvec(sorted(PK[m] for m in "ab")))
+            pol = ch.put(at, V.atom_pol1(2, keys))
+            ch.s = V.Cell(V.H_SCHEMA["scope"], ch.put(at, V.atom_utf8(f"{ch.scope}/SCOPE")),
+                          ch.put(at, V.atom_utf8(ch.scope)), h_supersedes=ch.put(at, V.atom_hvec([old.id])),
+                          h_loss=ch.put(at, V.atom_utf8("raise the quorum")), slots=(pol, pol, old.slots[2]))
+            tip = ch.tip
+            c = self.repo.build_candidate_commit(ch.scope, at, [ch.s], [V.Seal.sign(SK[k], ch.s.id, old.id) for k in "ab"],
+                                                 parent_commit=tip)
+            self.repo.admit_and_advance(ch.scope, c, expected_old=tip)
+            return old
+
+        def both(ch, d, pins, edit=None):
+            """(the full bundle's accepted, the frame's result), with a projection and an index root that a and b sign."""
+            tip, at = ch.tip, {}
+            h_in, h_state = self.repo.projection_digests(ch.scope, tip)
+            pr = V.Cell(V.H_SCHEMA["projection"], ch.put(at, V.atom_utf8(f"{ch.scope}/proj-{tip[:8]}")), V.H_EMPTY,
+                        slots=(ch.put(at, V.atom_utf8(tip)), ch.s.slots[2], h_in, h_state, ch.policy(at, 2, ["a", "b"])))
+            ch.commit(at, [pr], [("a", pr), ("b", pr)])
+            fr = PS.build_frame_attestation(self.repo, ch.scope, d.id, pr.id)
+            fr["root_seals"] = [MV.sign_revindex_root(SK[k], fr["revindex"]["root"], fr["revindex"]["size"], fr["tip"])
+                                for k in "ab"]
+            if edit:
+                edit(fr)
+            req = [PK[k] for k in pins]
+            full = MV.verify_attestation(V.export_attestation(self.repo, ch.scope, d.id, pr.id), require=req)
+            return full["accepted"], MV.verify_frame_attestation(fr, require=req)
+
+        def refused(answer, why):
+            full, got = answer
+            self.assertEqual((full, got["accepted"], got["accepted_unless_refuted"]), (False, False, False))
+            self.assertTrue(any(why in x for x in got["not_clean"]) if why else not got["not_clean"], got["not_clean"])
+
+        ch, d = start("frame-ok", ground)
+        full, got = both(ch, d, "ab")
+        self.assertEqual((full, got["accepted"], got["not_clean"]), (True, True, []))
+        with self.assertRaisesRegex(MV.VarsError, "of the frame's scope"):       # the same objects under another name
+            both(ch, d, "ab", lambda fr: fr.update(scope="other"))
+        slot = ch.lens()["atoms"][d.h_slot_name].hex()                           # a frame that leaves a name out
+        _, got = both(ch, d, "ab", lambda fr: fr["extra_atoms"].remove(slot))
+        self.assertEqual((got["accepted"], got["not_clean"]), (False, [f"{d.id.hex()} not shown to be local"]))
+
+        # what the decision rests on was evicted after the endorsements
+        ch, d = start("frame-evicted", ground)
+        at: dict[bytes, bytes] = {}
+        x = MV.parse_hvec(ch.lens()["atoms"][d.h_relies], require_sorted=True)
+        e = V.Cell(V.H_SCHEMA["axiom"], ch.put(at, V.atom_utf8("frame-evicted/ev")), ch.put(at, V.atom_utf8("evict")),
+                   h_invalidates=ch.put(at, V.atom_hvec(x)))
+        ch.commit(at, [e], [("a", e)])
+        refused(both(ch, d, "ab"), "evicted")
+
+        # it rests on a decision nobody endorsed: Settled and not Grounded
+        ch, d = start("frame-unsettled", lambda ch: ground(ch, judged=True))
+        self.assertTrue(ch.lens()["settled"][d.id])
+        refused(both(ch, d, "ab"), "needs the full bundle")
+
+        # one endorsement of a quorum that is now two, shown with the scope cell of when it was one
+        ch, d = start("frame-epoch", own=False, who=("a",))
+        old = rotate(ch)
+
+        def old_epoch(fr):
+            fr["epoch"] = old.id.hex()
+            fr["scopes"] = [s for s in fr["scopes"] if V.Cell.decode(bytes.fromhex(s)).id == old.id]
+
+        refused(both(ch, d, "a", old_epoch), "reads the scope in force")
+
+        # a withdrew under the old scope and endorses again under the new one; the old scope cell is left out
+        ch, d = start("frame-cut", thr=1, who=())
+        at = {}
+        z = ch.verdict("z", at, d.id, V.H_VERDICT_INVALID, "v")
+        ch.commit(at, [z], [("a", z)])
+        rotate(ch)
+        at = {}
+        v = ch.verdict("va", at, d.id, V.H_ATTESTED, "v")
+        ch.commit(at, [v], [("a", v), ("b", v)])
+        refused(both(ch, d, "a", lambda fr: fr.update(scopes=fr["scopes"][:1])), None)
+        full, got = both(ch, d, "b")
+        self.assertEqual((full, got["accepted"], got["endorsers"]), (True, True, [PK["b"].hex()]))
 
     def test_145_non_live_contract_or_decision_is_never_provisional(self) -> None:
         """Pass3.Provisional := Live ∧ ¬Settled: a superseded decision is neither Settled nor Provisional."""

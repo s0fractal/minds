@@ -1197,6 +1197,9 @@ FRAUD_PROOF_FORMAT = "minds.revindex-fraud@1"
 REVINDEX_KINDS = ("attests", "payload", "named", "invalidates", "retires", "supersedes", "seals")
 REVINDEX_EVICT = ("invalidates", "retires", "supersedes")
 _WHERE = {"cell": "cells", "seal": "seals", "atom": "atoms"}
+# what a frame can say stands from its leaf alone: a cell of these schemas is Settled once it is live. A contract, decision,
+# question or projection is judged, a scope or an acceptance waits for its quorum: those are the full bundle's to answer.
+_FRAME_PLAIN = {H_SCHEMA[n] for n in ("axiom", "computation", "checkpoint", "cycle_witness", "verdict")}
 
 
 def _revindex_leaf_hash(key: bytes, entry: Dict[str, List[bytes]]) -> bytes:
@@ -1392,7 +1395,14 @@ def verify_revindex_frame(part: Dict[str, object], decision_hex: str, grounded: 
 
 def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[bytes]] = None,
                              kernels: Iterable[bytes] = (), timeout: float = KERNEL_TIMEOUT) -> Dict[str, object]:
-    """Verify a compact portable `vars-1.frame-attestation@1` (~12 KB) without input/output dumps."""
+    """Verify a compact portable `vars-1.frame-attestation@1` (~60 KB) without input/output dumps.
+
+    A frame says yes only where the full attestation bundle would (`verify_attestation`), and leaves to it what it cannot
+    see: `not_clean` lists why `clean_cone` is false. The decision and each counted verdict, with everything they rest on,
+    must be local to the scope the projection's own name says, have no edge that evicts them, and, but for the decision
+    itself, be of a schema that nobody judges. A decision that names no policy of its own reads the scope in force, which a
+    frame does not show, so it is not answered here. `epoch` and the scope cells are the maker's word: they can only leave an
+    endorsement out. A withdrawal counts under whatever scope it was sealed, so a shorter list of scopes hides none."""
     if not isinstance(bundle, dict) or bundle.get("format") != FRAME_ATTESTATION_FORMAT:
         raise VarsError("unknown frame attestation bundle format")
     tip = bundle.get("tip")
@@ -1451,7 +1461,8 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
     verdicts = {cid: c for cid, c in cells.items() if c.h_schema == H_SCHEMA["verdict"] and c.h_payload == d_id}
     signers: Dict[bytes, Set[bytes]] = {wid: set() for wid in verdicts}
     for s in seals.values():
-        if s.h_target in signers and s.actor_pubkey in rosters.get(s.h_scope_ctx, set()):
+        w = verdicts.get(s.h_target)
+        if w is not None and (w.slots[1] == H_VERDICT_INVALID or s.actor_pubkey in rosters.get(s.h_scope_ctx, set())):
             signers[s.h_target].add(s.actor_pubkey)
     withdrawn = {(w.slots[2], k) for wid, w in verdicts.items() if w.slots[1] == H_VERDICT_INVALID
                  for k in signers[wid] & keys}
@@ -1460,22 +1471,36 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
                for wid, w in verdicts.items() if attests(w) and w.slots[0] == H_EMPTY and w.slots[1] == H_ATTESTED}
     endorsers = set().union(*counted.values()) if counted else set()
 
-    def cone_evicted(root_id: bytes) -> bool:
-        seen, todo = set(), [root_id]
+    def named_in(c: Cell) -> Optional[str]:
+        """The scope a cell's name says it is of; None when the frame does not carry the name."""
+        return parse_utf8(atoms[c.h_slot_name]).split("/", 1)[0] if c.h_slot_name in atoms else None
+
+    not_clean: Set[str] = set()
+
+    def clean(root_id: bytes) -> bool:
+        """Whether the cell and everything it rests on stands by what the frame shows; why not goes to `not_clean`."""
+        seen, todo, why = set(), [root_id], set()
         while todo:
             cur = todo.pop()
             if cur in seen:
                 continue
             seen.add(cur)
+            c = cells[cur]
             if any(leaves[cur][k] for k in REVINDEX_EVICT):
-                return True
-            rh = cells[cur].h_relies
-            if rh != H_EMPTY:
-                todo.extend(parse_hvec(atoms[rh], require_sorted=True))
-        return False
+                why.add(f"{cur.hex()} evicted")
+            if named_in(c) != bundle["scope"]:
+                why.add(f"{cur.hex()} not shown to be local")
+            if cur != d_id and c.h_schema not in _FRAME_PLAIN:
+                why.add(f"{cur.hex()} needs the full bundle")
+            if c.h_relies != H_EMPTY:
+                todo.extend(parse_hvec(atoms[c.h_relies], require_sorted=True))
+        not_clean.update(why)
+        return not why
 
-    clean_endorsers = set().union(*(ks for wid, ks in counted.items() if ks and not cone_evicted(wid))) if counted else set()
-    clean_cone = (not any(leaves[d_id][k] for k in REVINDEX_EVICT)) and len(clean_endorsers) >= thr
+    clean_endorsers = set().union(*(ks for wid, ks in counted.items() if ks and clean(wid))) if counted else set()
+    if d.slots[3] == H_EMPTY:
+        not_clean.add(f"{d_id.hex()} reads the scope in force: needs the full bundle")
+    clean_cone = clean(d_id) and d.slots[3] != H_EMPTY and len(clean_endorsers) >= thr
 
     root_seals_raw = bundle.get("root_seals")
     if root_seals_raw is None:
@@ -1503,6 +1528,8 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
         pr = verify_projection(pb, kernels=kernels, timeout=timeout)
         if pr["tip"] != tip or pr["rules"] != rules_id.hex():
             raise VarsError("frame projection disagrees with frame tip or rules")
+        if named_in(Cell.decode(bytes.fromhex(pb["cell"]))) != bundle["scope"]:
+            raise VarsError("frame projection is not shown to be of the frame's scope")
         projection_witnessed = pr["witnessed"]
         witnesses = pr["witnesses"]
         proj_thr = pr["threshold"]
@@ -1546,6 +1573,7 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
                             key=lambda x: (x["verifier"], x["key"])),
         "attested": len(endorsers) >= thr,
         "clean_cone": clean_cone,
+        "not_clean": sorted(not_clean),
         "projection_witnessed": projection_witnessed,
         "witnesses": witnesses,
         "required_missing": req_missing,
@@ -1758,7 +1786,7 @@ USAGE = """usage: minds_verify.py COMMAND BUNDLE.json [--require PUBKEY]... [--k
   verify-projection   exit 0 iff every pinned key witnessed it, its data matches, and its rules are known
   verify-attestation  exit 0 iff it is settled and grounded at a witnessed tip and every pinned key endorsed and
                       witnessed it
-  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, root-signed,
+  verify-frame        exit 0 iff the ~60 KB frame attestation is attested, clean-cone, witnessed, root-signed,
                       and meets --require; if the revindex root is unsigned, says `accepted_unless_refuted`
                       (never `accepted`) with exit 1
   inspect-frame       exit 0 iff the root-signed frame attestation is accepted under its own policy (no trust claimed)

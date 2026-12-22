@@ -2336,7 +2336,8 @@
     "m-runner-wording",
     "m-runner-priority",
     "m-runner-assertion",
-    "m-runner-import-check"
+    "m-runner-import-check",
+    "m-runner-red-baseline"
    ]
   },
   {
@@ -3237,6 +3238,24 @@
    ]
   },
   {
+   "id": "assurance.frame-verifier",
+   "source": "ASSURANCE.md",
+   "quote": "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle would be: an evicted or unsettled ground, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
+   "status": "tested",
+   "witnesses": [
+    "test:test_151_a_frame_accepts_only_what_the_full_bundle_accepts",
+    "test:test_144_portable_frame_attestation_and_fraud_proof"
+   ],
+   "mutants": [
+    "m-frame-evicted",
+    "m-frame-judged",
+    "m-frame-local",
+    "m-frame-epoch",
+    "m-frame-withdrawal",
+    "m-frame-projection-scope"
+   ]
+  },
+  {
    "id": "assurance.browser-verifier",
    "source": "ASSURANCE.md",
    "quote": "The JavaScript verifier `verify/minds_verify.mjs`, which the release check page runs, answers every recorded offline input as `verify/minds_verify.py` does, byte for byte",
@@ -3264,7 +3283,12 @@
     "m-js-inspect-word",
     "m-js-kernel-needed",
     "m-js-cell-births",
-    "m-js-replay-bound"
+    "m-js-replay-bound",
+    "m-js-frame-evicted",
+    "m-js-frame-judged",
+    "m-js-frame-local",
+    "m-js-frame-epoch",
+    "m-js-frame-withdrawal"
    ]
   },
   {

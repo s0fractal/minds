@@ -50,10 +50,11 @@ def build_frame_attestation(repo: V.GitVarsRepo, scope: str, decision_id: bytes,
                             pid: Optional[bytes] = None, tip: Optional[str] = None,
                             root_seals: Optional[list] = None) -> dict:
     """Build a compact (~60 KB) `vars-1.frame-attestation@1` packet for `decision_id` at `tip` (or `pid`'s tip)."""
-    if pid is not None and tip is None:
-        _, root_cells, _ = repo.read_cas_tree(repo.ref_commit(scope))
-        atoms_now, _, _ = repo.read_cas_tree(repo.ref_commit(scope))
-        tip = V.parse_utf8(atoms_now[root_cells[pid].slots[0]])
+    names = set()
+    if pid is not None:                               # born after its tip: its name is not in the store the frame is of
+        atoms_now, cells_now, _ = repo.read_cas_tree(repo.ref_commit(scope))
+        names.add(atoms_now[cells_now[pid].h_slot_name].hex())
+        tip = tip or V.parse_utf8(atoms_now[cells_now[pid].slots[0]])
     T = F.Tip(V, repo, scope, tip)
     fr = F.frame(T, decision_id)
     ix = RX.Index(T)
@@ -75,12 +76,13 @@ def build_frame_attestation(repo: V.GitVarsRepo, scope: str, decision_id: bytes,
         cur = nxt[0] if nxt else None
     eval_pol = dc.slots[3] if dc.slots[3] != V.H_EMPTY else T.cells[T.governing].slots[0]
     need |= {dc.h_payload, eval_pol, V.parse_pol1(T.atoms[eval_pol])[1]}
+    need |= {T.cells[x].h_slot_name for x in fr["read"]}        # by its name a reader sees that a cell is local
     for jh in fr["judges"]:
         jc = T.cells[jh]
         need.add(jc.h_attests)
         if jc.h_schema == V.H_SCHEMA["verdict"]:
             need.add(jc.slots[2])
-    extra_atoms = sorted({T.atoms[h].hex() for h in need if h != V.H_EMPTY and h in T.atoms} - existing_atoms)
+    extra_atoms = sorted(({T.atoms[h].hex() for h in need if h != V.H_EMPTY and h in T.atoms} | names) - existing_atoms)
     out = {
         "format": MV.FRAME_ATTESTATION_FORMAT,
         "decision": decision_id.hex(),
