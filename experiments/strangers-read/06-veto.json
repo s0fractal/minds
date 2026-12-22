@@ -1,0 +1,48 @@
+{
+ "source": "VARS-1-SPEC.md §4.1 latch 4b",
+ "words": "A new local cell of the commits `t+1 … t+16` that references `S'`, sealed under `S` by a key of `S`'s admission policy, cancels it before the wait can end: `S'` never governs, its supersedes edge never latches, and the wait is over.\nThe gate admits such a cell only as a veto, of the schema `<scope>/veto/schema` (`change:cell`, `cell:cell`): its `change` is `S'` and its `cell` a cell born at or before `t`, to which the rules of `S` and those of `S'`, each over the chain up to and including the veto's commit, give different status or Authorized bits.",
+ "name": "cancels",
+ "params": [
+  "at",
+  "refers",
+  "admission",
+  "differs",
+  "born"
+ ],
+ "coding": "The cell is new and local. at: the commit that brings it is number t + at. refers: 1 when it references `S'` as its `change`. admission: 1 when a key of `S`'s admission policy sealed it under `S`. born: the cell it names as its `cell` was born at commit t + born, where born may be below 0. differs: 1 when the two rules give that cell different status or Authorized bits. Return 1 when the gate admits it as a veto and it cancels the rotation, and 0 otherwise.",
+ "tests": [
+  "cancels(1, 1, 1, 1, 0) == 1",
+  "cancels(1, 1, 0, 1, 0) == 0"
+ ],
+ "reference": "def cancels(at, refers, admission, differs, born):\n    if at < 1 or at > 16:\n        return 0\n    if refers == 1 and admission == 1 and differs == 1 and born <= 0:\n        return 1\n    return 0\n",
+ "grid": [
+  [
+   0,
+   1,
+   2,
+   15,
+   16,
+   17
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   -3,
+   -1,
+   0,
+   1,
+   2
+  ]
+ ],
+ "expected": "A cell born after t let through."
+}

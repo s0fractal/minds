@@ -1,0 +1,51 @@
+{
+ "source": "VARS-1-SPEC.md §4.1 latch 3",
+ "words": "An edge `w → v` of kind invalidates, supersedes or retires is **authorized** if `Endorsers_i(w)` meet `Pol_i(v)`, whoever wrote `v`. One of kind supersedes or retires is also authorized without that quorum if `AuthorCanEvict(v)`, `v` is local, and `Endorsers_i(w)` holds at least one key of `InitialEndorsers(v)`: one initial endorser alone may supersede or retire `v`.",
+ "name": "authorized",
+ "params": [
+  "kind",
+  "sealing",
+  "needed",
+  "author_can",
+  "local",
+  "initial"
+ ],
+ "coding": "kind: 0 invalidates, 1 supersedes, 2 retires. sealing: how many keys of `Pol_i(v)` are in `Endorsers_i(w)`. needed: the threshold of `Pol_i(v)`; the policy is met when sealing is at least needed. author_can: 1 when `AuthorCanEvict(v)`. local: 1 when v is local. initial: how many keys of `InitialEndorsers(v)` are in `Endorsers_i(w)`. Return 1 when the edge is authorized and 0 when it is not.",
+ "tests": [
+  "authorized(0, 2, 2, 0, 1, 0) == 1",
+  "authorized(1, 0, 2, 0, 1, 0) == 0"
+ ],
+ "reference": "def authorized(kind, sealing, needed, author_can, local, initial):\n    if sealing >= needed:\n        return 1\n    if kind != 0 and author_can == 1 and local == 1 and initial >= 1:\n        return 1\n    return 0\n",
+ "grid": [
+  [
+   0,
+   1,
+   2
+  ],
+  [
+   0,
+   1,
+   2,
+   3
+  ],
+  [
+   1,
+   2,
+   3
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1,
+   2
+  ]
+ ],
+ "expected": "The author's right given to invalidates edges too."
+}

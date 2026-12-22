@@ -1,0 +1,43 @@
+{
+ "source": "VARS-1-SPEC.md one history",
+ "words": "Two conflicting projections each witnessed by `q` of `n` keys name at least `2q - n` keys, and only when both sides name one witness policy and both met it",
+ "name": "named",
+ "params": [
+  "q",
+  "n",
+  "same",
+  "both_met"
+ ],
+ "coding": "q: how many keys witness each projection. n: how many keys the witness policy has, never fewer than q. same: 1 when both sides name one witness policy. both_met: 1 when both met it. Return the number of keys that the two projections are sure to name, never below 0; 0 when the rule promises nothing.",
+ "tests": [
+  "named(3, 4, 1, 1) == 2",
+  "named(3, 4, 0, 1) == 0"
+ ],
+ "reference": "def named(q, n, same, both_met):\n    if same == 0 or both_met == 0:\n        return 0\n    return max(0, 2 * q - n)\n",
+ "grid": [
+  [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  [
+   5,
+   6,
+   7,
+   8,
+   9,
+   10
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ]
+ ],
+ "expected": "None."
+}

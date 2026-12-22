@@ -1,0 +1,48 @@
+{
+ "source": "VARS-1-SPEC.md §4.2 pass 1",
+ "words": "`Active(v)`: Effective, Accepted, not Retired, not Superseded, and every supersedes edge of `v` is authorized.",
+ "name": "active",
+ "params": [
+  "effective",
+  "accepted",
+  "retired",
+  "superseded",
+  "edges",
+  "authorized"
+ ],
+ "coding": "The first four are 1 for yes and 0 for no and speak of v. edges: how many supersedes edges v has to other cells. authorized: how many of these edges are authorized, never more than edges. Return 1 when v is Active and 0 when it is not.",
+ "tests": [
+  "active(1, 1, 0, 0, 1, 1) == 1",
+  "active(1, 1, 1, 0, 0, 0) == 0"
+ ],
+ "reference": "def active(effective, accepted, retired, superseded, edges, authorized):\n    if effective == 0 or accepted == 0 or retired == 1 or superseded == 1:\n        return 0\n    return 1 if authorized >= edges else 0\n",
+ "grid": [
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1,
+   2
+  ],
+  [
+   0,
+   1,
+   2
+  ]
+ ],
+ "expected": "None, unless v without such edges is read as not Active."
+}

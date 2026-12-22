@@ -1,0 +1,46 @@
+{
+ "source": "VARS-1-SPEC.md §4.1 latch 4a",
+ "words": "The **removed keys** of a rotation to `S'` are the keys of `S`'s admission or acceptance policy that `S'`'s same policy lacks; while a removed key has not sealed `S'` under `S`, the rotation **waits** and `S` stays governing.\n`S'` becomes governing after the commit in which every removed key has sealed it, or after the 16th commit following its admission, whichever comes first. A key of the acceptance policy alone cannot seal a scope, so its removal always waits the 16 commits.",
+ "name": "governs",
+ "params": [
+  "removed",
+  "sealed_at",
+  "acceptance_only",
+  "after"
+ ],
+ "coding": "removed: how many keys the rotation removes. acceptance_only: 1 when one of these is a key of the acceptance policy alone (0 when removed is 0). sealed_at: how many commits after the commit that admitted `S'` the last removed key that can seal it did so; 0 is that commit itself, and 99 says that some removed key that can seal it never did (0 when removed is 0). after: we look just after the commit that is `after` commits later than the one that admitted `S'`; 0 is just after that commit itself. No veto and no rules change. Return 1 when `S'` governs and 0 when `S` still does.",
+ "tests": [
+  "governs(1, 2, 0, 2) == 1",
+  "governs(1, 2, 0, 1) == 0"
+ ],
+ "reference": "def governs(removed, sealed_at, acceptance_only, after):\n    if removed == 0:\n        return 1\n    if after >= 16:\n        return 1\n    if acceptance_only == 1:\n        return 0\n    return 1 if sealed_at <= after else 0\n",
+ "grid": [
+  [
+   0,
+   1,
+   2
+  ],
+  [
+   0,
+   2,
+   15,
+   16,
+   17,
+   99
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1,
+   2,
+   14,
+   15,
+   16,
+   17
+  ]
+ ],
+ "expected": "The sixteenth commit read as the seventeenth or the fifteenth."
+}

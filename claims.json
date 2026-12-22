@@ -681,7 +681,7 @@
   },
   {
    "id": "fold.latch-edges",
-   "quote": "3. An edge `w → v` of kind invalidates is **authorized** if `Endorsers_i(w)` meet `Pol_i(v)`.",
+   "quote": "3. An edge `w → v` of kind invalidates, supersedes or retires is **authorized** if `Endorsers_i(w)` meet `Pol_i(v)`, whoever wrote `v`.",
    "status": "differential",
    "witnesses": [
     "test:test_07_slot_rebinding_requires_authorized_supersedes_chain",
@@ -927,7 +927,7 @@
   },
   {
    "id": "lens.superseded",
-   "quote": "`Superseded(v)`: some `w` has an authorized supersedes edge to `v` and is Effective and Accepted, or is itself Superseded.",
+   "quote": "`Superseded(v)`: some `w` has an authorized supersedes edge to `v`, and that `w` is either Effective and Accepted or itself Superseded.",
    "status": "proved",
    "witnesses": [
     "lean:pass1_correct",
