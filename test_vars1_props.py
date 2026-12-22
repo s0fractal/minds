@@ -1378,6 +1378,12 @@ _P3_SCHEMA_CODES = {
 }
 
 
+def _schema_code(schema: bytes, custom: Dict[bytes, int]) -> int:
+    """The code `vars1exec` reads for a schema: a standard one's own, or one from 13 up for each other schema of the
+    line (`Schema.other`), so that an answer of one custom schema is not read as an answer of another."""
+    return _P3_SCHEMA_CODES[schema] if schema in _P3_SCHEMA_CODES else custom.setdefault(schema, 13 + len(custom))
+
+
 def exec_facts_pass3(kernel_input: bytes, kernel_output: bytes,
                      replay_ok: Sequence[Tuple[int, int]] = ()) -> Tuple[str, bytes]:
     """The Pass 3 + Grounded facts line (`P3 ...`) for `vars1exec` (`proofs/Vars1/ExecPass3.lean`), built from
@@ -1399,6 +1405,7 @@ def exec_facts_pass3(kernel_input: bytes, kernel_output: bytes,
     flags = kernel_output[4 + 2 * N:]
     pos = 0
     verifier_ix: Dict[bytes, int] = {}
+    custom: Dict[bytes, int] = {}
     parts = ["P3", str(N), str(len(pols)), str(len(seals)), str(scope_tip), str(len(replay_ok))]
     for thr, keys in pols:
         parts += [str(thr), str(len(keys)), *map(str, keys)]
@@ -1421,7 +1428,7 @@ def exec_facts_pass3(kernel_input: bytes, kernel_output: bytes,
             for d, a in latch[kind]:
                 parts += [str(d), str(a)]
 
-        sc = _P3_SCHEMA_CODES.get(schema, 11)
+        sc = _schema_code(schema, custom)
         cpol_hash: Optional[bytes] = None
         if sc in (2, 3) and len(slots) > 3 and slots[3] != V.H_EMPTY:
             cpol_hash = slots[3]
@@ -1434,7 +1441,7 @@ def exec_facts_pass3(kernel_input: bytes, kernel_output: bytes,
         acc_scope_idx = index.get(slots[1]) if sc == 1 and len(slots) > 1 else None
         acc_scope_enc = 0 if acc_scope_idx is None else acc_scope_idx + 1
         req_flag = int(sc in (2, 3) and len(slots) > 1 and slots[1] != V.H_EMPTY)
-        exp_sc = _P3_SCHEMA_CODES.get(slots[0], 11) if sc == 4 and slots else 11
+        exp_sc = _schema_code(slots[0], custom) if sc == 4 and slots else 11
         attested = int(is_verdict and len(slots) > 1 and slots[1] == V.H_ATTESTED)
         replayed = int(is_verdict and len(slots) > 1 and slots[1] == V.H_REPLAYED)
         wit_enc = 0

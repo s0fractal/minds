@@ -10613,6 +10613,33 @@ class TestVars1Conformance(unittest.TestCase):
         check()
         self.assertEqual((here.lens()["settled"][d_own.id], there.lens()["settled"][d_own.id]), (False, False))
 
+    def test_153_the_lean_lens_tells_custom_schemas_apart(self) -> None:
+        """A question may expect a schema of its scope's own. An answer of another custom schema does not settle it, in the lens
+        or in the Lean oracle (`Schema.other` keeps the schema's identity); an answer of the expected one does, in both."""
+        import test_vars1_props as P
+        if not P.EXEC_BIN.exists():
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail("MINDS_REQUIRE_LEAN=1, but proofs/.lake/build/bin/vars1exec is not built")
+            self.skipTest("proofs/.lake/build/bin/vars1exec is not built")
+        for rules in (V.H_LENS_KERNEL, V.H_LENS_KERNEL_V2):
+            ch = SmallChain(self.repo, f"qs{'2' if rules == V.H_LENS_KERNEL_V2 else '1'}", ("a", "b"), 1, 1, rules)
+            at: dict[bytes, bytes] = {}
+            put = lambda text: ch.put(at, V.atom_utf8(text))  # noqa: E731
+            x, y = (V.Cell(V.H_META_SCHEMA, put(f"{ch.scope}/schema/{n}"), V.H_EMPTY, slots=(put("note:utf8"),)) for n in "xy")
+            ch.commit(at, [x, y], [("a", x), ("a", y)])
+            at = {}
+            q = V.Cell(V.H_SCHEMA["question"], put(f"{ch.scope}/question/q"), put("q"), slots=(x.id, V.H_EMPTY))
+            ch.commit(at, [q], [("a", q)])
+            for schema, answered in ((y, False), (x, True)):
+                at = {}
+                w = V.Cell(schema.id, put(f"{ch.scope}/answer/{answered}"), put("an answer"),
+                           h_attests=ch.put(at, V.atom_hvec([q.id])), slots=(put("note"),))
+                ch.commit(at, [w], [("a", w)])
+                lens = ch.lens()
+                self.assertEqual((lens["settled"][q.id], lens["grounded"][q.id]), (answered, answered))
+                raw = P.kernel_runner(rules).run(lens["kernel_input"])
+                self.assertEqual(P.lean_checks(lens["kernel_input"], raw, lens), [], (ch.scope, answered))
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)

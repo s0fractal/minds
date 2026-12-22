@@ -12,10 +12,11 @@ set of endorsers meet the threshold).
 
 namespace Vars1
 
-/-- The schema families that §4.1/§4.2 distinguish. Everything else is `other`. -/
+/-- The schema families that §4.1/§4.2 distinguish. Everything else is `other`, which keeps its schema's own identity:
+a question may expect a schema of its own (§4.2 `W_max`), and an answer of another one is no answer to it. -/
 inductive Schema where
   | scope | acceptance | contract | decision | question | verdict
-  | metaSchema | checkpoint | cycleWitness | computation | axiom | other | projection
+  | metaSchema | checkpoint | cycleWitness | computation | axiom | other (id : Nat := 0) | projection
   deriving DecidableEq, Repr
 
 /-- The three eviction edge kinds that §4.1 step 3 latches. -/

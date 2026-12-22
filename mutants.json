@@ -5078,5 +5078,13 @@
   "kills": [
    "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
   ]
+ },
+ "m-lean-custom-schema": {
+  "file": "test_vars1_props.py",
+  "find": "else custom.setdefault(schema, 13 + len(custom))",
+  "replace": "else 13",
+  "kills": [
+   "test_153_the_lean_lens_tells_custom_schemas_apart"
+  ]
  }
 }

@@ -1036,10 +1036,12 @@
    "quote": "question: a cell of the expected schema.",
    "status": "tested",
    "witnesses": [
-    "test:test_31_a_question_is_answered_by_any_cell_of_its_schema"
+    "test:test_31_a_question_is_answered_by_any_cell_of_its_schema",
+    "test:test_153_the_lean_lens_tells_custom_schemas_apart"
    ],
    "mutants": [
-    "m-pass3-question"
+    "m-pass3-question",
+    "m-lean-custom-schema"
    ]
   },
   {
