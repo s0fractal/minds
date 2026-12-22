@@ -533,7 +533,7 @@ Cell order is no prefix and a key index shifts when a key joins, so keys are com
 At one commit count there is one tip, for that tip one input byte for byte, and for that input under its rules one output:
 two projections that differ in any of these are a fork too, whatever else they share.
 `minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and
-a key sealed both: both seals verify, each on a projection whose digest is its input's, so anyone can recheck it with no
+at least one key sealed both: both seals verify, each on a projection whose digest is its input's, so anyone can recheck it with no
 trust in who brought it. It exits 4 for a fork no key sealed both of, which names no one, and 1 when there is no fork; two
 chains of different genesis are `unrelated`, which is no fork (exit 1) and names no one.
 Two conflicting projections each witnessed by `q` of `n` keys name at least `2q - n` keys, and only when both sides name one

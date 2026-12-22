@@ -27,6 +27,16 @@ How many of eight agree with the reference on the whole grid:
 **01 matters most.** Someone writing another lens from the old sentence would refuse a rebinding that a full quorum sealed, and the two
 lenses would name different Active cells on one chain. The code, both kernels and the Lean model were never in doubt; no rule changed.
 
+## New readers, the same day
+
+Six models of other families read the old and the new words of 01, 02, 04 and 08 (plan and answers: `experiments/strangers-read/fresh` of
+s0fractal/warrant). Of six: 01 went from 1 to 3, 02 stayed at 3, 04 at 2, and 08 fell from 2 to 1. Over eleven rules of both repositories the new
+words are **not shown to help** by the bar set beforehand (9 pairs won, 3 lost, one-sided sign test 0.073); only 01 gained here. The table above looks
+better because the words were chosen on those eight readers' answers.
+
+08 lost because "a key sealed both" was read as exactly one. The sentence now says "at least one key" (`fresh/08-fork-exit-one-key.json`), and 8 of all
+fourteen read it rightly; four still overlook that chains of different genesis are no fork.
+
 ## Limits
 
 One author wrote the questions, the references and the new words, and had read the first answers. The same models answered both times, once
