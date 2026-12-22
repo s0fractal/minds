@@ -94,13 +94,16 @@ def works(recs):
             if not u["fall"]:
                 continue
             at, c = u["fall"]
-            above = {w["root"] for w in W if w["actor"] == u["actor"] and w["root"] != u["root"] and u["at"] < w["at"] < at}
-            u["redone"] = u["cited"] = 0
-            for x in above:
+            above = [w["root"] for w in W if w["actor"] == u["actor"] and w["root"] != u["root"] and u["at"] < w["at"] < at]
+            again, names = set(), set()
+            for x in set(above):
                 nexts = [recs[y] for t, y in chain[x] if t > at]
-                u["redone"] += bool(nexts)
                 text = [json.dumps(y, ensure_ascii=False) for y in nexts]
-                u["cited"] += any(c[:8] in t or u["root"][:8] in t or u["id"][:8] in t for t in text)
+                again |= {x} if nexts else set()
+                names |= {x} if any(c[:8] in t or u["root"][:8] in t or u["id"][:8] in t for t in text) else set()
+            # a work is a version (PLAN.md), so a lineage counts once for each version filed in between (Codex on e99cb2a0)
+            u["redone"], u["cited"] = sum(x in again for x in above), sum(x in names for x in above)
+            u["redone_lineages"], u["cited_lineages"] = len(again), len(names)
         out[kind] = W
     return out
 
@@ -179,12 +182,19 @@ def advise(W, which="redone"):
             "test": T, "independence": alone}
 
 
+def deep(W):
+    """[works filed with three or more pending, those of them under which one fell later]."""
+    b = [w["hit"] for w in W if w["n"] >= 3]
+    return [len(b), sum(b)]
+
+
 def main(specs):
     out = {}
     for k, spec in enumerate(specs):
         found = works(records(spec))
         out[spec.rstrip("/").split("/")[-1]] = {
-            kind: {**({"redone": advise(W), "cited": advise(W, "cited")} if k == 0 else {"all": table(W)}),
+            kind: {**({w: advise(W, w) for w in ("redone", "cited", "redone_lineages", "cited_lineages")} if k == 0 else {"all": table(W)}),
+                   "three_or_more": [deep(h) for h in (W[:len(W) // 2], W[len(W) // 2:])],
                    "hours_to_challenge": median([(w["fall"][0] - w["at"]) / HOUR for w in W if w["fall"]])}
             for kind, W in found.items()}
     return out
