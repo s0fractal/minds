@@ -5118,5 +5118,29 @@
   "kills": [
    "test_154_the_site_calls_settled_only_what_the_lens_settles"
   ]
+ },
+ "m-frame-circle-walk": {
+  "file": "verify/minds_verify.py",
+  "find": "            if cur != root_id and c.h_schema not in _FRAME_PLAIN:",
+  "replace": "            if cur != d_id and c.h_schema not in _FRAME_PLAIN:",
+  "kills": [
+   "test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds"
+  ]
+ },
+ "m-frame-evicted-walk": {
+  "file": "verify/minds_verify.py",
+  "find": "            if any(leaves[cur][k] for k in REVINDEX_EVICT):\n",
+  "replace": "            if cur == root_id and any(leaves[cur][k] for k in REVINDEX_EVICT):\n",
+  "kills": [
+   "test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds"
+  ]
+ },
+ "m-js-frame-circle-walk": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (cur !== rootId && !plain.has(c.h_schema)) why.add",
+  "replace": "      if (cur !== dId && !plain.has(c.h_schema)) why.add",
+  "kills": [
+   "test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds"
+  ]
  }
 }

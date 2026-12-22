@@ -9,12 +9,15 @@ foreign import and acceptance, scope rotation without retroactivity, replay trus
 """
 from __future__ import annotations
 
+import collections
 import contextlib
 import dataclasses
 import hashlib
 import io
+import importlib.util
 import json
 import os
+import random
 import re
 import shutil
 import struct
@@ -10692,6 +10695,91 @@ class TestVars1Conformance(unittest.TestCase):
         for released in ds:
             got = PS._frame_reads_meta(self.repo, ch.scope, proj, released.id, {})["decisions"]
             self.assertEqual({k: v["settled"] for k, v in got.items()}, {ds[0].id.hex(): True, ds[1].id.hex(): False})
+
+    def test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds(self) -> None:
+        """Test 151 holds the cases somebody thought of. This one lets a seeded generator write the history: decisions and
+        verdicts rest on anything, themselves included, and cells are evicted, replaced and withdrawn. On every decision the
+        full bundle says what the lens says, a signed frame says yes only there, and the JavaScript verifier gives the same
+        answer. Scopes do not rotate here: 151 holds that."""
+        import minds_verify as MV
+        spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(PS)
+        seen: collections.Counter = collections.Counter()
+        frames = []
+
+        def walk(seed: int, steps: int) -> "SmallChain":
+            rnd = random.Random(seed)
+            ch = self._small(f"walk{seed}", members=("a", "b", "c"))
+            decisions: list = []
+            every: list = []
+
+            def step(i: int, kind: str) -> None:
+                at: dict[bytes, bytes] = {}
+                some = lambda xs, ns: [x.id for x in rnd.sample(xs, min(len(xs), rnd.choice(ns)))]
+                if kind == "ground":
+                    x = ch.axiom(f"x{i}", at, relies=some(every, (0, 1)))
+                elif kind == "decision":
+                    pol = ch.policy(at, rnd.choice((1, 1, 1, 2)), "abc") if rnd.random() < 0.9 else V.H_EMPTY
+                    x = ch.decision(f"d{i}", at, pol, relies=some(every[:4], (0, 1, 2)))
+                elif kind == "evict":
+                    hit = ch.put(at, V.atom_hvec([rnd.choice(every[:4]).id]))
+                    how = {"h_invalidates": hit} if rnd.random() < 0.5 else \
+                        {"h_retires": hit, "h_loss": ch.put(at, V.atom_utf8("gone"))}
+                    x = V.Cell(V.H_SCHEMA["axiom"], ch.put(at, V.atom_utf8(f"{ch.scope}/e{i}")),
+                               ch.put(at, V.atom_utf8("evict")), **how)
+                else:
+                    d = rnd.choice(decisions)
+                    on = [d.id] if rnd.random() < 0.4 else some(every, (0, 0, 1))
+                    x = ch.verdict(f"v{i}", at, d.id, V.H_ATTESTED if kind == "attest" else V.H_VERDICT_INVALID,
+                                   rnd.choice("xy"), relies=on)
+                ch.commit(at, [x], [(k, x) for k in rnd.sample("abc", rnd.choice((1, 1, 2)))])
+                every.append(x)
+                if kind == "decision":
+                    decisions.append(x)
+
+            for i in range(steps):
+                kind = ("ground", "decision", "decision", "ground")[i] if i < 4 else rnd.choice(
+                    ["ground", "decision", "decision"] + ["attest"] * 7 + ["invalid", "evict"])
+                try:
+                    step(i, kind)
+                except V.VarsError:                                      # the gate leaves it out, as it would a member's
+                    pass
+            return ch
+
+        for seed in range(1, 9):
+            ch = walk(seed, 24)
+            lens, tip, at = ch.lens(), ch.tip, {}
+            h_in, h_state = self.repo.projection_digests(ch.scope, tip)
+            pr = V.Cell(V.H_SCHEMA["projection"], ch.put(at, V.atom_utf8(f"{ch.scope}/proj")), V.H_EMPTY,
+                        slots=(ch.put(at, V.atom_utf8(tip)), ch.s.slots[2], h_in, h_state, ch.policy(at, 1, "a")))
+            ch.commit(at, [pr], [("a", pr)])
+            for d in [i for i, c in lens["cells"].items() if c.h_schema == V.H_SCHEMA["decision"]]:
+                full = MV.verify_attestation(V.export_attestation(self.repo, ch.scope, d, pr.id))
+                fr = PS.build_frame_attestation(self.repo, ch.scope, d, pr.id)
+                fr["root_seals"] = [MV.sign_revindex_root(SK["a"], fr["revindex"]["root"], fr["revindex"]["size"], tip)]
+                got = MV.verify_frame_attestation(fr)
+                frames.append((fr, got))
+                self.assertEqual(full["accepted"], lens["grounded"][d], (seed, d.hex()))
+                self.assertFalse(got["accepted"] and not full["accepted"], (seed, d.hex(), got["endorsers"]))
+                circle = any(c.h_payload == d and c.h_relies != V.H_EMPTY and d in V.parse_hvec(lens["atoms"][c.h_relies])
+                             for c in lens["cells"].values() if c.h_schema == V.H_SCHEMA["verdict"])
+                seen["both yes" if got["accepted"] else "left to the full bundle" if full["accepted"] else "both no"] += 1
+                seen["settled by a circle"] += circle and lens["settled"][d] and not lens["grounded"][d]
+        for case in ("both yes", "both no", "left to the full bundle", "settled by a circle"):
+            self.assertGreater(seen[case], 1, f"too few to say anything: {dict(seen)}")
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("no node: the Python file was held, the JavaScript one was not")
+        js = ("import {readFileSync} from 'fs'; const M = await import(process.argv[1]); const out = [];"
+              "for (const f of JSON.parse(readFileSync(0))) out.push(await M.verifyFrameAttestation(f));"
+              "console.log(JSON.stringify(out));")
+        said = subprocess.run([node, "--input-type=module", "-e", js, (ROOT_DIR / "verify" / "minds_verify.mjs").as_uri()],
+                              input=json.dumps([f for f, _ in frames]), capture_output=True, text=True)
+        self.assertEqual(said.returncode, 0, said.stderr[-500:])
+        for (f, want), got in zip(frames, json.loads(said.stdout), strict=True):
+            self.assertEqual(got, want, f["decision"])
+
 
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:

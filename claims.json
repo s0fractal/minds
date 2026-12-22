@@ -3259,6 +3259,7 @@
    "status": "tested",
    "witnesses": [
     "test:test_151_a_frame_accepts_only_what_the_full_bundle_accepts",
+    "test:test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds",
     "test:test_144_portable_frame_attestation_and_fraud_proof"
    ],
    "mutants": [
@@ -3266,6 +3267,9 @@
     "m-frame-judged",
     "m-frame-circle",
     "m-js-frame-circle",
+    "m-frame-circle-walk",
+    "m-frame-evicted-walk",
+    "m-js-frame-circle-walk",
     "m-frame-local",
     "m-frame-epoch",
     "m-frame-withdrawal",

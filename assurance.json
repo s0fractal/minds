@@ -309,8 +309,8 @@
      ],
      [
       "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle of the store at the projection's tip would be: an evicted or unsettled ground, an endorsement that rests on the decision it endorses, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
-      "Tested, with mutants, on histories built for each case; `not_clean` in the answer names what a frame leaves to the full bundle. A withdrawal filed after that tip is in no frame, while a full bundle exported later carries it: a reader of the present asks again. That the index root is the tip's own is the word of whoever signed it, and no release flow signs it yet, so published frames read `accepted_unless_refuted`",
-      "`test_vars1.py` 144, 151"
+      "Tested, with mutants, on histories built for each case and on eight that a seeded generator wrote, where the full bundle also says what the lens says and the JavaScript file what the Python one does; `not_clean` in the answer names what a frame leaves to the full bundle. A withdrawal filed after that tip is in no frame, while a full bundle exported later carries it: a reader of the present asks again. That the index root is the tip's own is the word of whoever signed it, and no release flow signs it yet, so published frames read `accepted_unless_refuted`",
+      "`test_vars1.py` 144, 151, 155"
      ],
      [
       "The JavaScript verifier `verify/minds_verify.mjs`, which the release check page runs, answers every recorded offline input as `verify/minds_verify.py` does, byte for byte: the exit code, stdout and stderr of a command line, a call's result or its refusal's class and words",
