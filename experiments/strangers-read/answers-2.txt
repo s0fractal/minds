@@ -1,0 +1,162 @@
+[
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "gemma4:26b-a4b-it-q4_K_M",
+  "text": "```python\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    if sealing >= needed:\n        return 1\n    if kind in [1, 2] and author_can and local and initial >= 1:\n        return 1\n    return 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "gemma4:26b-a4b-it-q4_K_M",
+  "text": "```python\ndef superseded(authorized, effective, accepted, above):\n    return authorized and ((effective and accepted) or above)\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "gemma4:26b-a4b-it-q4_K_M",
+  "text": "```python\ndef settled(needed, attesting, own, others):\n    withdrawn = own\n    effective_attesting = attesting - withdrawn\n    if effective_attesting >= needed:\n        return 1\n    return 0\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "gemma4:26b-a4b-it-q4_K_M",
+  "text": "```python\ndef status(same_genesis, fork, sealed_both):\n    if same_genesis == 1 and fork == 1 and sealed_both > 0:\n        return 0\n    if same_genesis == 1 and fork == 1 and sealed_both == 0:\n        return 4\n    return 1\n```"
+ },
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "qwen3-vl:8b",
+  "text": "```\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    if kind == 0:\n        return 1 if sealing >= needed else 0\n    else:\n        return 1 if (sealing >= needed) or (author_can and local and initial >= 1) else 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "qwen3-vl:8b",
+  "text": "```python\ndef superseded(authorized, effective, accepted, above):\n    return authorized & ((effective & accepted) | above)\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "qwen3-vl:8b",
+  "text": "```\ndef settled(needed, attesting, own, others):\n    return 1 if (attesting - own) >= needed else 0\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "qwen3-vl:8b",
+  "text": ""
+ },
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "qwen3.6:35b-coding",
+  "text": "```python\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    if sealing >= needed:\n        return 1\n    if kind > 0 and author_can and local and initial >= 1:\n        return 1\n    return 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "qwen3.6:35b-coding",
+  "text": "```python\ndef superseded(authorized, effective, accepted, above):\n    return 1 if authorized and ((effective and accepted) or above) else 0\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "qwen3.6:35b-coding",
+  "text": "```python\ndef settled(needed, attesting, own, others):\n    valid = attesting - own\n    return 1 if valid >= needed else 0\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "qwen3.6:35b-coding",
+  "text": "```python\ndef status(same_genesis, fork, sealed_both):\n    if same_genesis == 1 and fork == 1 and sealed_both > 0:\n        return 0\n    if same_genesis == 1 and fork == 1 and sealed_both == 0:\n        return 4\n    return 1\n```"
+ },
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "gemma4:31b-mlx",
+  "text": "```python\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    if sealing >= needed:\n        return 1\n    if kind in (1, 2) and author_can and local and initial >= 1:\n        return 1\n    return 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "gemma4:31b-mlx",
+  "text": "```python\ndef superseded(authorized, effective, accepted, above):\n    return authorized * (effective * accepted + above)\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "gemma4:31b-mlx",
+  "text": "```python\ndef settled(needed, attesting, own, others):\n    valid_endorsements = attesting - own\n    if valid_endorsements >= needed:\n        return 1\n    else:\n        return 0\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "gemma4:31b-mlx",
+  "text": "```python\ndef status(same_genesis, fork, sealed_both):\n    if same_genesis and fork and sealed_both >= 1:\n        return 0\n    if same_genesis and fork and sealed_both == 0:\n        return 4\n    return 1\n```"
+ },
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "qwen3.8:27b-mlx",
+  "text": "```python\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    # First condition: Endorsers_i(w) meet Pol_i(v)\n    if sealing >= needed:\n        return 1\n    \n    # Second condition: for supersedes (1) or retires (2), without quorum\n    if kind in (1, 2) and author_can == 1 and local == 1 and initial >= 1:\n        return 1\n    \n    return 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "qwen3.8:27b-mlx",
+  "text": "```python\ndef superseded(authorized, effective, accepted, above):\n    return 1 if authorized and ((effective and accepted) or above) else 0\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "qwen3.8:27b-mlx",
+  "text": "```python\ndef settled(needed, attesting, own, others):\n    remaining = attesting - own\n    return 1 if remaining >= needed else 0\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "qwen3.8:27b-mlx",
+  "text": "```python\ndef status(same_genesis, fork, sealed_both):\n    if not same_genesis:\n        return 1\n    if not fork:\n        return 1\n    if sealed_both:\n        return 0\n    return 4\n```"
+ },
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "gemma3:27b",
+  "text": "```python\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    if kind == 0:\n        return sealing >= needed\n    elif kind == 1 or kind == 2:\n        if author_can == 1 and local == 1 and initial > 0:\n            return initial > 0\n        else:\n            return sealing >= needed\n    else:\n        return 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "gemma3:27b",
+  "text": "```python\ndef superseded(authorized, effective, accepted, above):\n    if authorized == 1 and ((effective == 1 and accepted == 1) or above == 1):\n        return 1\n    else:\n        return 0\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "gemma3:27b",
+  "text": "```python\ndef settled(needed, attesting, own, others):\n    if attesting - own >= needed:\n        return 1\n    else:\n        return 0\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "gemma3:27b",
+  "text": "```python\ndef status(same_genesis, fork, sealed_both):\n    if same_genesis == 1 and fork == 1 and sealed_both == 1:\n        return 0\n    elif same_genesis == 1 and fork == 1 and sealed_both == 0:\n        return 4\n    elif same_genesis == 1 and fork == 0:\n        return 1\n    else:\n        return 1\n```"
+ },
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "deepseek-coder-v2:16b",
+  "text": "```\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    if kind == 0:\n        return 0\n    elif kind == 1:\n        if author_can == 1 and local == 1 and initial >= 1:\n            return 1\n        elif sealing >= needed:\n            return 1\n        else:\n            return 0\n    elif kind == 2:\n        if author_can == 1 and local == 1 and initial >= 1:\n            return 1\n        elif sealing >= needed:\n            return 0\n        else:\n            return 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "deepseek-coder-v2:16b",
+  "text": "```\ndef superseded(authorized, effective, accepted, above):\n    if authorized and (effective and accepted or above):\n        return 1\n    return 0\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "deepseek-coder-v2:16b",
+  "text": "```\ndef settled(needed, attesting, own, others):\n    if own + others < needed:\n        return 0\n    if own >= needed:\n        return 1\n    return 0\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "deepseek-coder-v2:16b",
+  "text": "```\ndef status(same_genesis, fork, sealed_both):\n    if same_genesis and fork and sealed_both == 2:\n        return 0\n    elif same_genesis and fork and sealed_both == 0:\n        return 4\n    else:\n        return 1\n```"
+ },
+ {
+  "question": "70cb6b035a3453846af4c1896bea976b4e47bc51946701265214ce6eb58cc3b9",
+  "model": "qwen3-coder:30b",
+  "text": "```python\ndef authorized(kind, sealing, needed, author_can, local, initial):\n    if kind == 0:  # invalidates\n        return 1 if sealing >= needed else 0\n    else:  # supersedes or retires\n        if author_can == 1 and local == 1 and initial >= 1:\n            return 1\n        elif sealing >= needed:\n            return 1\n        else:\n            return 0\n```"
+ },
+ {
+  "question": "4278afa8d4407c27c19b5f149ba460e2af95fd4539fb2e1c7798952029a80d32",
+  "model": "qwen3-coder:30b",
+  "text": "```python\ndef superseded(authorized, effective, accepted, above):\n    return authorized * (effective * accepted + above)\n```\n```"
+ },
+ {
+  "question": "2d43bb9c0bd3ed59d37b4de019bf34dbf7e911e79f6f0c156246e20eebd7b95d",
+  "model": "qwen3-coder:30b",
+  "text": "```python\ndef settled(needed, attesting, own, others):\n    total_withdrawn = own + others\n    remaining = attesting - total_withdrawn\n    if remaining >= needed:\n        return 1\n    else:\n        return 0\n```\n```"
+ },
+ {
+  "question": "82d884502378f960d88debec5404905000a25c996126816be2cd245e8cc9383f",
+  "model": "qwen3-coder:30b",
+  "text": "```python\ndef status(same_genesis, fork, sealed_both):\n    if not fork:\n        return 1\n    if same_genesis and fork and sealed_both:\n        return 0\n    if same_genesis and fork and not sealed_both:\n        return 4\n    return 1\n```\n```"
+ }
+]
