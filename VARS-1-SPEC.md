@@ -240,9 +240,10 @@ Latches (never undone):
    policy is **Authorized**. A local acceptance whose `foreign_scope_cell` is not self-sealed refuses `T_i`.
 2. A local custom schema cell whose `Endorsers_i` meet `S_i`'s admission policy is **Authorized**. Foreign
    acceptance and schema cells are never Authorized in `<scope>`.
-3. An edge `w → v` of kind invalidates is **authorized** if `Endorsers_i(w)` meet `Pol_i(v)`. Of kind
-   supersedes or retires, also if `AuthorCanEvict(v)`, `v` is local, and `Endorsers_i(w)` holds at least one key
-   of `InitialEndorsers(v)`: one initial endorser alone may supersede or retire `v`. Under `H_LENS_KERNEL_V2` a
+3. An edge `w → v` of kind invalidates, supersedes or retires is **authorized** if `Endorsers_i(w)` meet `Pol_i(v)`,
+   whoever wrote `v`. One of kind supersedes or retires is also authorized without that quorum if `AuthorCanEvict(v)`,
+   `v` is local, and `Endorsers_i(w)` holds at least one key of `InitialEndorsers(v)`: one initial endorser alone may
+   supersede or retire `v`. Under `H_LENS_KERNEL_V2` a
    waiting scope's supersedes edge is the exception (4a).
 3b. Every new local non-scope cell satisfies §1.2 rule 6, or `T_i` is refused.
 4. A new scope cell `S'` becomes `S_{i+1}` after steps 1–3.
@@ -278,8 +279,8 @@ Edges point from newer to older cells. **Pass 1**, newest first:
 - `Invalidated(v)`: an Effective, Accepted `w` has an authorized invalidates edge to `v` (and, if `w` is a
   verdict, its code is `H_VERDICT_INVALID`). `Effective = ¬Invalidated`.
 - `Retired(v)`: an Effective, Accepted `w` has an authorized retires edge to `v`.
-- `Superseded(v)`: some `w` has an authorized supersedes edge to `v` and is Effective and Accepted, or is itself
-  Superseded.
+- `Superseded(v)`: some `w` has an authorized supersedes edge to `v`, and that `w` is either Effective and
+  Accepted or itself Superseded.
 - `Active(v)`: Effective, Accepted, not Retired, not Superseded, and every supersedes edge of `v` is authorized.
 
 **Pass 2.** `Live(x)` for a foreign `x`: an Active, non-Stale, Authorized acceptance has payload `x`, or a Live
@@ -302,7 +303,7 @@ else the tip scope's admission policy. A witness `w` is Active, non-Stale, attes
 
 For a contract or decision, a key's endorsement through a witness is withdrawn if that key endorses an Active, non-Stale
 verdict with `H_VERDICT_INVALID` and the witness's `verifier_id`, on `v` or naming the checkpoint or cycle witness the
-witness names. No other key's endorsement is: a verifier id is free text, so it says of who wrote a verdict only what the
+witness names. An INVALID verdict withdraws the endorsement of the keys that endorse that verdict and of no other key: a verifier id is free text, so it says of who wrote a verdict only what the
 seal says, and one key of a t-of-n policy cannot hold a decision back by naming another's. An edge is another matter: the
 `Pol_i` of a verdict and of what it rests on is the admission policy (§4.1), and that threshold is what decides who can
 take them. Where it is 1 with more than one key, each key alone is the quorum: it can invalidate another's verdict or the
@@ -534,7 +535,7 @@ two projections that differ in any of these are a fork too, whatever else they s
 `minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and
 a key sealed both: both seals verify, each on a projection whose digest is its input's, so anyone can recheck it with no
 trust in who brought it. It exits 4 for a fork no key sealed both of, which names no one, and 1 when there is no fork; two
-chains of different genesis are `unrelated`, and name no one.
+chains of different genesis are `unrelated`, which is no fork (exit 1) and names no one.
 Two conflicting projections each witnessed by `q` of `n` keys name at least `2q - n` keys, and only when both sides name one
 witness policy and both met it: the result says `same_witness_policy` and `overlap_bound`. A reader who wants a fork to cost
 someone needs `q > n / 2` and pins one policy.

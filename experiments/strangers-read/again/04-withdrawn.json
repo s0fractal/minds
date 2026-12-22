@@ -1,0 +1,42 @@
+{
+ "source": "VARS-1-SPEC.md §4.2 pass 3",
+ "words": "For a contract or decision, a key's endorsement through a witness is withdrawn if that key endorses an Active, non-Stale verdict with `H_VERDICT_INVALID` and the witness's `verifier_id`, on `v` or naming the checkpoint or cycle witness the witness names. An INVALID verdict withdraws the endorsement of the keys that endorse that verdict and of no other key: a verifier id is free text, so it says of who wrote a verdict only what the seal says, and one key of a t-of-n policy cannot hold a decision back by naming another's.\n`v` is **Settled** iff the keys of `EvalPol(v)` whose endorsement through some witness is not withdrawn meet its threshold; otherwise **Provisional**.",
+ "name": "settled",
+ "params": [
+  "needed",
+  "attesting",
+  "own",
+  "others"
+ ],
+ "coding": "v is a decision, and every key here is a key of `EvalPol(v)`. needed: the threshold of `EvalPol(v)`. attesting: how many keys endorse v through one witness each, all witnesses with the verifier id A. own: how many of these attesting keys also endorse an Active, non-Stale verdict on v with `H_VERDICT_INVALID` and the verifier id A, never more than attesting. others: how many keys that attest nothing endorse such a verdict with the verifier id A. Return 1 when v is Settled and 0 when it is Provisional.",
+ "tests": [
+  "settled(2, 2, 0, 0) == 1",
+  "settled(2, 2, 1, 0) == 0"
+ ],
+ "reference": "def settled(needed, attesting, own, others):\n    return 1 if attesting - own >= needed else 0\n",
+ "grid": [
+  [
+   1,
+   2,
+   3
+  ],
+  [
+   0,
+   1,
+   2,
+   3
+  ],
+  [
+   0,
+   1,
+   2,
+   3
+  ],
+  [
+   0,
+   1,
+   2
+  ]
+ ],
+ "expected": "Another key's INVALID verdict taken as withdrawing, though the rule says no other key's is."
+}

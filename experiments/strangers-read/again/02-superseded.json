@@ -1,0 +1,36 @@
+{
+ "source": "VARS-1-SPEC.md §4.2 pass 1",
+ "words": "`Superseded(v)`: some `w` has an authorized supersedes edge to `v`, and that `w` is either Effective and Accepted or itself Superseded.",
+ "name": "superseded",
+ "params": [
+  "authorized",
+  "effective",
+  "accepted",
+  "above"
+ ],
+ "coding": "There is one w with a supersedes edge to v. authorized: 1 when that edge is authorized. effective: 1 when w is Effective. accepted: 1 when w is Accepted. above: 1 when w is itself Superseded. Return 1 when v is Superseded and 0 when it is not.",
+ "tests": [
+  "superseded(1, 1, 1, 0) == 1",
+  "superseded(1, 0, 0, 0) == 0"
+ ],
+ "reference": "def superseded(authorized, effective, accepted, above):\n    if authorized == 0:\n        return 0\n    return 1 if (effective == 1 and accepted == 1) or above == 1 else 0\n",
+ "grid": [
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   1
+  ]
+ ],
+ "expected": "A superseded w enough without an authorized edge, or not enough when it is not Effective."
+}
