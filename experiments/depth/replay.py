@@ -48,14 +48,23 @@ def first(recs, i):
     return i
 
 
+def place_of(recs, i):
+    """How many versions stand before `i` in its lineage."""
+    n = 0
+    while recs[i]["lineage"] in recs:
+        i, n = recs[i]["lineage"], n + 1
+    return n
+
+
 def works(recs):
     """{kind: [work]} by time; a work carries its first verdict, its challenge, and what of its author's was pending."""
     root = {i: first(recs, i) for i, r in recs.items() if r["kind"] == "entity"}
+    place = {i: place_of(recs, i) for i in root}
     chain = defaultdict(list)
     for i in root:
         chain[root[i]].append((recs[i]["at"], i))
-    for c in chain.values():
-        c.sort()
+    for c in chain.values():                                 # within one second the version before comes before
+        c.sort(key=lambda x: (x[0], place[x[1]], x[1]))
     said = defaultdict(list)                                 # version -> [(at, verdict, id)] by others
     for i, r in recs.items():
         verdict = "challenge" if r["kind"] == "challenge" else \
@@ -76,7 +85,7 @@ def works(recs):
                 continue
             s = sorted(said[i])
             fall = next(((at, c) for at, verdict, c in s if verdict == "challenge"), None)
-            later = [at for at, x in chain[root[i]] if (at, x) > (r["at"], i)]
+            later = [at for at, x in chain[root[i]] if (at, place[x]) > (r["at"], place[i])]
             W.append({"id": i, "root": root[i], "at": r["at"], "actor": r["actor"], "day": r["at"] // DAY,
                       "wait": (s[0][0] - r["at"]) / HOUR if s else NEVER, "verdict_at": s[0][0] if s else NEVER,
                       "fall": fall, "replaced_at": min(later, default=NEVER)})
@@ -85,8 +94,8 @@ def works(recs):
         for k, w in enumerate(W):
             w["gap"] = (w["at"] - last[w["actor"]]) / HOUR if w["actor"] in last else None
             last[w["actor"]] = w["at"]
-            under = [u for u in W[:k] if u["actor"] == w["actor"] and u["root"] != w["root"]
-                     and u["verdict_at"] > w["at"] and u["replaced_at"] > w["at"] and w["at"] - u["at"] <= PENDING]
+            under = [u for u in W[:k] if u["at"] < w["at"] and u["actor"] == w["actor"]
+                     and u["root"] != w["root"] and u["verdict_at"] > w["at"] and u["replaced_at"] > w["at"] and w["at"] - u["at"] <= PENDING]
             w["n"] = len(under)
             w["hit"] = any(u["fall"] and u["fall"][0] > w["at"] for u in under)
             w["under"] = under

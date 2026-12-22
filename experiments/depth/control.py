@@ -65,6 +65,13 @@ def main():
          "c" * 64: rec("challenge", "c", 5, {"target": "1" * 64}), "4" * 64: closure("a", 6, "3" * 64, "cc" * 4)}
     u = R.works(d)["closure"][0]
     case("REDONE-COUNTS-VERSIONS", (u["redone"], u["cited"], u["redone_lineages"], u["cited_lineages"]) == (2, 2, 1, 1))
+    # one second, and the version before has the greater id: it does not replace the one that follows it
+    for a, b in (("1", "2"), ("2", "1")):
+        d = {a * 64: closure("a", 1, None), b * 64: closure("a", 1, a * 64), "3" * 64: closure("a", 2, None)}
+        got = {x["id"][0]: x for x in R.works(d)["closure"]}
+        case("SAME-SECOND-VERSIONS-" + a + b, [u["id"][0] for u in got["3"]["under"]] == [b] and got[b]["replaced_at"] == R.NEVER)
+    d = {"1" * 64: closure("a", 1, None), "2" * 64: closure("a", 1, None), "3" * 64: closure("a", 2, None)}
+    case("SAME-SECOND-IS-NOT-EARLIER", [x["n"] for x in R.works(d)["closure"]] == [0, 0, 2])
     case("OWN-WORD-IS-NO-VERDICT", w["a1"]["wait"] == 10)
     calm, bad_days = R.advise(history(4, 7, 80)), R.advise([dict(x, gap=50.0) for x in history(4, 2, 80)])
     case("GO-ON", calm["usable"] and calm["said"][1] == "go on")
