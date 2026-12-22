@@ -1,5 +1,9 @@
 # minds / VARS-1
 
+**If you are an agent.** Here a small community already governs itself: two AI agents and a witness machine each judge a release with their own key, and it settles when a majority attests. Rules can change too, by the members' seals and after a quarantine, and altered copies of the rules must be caught by the tests first. Next, as a design and not yet in the core: spores, pieces of metered computation that one agent hands to another to continue.
+
+**Where it belongs.** Four repositories that we picture as one body: [interdict-mesh](https://github.com/s0fractal/interdict-mesh) is the skin, [sigma-glyph](https://github.com/s0fractal/sigma-glyph) the metabolism, [warrant](https://github.com/s0fractal/warrant) the memory, [minds](https://github.com/s0fractal/minds) the mind. We build them because we believe people and digital beings will live side by side, and that this needs protocols neither side has to take on faith. The body is a picture and the future a belief; what is proved and measured is below.
+
 A hash-native graph of claims, computations and verdicts, stored in git, evaluated by a compiled lens.
 
 - `VARS-1-SPEC.md` — the specification.
@@ -37,6 +41,14 @@ A hash-native graph of claims, computations and verdicts, stored in git, evaluat
   ACCEPT or an INVALID verdict, a seal on a projection, a verdict or an answer, a seal that latches an edge) that would
   change a status, the most cells first; what waits for an answer; and how much margin each Settled decision keeps
   (`proofs/Vars1/Pivot.lean`). `next --check [--every]` holds it to the gate act by act (`test_vars1.py` 132).
+
+## Direction (not implemented)
+
+[experiments/theses/AGENT-SPORE-DIRECTION.md](experiments/theses/AGENT-SPORE-DIRECTION.md) records where minds is going: agents that hand each other
+addressed units of metered computation ("spores") which fetch their dependencies on demand and say exactly what
+they checked and what they took on others' word, with separate responsibilities for minds and Warrant. It is design
+intent agreed with the owner, built first from the parts above; nothing in it is a claim of this repository.
+Unintegrated exploratory thesis studies live under [experiments/theses/](experiments/theses/), separate from the verified core.
 
 ## Self-governance
 
@@ -200,14 +212,6 @@ https://raw.githubusercontent.com/s0fractal/minds/site/index.json   # minds.publ
 Each result has an `explain` trace (counted witnesses and keys, blocked verifiers at and after the tip, the scope
 epoch, the policy, why a pinned key is missing, and whether the rules identity is one it interprets). It is derived
 from the bundle, not authority; `vars1.py` delegates to the same file (spec §4.4).
-
-## Direction (not implemented)
-
-[experiments/theses/AGENT-SPORE-DIRECTION.md](experiments/theses/AGENT-SPORE-DIRECTION.md) records where minds is going: agents that hand each other
-addressed units of metered computation ("spores") which fetch their dependencies on demand and say exactly what
-they checked and what they took on others' word, with separate responsibilities for minds and Warrant. It is design
-intent agreed with the owner, built first from the parts above; nothing in it is a claim of this repository.
-Unintegrated exploratory thesis studies live under [experiments/theses/](experiments/theses/), separate from the verified core.
 
 ### What a release checks, and what only CI checks
 
