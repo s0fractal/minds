@@ -22,7 +22,7 @@ def small():
         ids["a1"]: closure("a", 0, root("a1")), ids["a2"]: closure("a", 1, root("a2")),
         ids["a3"]: closure("a", 2, root("a3")), ids["a4"]: closure("a", 20, root("a4")), ids["b1"]: closure("b", 5, None),
         ids["c1"]: rec("challenge", "c", 10, {"target": ids["a1"]}),
-        ids["f2"]: closure("a", 11, root("a2"), "after " + ids["c1"][:8]),
+        ids["f2"]: closure("a", 11, ids["a2"], "after " + ids["c1"][:8]),
         ids["e1"]: rec("attest", "a", 0.5, {"target": ids["a1"], "verdict": "accept"}),    # its own author: no verdict
         ids["e2"]: rec("attest", "claims-checker", 0.6, {"target": ids["a1"], "verdict": "accept"})})
     return {w["id"][:2]: w for w in R.works(d)["closure"]}
@@ -58,6 +58,9 @@ def main():
     case("PENDING-ENDS", [x["n"] for x in R.works(d)["closure"]] == [0, 1, 1])
     case("HIT", w["a2"]["hit"] and w["a3"]["hit"] and not w["a4"]["hit"])
     case("REDONE", (w["a1"]["redone"], w["a1"]["cited"]) == (1, 1))
+    d = {"1" * 64: closure("a", 0, None), "2" * 64: closure("a", 1, "1" * 64), "3" * 64: closure("a", 2, "2" * 64),
+         "4" * 64: closure("a", 3, None)}
+    case("ONE-LINEAGE-ONE-WORK", [x["n"] for x in R.works(d)["closure"]] == [0, 0, 0, 1])
     case("OWN-WORD-IS-NO-VERDICT", w["a1"]["wait"] == 10)
     calm, bad_days = R.advise(history(4, 7, 80)), R.advise([dict(x, gap=50.0) for x in history(4, 2, 80)])
     case("GO-ON", calm["usable"] and calm["said"][1] == "go on")

@@ -41,9 +41,16 @@ def kind_of(r):
     return "head" if b.get("state") == "head" and "commit" in b else None
 
 
+def first(recs, i):
+    """The root of a version's lineage: a record's `lineage` names the version before it, not the root."""
+    while recs[i]["lineage"] in recs:
+        i = recs[i]["lineage"]
+    return i
+
+
 def works(recs):
     """{kind: [work]} by time; a work carries its first verdict, its challenge, and what of its author's was pending."""
-    root = {i: (r["lineage"] or i) for i, r in recs.items() if r["kind"] == "entity"}
+    root = {i: first(recs, i) for i, r in recs.items() if r["kind"] == "entity"}
     chain = defaultdict(list)
     for i in root:
         chain[root[i]].append((recs[i]["at"], i))
