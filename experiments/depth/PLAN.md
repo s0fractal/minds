@@ -45,3 +45,9 @@ since one reviewer accepts them, so `go on` to the deepest bucket that is not si
 
 **What it cannot say.** Four agents, one reviewer for most closures, one machine. `at` is what each author wrote. A challenge that
 nobody filed is a fall nobody saw. It is advice about cost; it limits nobody, scores nobody and is no gate.
+
+## Amendment, before the data was read
+
+`control.py` showed that a work nobody ever answers would count as pending for good, so every later work would stand at a greater
+depth. A work now counts in n only for 168 hours after it was filed: the longest time a merge here keeps its brake.
+A challenge that comes later still makes it a fall.
