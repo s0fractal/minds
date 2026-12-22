@@ -5086,5 +5086,21 @@
   "kills": [
    "test_153_the_lean_lens_tells_custom_schemas_apart"
   ]
+ },
+ "m-site-settled-active": {
+  "file": "tools/publish_site.py",
+  "find": "\"settled\": bool(T.lens[\"settled\"][d]),",
+  "replace": "\"settled\": (d == did) or bool(T.lens[\"active\"][d]),",
+  "kills": [
+   "test_154_the_site_calls_settled_only_what_the_lens_settles"
+  ]
+ },
+ "m-site-settled-release": {
+  "file": "tools/publish_site.py",
+  "find": "\"settled\": bool(T.lens[\"settled\"][d]),",
+  "replace": "\"settled\": (d == did) or bool(T.lens[\"settled\"][d]),",
+  "kills": [
+   "test_154_the_site_calls_settled_only_what_the_lens_settles"
+  ]
  }
 }

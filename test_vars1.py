@@ -10640,9 +10640,40 @@ class TestVars1Conformance(unittest.TestCase):
                 raw = P.kernel_runner(rules).run(lens["kernel_input"])
                 self.assertEqual(P.lean_checks(lens["kernel_input"], raw, lens), [], (ch.scope, answered))
 
+    def test_154_the_site_calls_settled_only_what_the_lens_settles(self) -> None:
+        """The published index says of each decision whether it is Settled at the projection's tip. A decision that is only
+        Active, one key of two behind it, is not; the release's own decision is no exception."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(PS)
+        ch = self._small("live", members=("a", "b"))
+        at: dict[bytes, bytes] = {}
+        pol = ch.policy(at, 2, ["a", "b"])
+        ds = [ch.decision(n, at, pol) for n in ("done", "waiting")]
+        ch.commit(at, ds, [("a", d) for d in ds])
+        at = {}
+        vs = [(k, ch.verdict(f"v{i}{k}", at, d.id, V.H_ATTESTED, f"{i}-{k}")) for i, d in enumerate(ds) for k in "ab"[:2 - i]]
+        ch.commit(at, [v for _, v in vs], vs)
+        tip, at = ch.tip, {}
+        h_in, h_state = self.repo.projection_digests(ch.scope, tip)
+        pr = V.Cell(V.H_SCHEMA["projection"], ch.put(at, V.atom_utf8(f"{ch.scope}/proj")), V.H_EMPTY,
+                    slots=(ch.put(at, V.atom_utf8(tip)), ch.s.slots[2], h_in, h_state, ch.policy(at, 2, ["a", "b"])))
+        ch.commit(at, [pr], [("a", pr), ("b", pr)])
+        lens = self.repo.lens(ch.scope, at=tip)
+        self.assertTrue(all(lens["active"][d.id] for d in ds))
+        proj = V.export_projection(self.repo, ch.scope, pr.id)
+        for released in ds:
+            got = PS._frame_reads_meta(self.repo, ch.scope, proj, released.id, {})["decisions"]
+            self.assertEqual({k: v["settled"] for k, v in got.items()}, {ds[0].id.hex(): True, ds[1].id.hex(): False})
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)
+_WITNESS = str(Path(__file__).resolve().parent / "experiments" / "witness")
+if _WITNESS not in sys.path:
+    sys.path.append(_WITNESS)
+from test_living_projection import LivingProjectionTests  # noqa: E402, F401
 from test_spore import TestSpores  # noqa: E402, F401
 from test_coalition import TestCoalition  # noqa: E402, F401
 from test_identity import TestIdentity  # noqa: E402, F401

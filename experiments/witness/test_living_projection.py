@@ -1,3 +1,4 @@
+import os
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,10 @@ import publish_site as PS  # noqa: E402
 
 class LivingProjectionTests(unittest.TestCase):
     def test_publish_determinism_and_living_metadata(self):
+        if PS.V.GitVarsRepo(ROOT).ref_commit("minds") is None:
+            if os.environ.get("MINDS_REQUIRE_CHAIN") == "1":
+                self.fail("refs/vars/heads/minds is not fetched, and MINDS_REQUIRE_CHAIN=1 requires it")
+            self.skipTest("refs/vars/heads/minds is not fetched in this clone")
         with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
             idx1 = PS.publish(Path(d1))
             PS.publish(Path(d2))
@@ -27,7 +32,9 @@ class LivingProjectionTests(unittest.TestCase):
         rel_did = idx1["attestation"]["decision"]
         self.assertIn(rel_did, fr["decisions"])
         entry = fr["decisions"][rel_did]
-        self.assertTrue(entry["settled"])
+        lens = PS.V.GitVarsRepo(ROOT).lens("minds", at=fr["tip"])
+        self.assertEqual({k: v["settled"] for k, v in fr["decisions"].items()},
+                         {k: bool(lens["settled"][bytes.fromhex(k)]) for k in fr["decisions"]})
         self.assertTrue(len(entry["frame_cells"]) >= 1)
 
         q = living["quorum"]

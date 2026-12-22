@@ -408,6 +408,11 @@
       "`experiments/witness/test_witness.py` 17, 25, 26, 34; `experiments/witness/frame.py` `mark`, `site/since.mjs`"
      ],
      [
+      "The published index calls a decision settled exactly where the lens settles it at the projection's tip; the kernel bits beside it are the projection's own, and this word is the publisher's: a client that needs it checks the decision's bundle",
+      "Tested, with mutants",
+      "`test_vars1.py` 154; `experiments/witness/test_living_projection.py`; `tools/publish_site.py`"
+     ],
+     [
       "The release page's \"claims touched\" names every claim a commit on main touched since the release shown, by its entry, the document that carries it, the file of one of its witnesses or a file its mutants change, a change a later commit took back among them; by the file, so one edit of a test file touches every claim with a witness there; what those files import is not followed; where the history is not whole or the release is not behind main, it says unknown",
       "Tested, with mutants",
       "`test_vars1.py` 147; `tools/claims_touched.py`, `site/since.mjs`"

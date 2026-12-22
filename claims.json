@@ -2692,6 +2692,19 @@
    ]
   },
   {
+   "id": "assurance.site-settled",
+   "source": "ASSURANCE.md",
+   "quote": "The published index calls a decision settled exactly where the lens settles it at the projection's tip",
+   "status": "tested",
+   "witnesses": [
+    "test:test_154_the_site_calls_settled_only_what_the_lens_settles"
+   ],
+   "mutants": [
+    "m-site-settled-active",
+    "m-site-settled-release"
+   ]
+  },
+  {
    "id": "assurance.claims-touched",
    "source": "ASSURANCE.md",
    "quote": "The release page's \"claims touched\" names every claim a commit on main touched since the release shown, by its entry, the document that carries it, the file of one of its witnesses or a file its mutants change",

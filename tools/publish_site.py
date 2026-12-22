@@ -141,7 +141,7 @@ def _frame_reads_meta(repo: V.GitVarsRepo, scope: str, proj: dict, did: bytes, r
             "frame_cells": sorted(x.hex() for x in fr["read"]),
             "mark": F.mark(T, fr),
             "epoch": fr["rules"].hex(),
-            "settled": (d == did) or bool((statuses.get(cid_hex) or {}).get("active")),
+            "settled": bool(T.lens["settled"][d]),  # the lens's word at that tip: a projection holds no Pass 3
         }
     if did.hex() not in reads and did in T.cells:
         fr = F.frame(T, did)
@@ -150,7 +150,7 @@ def _frame_reads_meta(repo: V.GitVarsRepo, scope: str, proj: dict, did: bytes, r
             "frame_cells": sorted(x.hex() for x in fr["read"]),
             "mark": F.mark(T, fr),
             "epoch": fr["rules"].hex(),
-            "settled": True,
+            "settled": bool(T.lens["settled"][did]),
         }
     return {
         "tip": T.tip,
