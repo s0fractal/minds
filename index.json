@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "fcd5326b153c16a6060b056ced504903cabf9063",
+  "main": "0583e7cd82209b2766bf528ed721e1ab9fdb1d0a",
   "file": "minds_verify.mjs",
   "sha256": "da20231c3bb1857874793ea6432a8c2d133c6ed730134d90c98c0a9dbd63c189"
  },
@@ -1840,8 +1840,8 @@
   },
   "main_drift": {
    "release_commit": "6944c76660a4b3c7863c97fa6637f0c0c25d2330",
-   "main_head": "fcd5326b153c16a6060b056ced504903cabf9063",
-   "commits_ahead": 73,
+   "main_head": "0583e7cd82209b2766bf528ed721e1ab9fdb1d0a",
+   "commits_ahead": 87,
    "claims_touched": [
     "assurance.browser-verifier",
     "assurance.checks-recorded-chain",
