@@ -5094,5 +5094,29 @@
   "kills": [
    "test_134_the_browser_verifier_answers_as_this_file_does"
   ]
+ },
+ "m-lean-custom-schema": {
+  "file": "test_vars1_props.py",
+  "find": "else custom.setdefault(schema, 13 + len(custom))",
+  "replace": "else 13",
+  "kills": [
+   "test_153_the_lean_lens_tells_custom_schemas_apart"
+  ]
+ },
+ "m-site-settled-active": {
+  "file": "tools/publish_site.py",
+  "find": "\"settled\": bool(T.lens[\"settled\"][d]),",
+  "replace": "\"settled\": (d == did) or bool(T.lens[\"active\"][d]),",
+  "kills": [
+   "test_154_the_site_calls_settled_only_what_the_lens_settles"
+  ]
+ },
+ "m-site-settled-release": {
+  "file": "tools/publish_site.py",
+  "find": "\"settled\": bool(T.lens[\"settled\"][d]),",
+  "replace": "\"settled\": (d == did) or bool(T.lens[\"settled\"][d]),",
+  "kills": [
+   "test_154_the_site_calls_settled_only_what_the_lens_settles"
+  ]
  }
 }

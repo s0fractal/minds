@@ -1036,10 +1036,12 @@
    "quote": "question: a cell of the expected schema.",
    "status": "tested",
    "witnesses": [
-    "test:test_31_a_question_is_answered_by_any_cell_of_its_schema"
+    "test:test_31_a_question_is_answered_by_any_cell_of_its_schema",
+    "test:test_153_the_lean_lens_tells_custom_schemas_apart"
    ],
    "mutants": [
-    "m-pass3-question"
+    "m-pass3-question",
+    "m-lean-custom-schema"
    ]
   },
   {
@@ -2687,6 +2689,19 @@
     "m-rev-git-tree",
     "m-rev-portable-atom",
     "m-rev-portable-absent"
+   ]
+  },
+  {
+   "id": "assurance.site-settled",
+   "source": "ASSURANCE.md",
+   "quote": "The published index calls a decision settled exactly where the lens settles it at the projection's tip",
+   "status": "tested",
+   "witnesses": [
+    "test:test_154_the_site_calls_settled_only_what_the_lens_settles"
+   ],
+   "mutants": [
+    "m-site-settled-active",
+    "m-site-settled-release"
    ]
   },
   {
