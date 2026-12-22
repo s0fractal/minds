@@ -82,9 +82,12 @@ Here, raising it took Settled from three early releases, `main@527881608b40`, `m
 falls back to the admission policy. They stay Provisional: their commits read sibling checkouts their statements do not
 pin, so `verify-release` answers them UNREPRODUCIBLE and no second member can attest them. `join`, `change-rules` and a
 lower threshold take `--key` once per seal the quorum needs, two members' own keys; a raise of the threshold may be
-proposed for the witness to cosign (below). To give each
-a veto, pin every key when you verify:
-`vars1.py verify-attestation BUNDLE.json --require <key> --require <key> --require <key>`.
+proposed for the witness to cosign (below). A key you
+pin with `--require` has a veto: the release is accepted only if that key endorsed it **and** sealed the projection that covers it. Pin the
+members that do both, today the maintainer and the GitHub Actions witness:
+`vars1.py verify-attestation BUNDLE.json --require dd5dd02d… --require 1593c6d1…` (the full keys are in the table above).
+Pinning antigravity too refuses every release: it endorsed 43 of the 63 on the chain on 2026-12-22, and sealed none of the newest
+projections. `explain.required` in the answer says which of the two a key did not do.
 
 `join PUBKEY NAME` adds a member; from then on every release needs verdicts and projection seals from a majority of
 members (`n // 2 + 1` of `n`: the least threshold at which two conflicting Settled results must share a key that sealed
