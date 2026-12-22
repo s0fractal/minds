@@ -3022,7 +3022,7 @@
   },
   {
    "id": "hist.proof",
-   "quote": "`minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and\na key sealed both",
+   "quote": "`minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and\nat least one key sealed both",
    "status": "tested",
    "witnesses": [
     "test:test_111_two_bundles_prove_a_fork_and_a_key_that_sealed_both",
