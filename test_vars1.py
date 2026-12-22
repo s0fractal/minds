@@ -9993,6 +9993,34 @@ class TestVars1Conformance(unittest.TestCase):
         full, got = both(ch, d, "b")
         self.assertEqual((full, got["accepted"], got["endorsers"]), (True, True, [PK["b"].hex()]))
 
+    def test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms(self) -> None:
+        """tools/check_axioms.py: a theorem named by a claim is in the built modules, once, and its proof reaches no `sorry` and
+        no axiom but Lean's own three. `lake build` only warns of a `sorry`, and a name in a file is no proof."""
+        sys.path.insert(0, str(ROOT_DIR / "tools"))
+        try:
+            import check_axioms as CA
+        finally:
+            sys.path.remove(str(ROOT_DIR / "tools"))
+        printed = ("Vars1.good []\nVars1.std [propext, Classical.choice, Quot.sound]\nVars1.owed [propext, sorryAx]\n"
+                   "A.twice []\nB.twice []\nVars1.x_good [mine]\n")
+        self.assertEqual(CA.problems(printed, {"good", "std"}), [])
+        self.assertEqual(CA.problems(printed, {"owed", "twice", "absent"}), [
+            "absent: 0 theorems of this name in the built modules: []", "Vars1.owed: rests on sorryAx",
+            "twice: 2 theorems of this name in the built modules: ['A.twice', 'B.twice']"])
+        names = CA.named(json.loads((ROOT_DIR / "claims.json").read_text()))
+        self.assertGreater(len(names), 100)
+        built = ROOT_DIR / "proofs" / ".lake" / "build" / "lib" / "lean"
+        if not all((built / f"{m}.olean").exists() for m in CA.MODULES):
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail(f"MINDS_REQUIRE_LEAN=1, and {CA.MODULES} are not built")
+            self.skipTest("the proofs are not built (cd proofs && lake build && lake build Vars1Sigma)")
+        self.assertEqual(CA.problems(CA.ask(), names), [])
+        # and Lean does say so of a proof that is none
+        owed = CA.ask("import Lean.Util.CollectAxioms\nimport Lean.Elab.Command\nopen Lean Elab Command\n"
+                      "theorem Owed.t : 1 = 2 := sorry\n"
+                      "run_cmd do IO.println s!\"Owed.t {(← liftCoreM (collectAxioms `Owed.t)).toList}\"\n")
+        self.assertEqual(CA.problems(owed, {"t"}), ["Owed.t: rests on sorryAx"])
+
     def test_145_non_live_contract_or_decision_is_never_provisional(self) -> None:
         """Pass3.Provisional := Live ∧ ¬Settled: a superseded decision is neither Settled nor Provisional."""
         c0, s0, _ = self._bootstrap_genesis("core", adm_threshold=1, acc_threshold=1)

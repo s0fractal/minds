@@ -776,6 +776,11 @@
     ],
     "rows": [
      [
+      "Every theorem a claim names is in the built Lean modules, once, and its proof reaches no `sorry` and no axiom but Lean's own `propext`, `Classical.choice` and `Quot.sound`",
+      "Tested, with mutants: Lean lists the axioms of every theorem it loads (`collectAxioms`). That a theorem says what its claim says is read by people and agents, not checked here",
+      "`test_vars1.py` 152; `tools/check_axioms.py`"
+     ],
+     [
       "Between two tips that agree on what `Settled(d)` reads, a contract, decision or question `d` is Settled at both or at neither: the cells that judge `d` (a cell that attests it, an INVALID verdict on it or on a checkpoint such a cell names) are the same and have the same endorsers, the cells of the frame are live at both or at neither, and `d` names an evaluator policy of its own or the governing scopes have one admission policy; on a set closed under `relies` and under the witnesses of what it holds, the same holds of Grounded",
       "Proved (`settled_frame`: axioms `propext` and `Quot.sound`; `grounded_frame` also `Classical.choice`), with the standing of the frame's cells as a hypothesis, which `active_frame` and `stale_frame` give on a closed set of local cells; a witness that need not attest, an INVALID verdict that withdraws whatever it is on, or an evaluator policy that is always the scope's breaks the proof",
       "`proofs/Vars1/Reader.lean` `settled_frame`, `grounded_frame`, `inWmax_frame`, `withdrawn_frame`, `counts_frame`"

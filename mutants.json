@@ -5054,5 +5054,29 @@
   "kills": [
    "test_84_the_mutant_runner_counts_only_lost_behaviour"
   ]
+ },
+ "m-axioms-sorry": {
+  "file": "tools/check_axioms.py",
+  "find": "for full, axioms in hits if axioms - LEANS_OWN]",
+  "replace": "for full, axioms in hits if False]",
+  "kills": [
+   "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+  ]
+ },
+ "m-axioms-absent": {
+  "file": "tools/check_axioms.py",
+  "find": "        if len(hits) != 1:",
+  "replace": "        if len(hits) > 1:",
+  "kills": [
+   "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+  ]
+ },
+ "m-axioms-twice": {
+  "file": "tools/check_axioms.py",
+  "find": "        if len(hits) != 1:",
+  "replace": "        if not hits:",
+  "kills": [
+   "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+  ]
  }
 }

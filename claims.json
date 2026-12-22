@@ -3512,6 +3512,20 @@
     "m-since-bits",
     "m-since-gone"
    ]
+  },
+  {
+   "id": "assurance.axioms",
+   "source": "ASSURANCE.md",
+   "quote": "Every theorem a claim names is in the built Lean modules, once, and its proof reaches no `sorry` and no axiom but Lean's own `propext`, `Classical.choice` and `Quot.sound`",
+   "status": "tested",
+   "witnesses": [
+    "test:test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+   ],
+   "mutants": [
+    "m-axioms-sorry",
+    "m-axioms-absent",
+    "m-axioms-twice"
+   ]
   }
  ],
  "informative": [
