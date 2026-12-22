@@ -2,17 +2,17 @@
  "format": "minds.published-bundles@1",
  "about": "The latest release of s0fractal/minds and the projection that covers it, as published by tools/publish_site.py. The names and the roster are the publisher's word: pin the keys you trust.",
  "chain": "refs/vars/heads/minds",
- "chain_tip": "10728d64b777cd6cec4d4e6aae8dcc6f3aeeefb8",
- "published": "2026-12-16T21:36:14Z",
+ "chain_tip": "b426c06e3c19e59103081ad8a08511e5a2633f60",
+ "published": "2026-12-22T20:28:56Z",
  "projection": {
-  "id": "38a1153977c1a486355006e9d6016ac4ea2debf2a46652c6eec98d754c32d27e",
-  "tip": "028990381d1bb9bb3b8d23bf73a0171d65633256",
+  "id": "adee2833a730ae656fb88584a40a74c5391d62fc0acb63b85c87d443cb7b1e71",
+  "tip": "10728d64b777cd6cec4d4e6aae8dcc6f3aeeefb8",
   "witnesses": [
    "1593c6d191e50a64b5f3982a3053d8703992fa64052395a0c70188cff648d0e4",
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
-  "file": "bundles/projection-38a1153977c1a486355006e9d6016ac4ea2debf2a46652c6eec98d754c32d27e.json",
-  "sha256": "987d50e19a44c7990d8cea589540fefea4594ec07a2aed41c73ed116a8f9a530"
+  "file": "bundles/projection-adee2833a730ae656fb88584a40a74c5391d62fc0acb63b85c87d443cb7b1e71.json",
+  "sha256": "71302ed7dd32be31360dcdd88682c20d30dde16195f50ab1f7ec3cbc2103b92c"
  },
  "attestation": {
   "decision": "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1",
@@ -22,16 +22,16 @@
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
   "file": "bundles/attestation-165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1.json",
-  "sha256": "4e1c5b2662b503e135b141670ef07f336cf92300ff6a9fc544467e32117c0ca0"
+  "sha256": "6c2db946d956997d2e54cc45fa72653ee13a09cc365e0f1a6e94187a5340fcaf"
  },
  "frame_attestation": {
   "decision": "165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1",
-  "revindex_root": "641e42f8e4c4d7548c9ec43668f859216da4483f907f9e43bc180997cc45cde9",
-  "revindex_size": 1321,
+  "revindex_root": "cd56e384888b33e538e8541daaffbe2d836fd3fbaa3fddffd8f33b6217cb3251",
+  "revindex_size": 1322,
   "root_signed": false,
   "bytes": 60494,
   "file": "bundles/frame-165abad19ceef99dcd19dc8c0b316a06eec20a1d7b23d654a26e5f02531e0ad1.json",
-  "sha256": "9db2a83409e75f6680dee7d43a03c4af7cec1619580e09b841579d8cde7aaa4a"
+  "sha256": "d9ff90f39bfa9642dbc57c25de6c1e66133e0ebbe704746220daf123a8f4beaf"
  },
  "roster": [
   {
@@ -71,7 +71,7 @@
  },
  "living": {
   "frame_reads": {
-   "tip": "028990381d1bb9bb3b8d23bf73a0171d65633256",
+   "tip": "10728d64b777cd6cec4d4e6aae8dcc6f3aeeefb8",
    "decisions": {
     "00f978cc066a10140f6978b51f71ece9802dbcae506f0ec1023ff3105d0085d2": {
      "statement": "minds release main@86bdad9915d82fa2c4e40fc09908443e45756295 rules@874e714dd14e6d7c144a4c377ae649f4124ea3788b17fa1ff86cf1be8a168ecb; checks: lake build OK; lake build vars1exec OK; lake build vars1fold OK; lake build vars1cycle OK; lake buil",
