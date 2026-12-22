@@ -4969,7 +4969,7 @@
  },
  "m-frame-judged": {
   "file": "verify/minds_verify.py",
-  "find": "            if cur != d_id and c.h_schema not in _FRAME_PLAIN:",
+  "find": "            if cur != root_id and c.h_schema not in _FRAME_PLAIN:",
   "replace": "            if False:",
   "kills": [
    "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
@@ -5017,7 +5017,7 @@
  },
  "m-js-frame-judged": {
   "file": "verify/minds_verify.mjs",
-  "find": "      if (cur !== dId && !plain.has(c.h_schema)) why.add",
+  "find": "      if (cur !== rootId && !plain.has(c.h_schema)) why.add",
   "replace": "      if (false) why.add",
   "kills": [
    "test_134_the_browser_verifier_answers_as_this_file_does"
@@ -5077,6 +5077,22 @@
   "replace": "        if not hits:",
   "kills": [
    "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+  ]
+ },
+ "m-frame-circle": {
+  "file": "verify/minds_verify.py",
+  "find": "            if cur != root_id and c.h_schema not in _FRAME_PLAIN:",
+  "replace": "            if cur != d_id and c.h_schema not in _FRAME_PLAIN:",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-js-frame-circle": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (cur !== rootId && !plain.has(c.h_schema)) why.add",
+  "replace": "      if (cur !== dId && !plain.has(c.h_schema)) why.add",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
   ]
  }
 }

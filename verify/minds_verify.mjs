@@ -1503,7 +1503,7 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
       const c = cells.get(cur);
       if (REVINDEX_EVICT.some((k) => leaves.get(cur)[k].length)) why.add(`${cur} evicted`);
       if (namedIn(c) !== bundle.scope) why.add(`${cur} not shown to be local`);
-      if (cur !== dId && !plain.has(c.h_schema)) why.add(`${cur} needs the full bundle`);
+      if (cur !== rootId && !plain.has(c.h_schema)) why.add(`${cur} needs the full bundle`);
       if (c.h_relies !== EMPTY) todo.push(...parseHvec(atoms.get(c.h_relies), true));
     }
     for (const x of why) notClean.add(x);

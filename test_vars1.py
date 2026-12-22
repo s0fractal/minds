@@ -9888,7 +9888,8 @@ class TestVars1Conformance(unittest.TestCase):
 
     def test_151_a_frame_accepts_only_what_the_full_bundle_accepts(self) -> None:
         """A frame says yes only where `verify_attestation` does: not over an evicted ground, an unsettled ground, a scope
-        cell its maker chose, a withdrawal its maker hid by a shorter list of scopes, or cells of another scope."""
+        cell its maker chose, a withdrawal its maker hid by a shorter list of scopes, an endorsement resting on the decision
+        itself, or cells of another scope. Both are of the projection's tip; what came after it only the bundle shows."""
         import importlib.util
         import minds_verify as MV  # the module the vector recorder listens to (tools/verify_vectors.py)
         spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
@@ -9992,6 +9993,31 @@ class TestVars1Conformance(unittest.TestCase):
         refused(both(ch, d, "a", lambda fr: fr.update(scopes=fr["scopes"][:1])), None)
         full, got = both(ch, d, "b")
         self.assertEqual((full, got["accepted"], got["endorsers"]), (True, True, [PK["b"].hex()]))
+
+        # the only endorsement rests on the decision it endorses: a circle, until another one stands apart from it
+        ch, d = start("frame-circle", thr=1, who=())
+        at = {}
+        v = ch.verdict("va", at, d.id, V.H_ATTESTED, "a", relies=[d.id])
+        ch.commit(at, [v], [("a", v)])
+        self.assertTrue(ch.lens()["settled"][d.id])
+        refused(both(ch, d, "a"), "needs the full bundle")
+        at = {}
+        v = ch.verdict("vb", at, d.id, V.H_ATTESTED, "b")
+        ch.commit(at, [v], [("b", v)])
+        full, got = both(ch, d, "b")
+        self.assertEqual((full, got["accepted"], len(got["not_clean"])), (True, True, 1))
+        full, got = both(ch, d, "a")                                             # a's word still rests on the circle
+        self.assertEqual((got["accepted"], got["required_missing"]), (False, [PK["a"].hex()]))
+
+        # a frame is of its projection's tip: a withdrawal after it is in the bundle exported since, and in no frame
+        def withdraw_later(fr):
+            at: dict[bytes, bytes] = {}
+            z = ch.verdict("z", at, d.id, V.H_VERDICT_INVALID, "b")
+            ch.commit(at, [z], [("b", z)])
+
+        full, got = both(ch, d, "b", withdraw_later)
+        self.assertEqual((full, got["accepted"]), (False, True))
+        self.assertFalse(both(ch, d, "b")[1]["accepted"])                        # asked again at a later tip
 
     def test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms(self) -> None:
         """tools/check_axioms.py: a theorem named by a claim is in the built modules, once, and its proof reaches no `sorry` and

@@ -308,13 +308,13 @@
       "`test_vars1.py` 39"
      ],
      [
-      "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle would be: an evicted or unsettled ground, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
-      "Tested, with mutants, on histories built for each case; `not_clean` in the answer names what a frame leaves to the full bundle. That the index root is the tip's own is the word of whoever signed it, and no release flow signs it yet, so published frames read `accepted_unless_refuted`",
+      "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle of the store at the projection's tip would be: an evicted or unsettled ground, an endorsement that rests on the decision it endorses, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
+      "Tested, with mutants, on histories built for each case; `not_clean` in the answer names what a frame leaves to the full bundle. A withdrawal filed after that tip is in no frame, while a full bundle exported later carries it: a reader of the present asks again. That the index root is the tip's own is the word of whoever signed it, and no release flow signs it yet, so published frames read `accepted_unless_refuted`",
       "`test_vars1.py` 144, 151"
      ],
      [
       "The JavaScript verifier `verify/minds_verify.mjs`, which the release check page runs, answers every recorded offline input as `verify/minds_verify.py` does, byte for byte: the exit code, stdout and stderr of a command line, a call's result or its refusal's class and words",
-      "Tested, with mutants: 540 vectors, the inputs that 28 offline tests give the Python file, bundles spoiled as text and as seals, and the live chain's published bundles, each with the Python file's answer; equal under Node (and in Chromium when there were 516). Its SHA-256 and Ed25519 are the host's WebCrypto, behind the Python file's own filters",
+      "Tested, with mutants: 550 vectors, the inputs that 28 offline tests give the Python file, bundles spoiled as text and as seals, and the live chain's published bundles, each with the Python file's answer; equal under Node (and in Chromium when there were 516). Its SHA-256 and Ed25519 are the host's WebCrypto, behind the Python file's own filters",
       "`test_vars1.py` 134; `verify/vectors.json` (`tools/verify_vectors.py`)"
      ],
      [

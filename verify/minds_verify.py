@@ -1397,12 +1397,16 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
                              kernels: Iterable[bytes] = (), timeout: float = KERNEL_TIMEOUT) -> Dict[str, object]:
     """Verify a compact portable `vars-1.frame-attestation@1` (~60 KB) without input/output dumps.
 
-    A frame says yes only where the full attestation bundle would (`verify_attestation`), and leaves to it what it cannot
-    see: `not_clean` lists why `clean_cone` is false. The decision and each counted verdict, with everything they rest on,
-    must be local to the scope the projection's own name says, have no edge that evicts them, and, but for the decision
-    itself, be of a schema that nobody judges. A decision that names no policy of its own reads the scope in force, which a
-    frame does not show, so it is not answered here. `epoch` and the scope cells are the maker's word: they can only leave an
-    endorsement out. A withdrawal counts under whatever scope it was sealed, so a shorter list of scopes hides none."""
+    Of what the store held at the projection's tip, a frame says yes only where the full attestation bundle would
+    (`verify_attestation`). It is of that tip: a full bundle exported later also carries the verdicts filed since, and
+    a withdrawal among them (`contradicted_after_tip`) no frame shows, so for the present ask again. It leaves to the
+    bundle what it cannot see: `not_clean` lists why `clean_cone` is false. The decision and each counted verdict,
+    with everything they rest on, must be local to the scope the projection's own name says, have no edge that evicts
+    them, and, but for the decision itself, be of a schema that nobody judges; a verdict that rests on the decision it
+    endorses lends it no ground, so its key is not counted. A decision that names no policy of its own reads the scope
+    in force, which a frame does not show, so it is not answered here. `epoch` and the scope cells are the maker's
+    word: they can only leave an endorsement out. A withdrawal counts under whatever scope it was sealed, so a shorter
+    list of scopes hides none."""
     if not isinstance(bundle, dict) or bundle.get("format") != FRAME_ATTESTATION_FORMAT:
         raise VarsError("unknown frame attestation bundle format")
     tip = bundle.get("tip")
@@ -1490,7 +1494,7 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
                 why.add(f"{cur.hex()} evicted")
             if named_in(c) != bundle["scope"]:
                 why.add(f"{cur.hex()} not shown to be local")
-            if cur != d_id and c.h_schema not in _FRAME_PLAIN:
+            if cur != root_id and c.h_schema not in _FRAME_PLAIN:  # the decision too, under a verdict that rests on it
                 why.add(f"{cur.hex()} needs the full bundle")
             if c.h_relies != H_EMPTY:
                 todo.extend(parse_hvec(atoms[c.h_relies], require_sorted=True))

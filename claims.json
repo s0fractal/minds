@@ -3240,7 +3240,7 @@
   {
    "id": "assurance.frame-verifier",
    "source": "ASSURANCE.md",
-   "quote": "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle would be: an evicted or unsettled ground, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
+   "quote": "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle of the store at the projection's tip would be: an evicted or unsettled ground, an endorsement that rests on the decision it endorses, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
    "status": "tested",
    "witnesses": [
     "test:test_151_a_frame_accepts_only_what_the_full_bundle_accepts",
@@ -3249,6 +3249,8 @@
    "mutants": [
     "m-frame-evicted",
     "m-frame-judged",
+    "m-frame-circle",
+    "m-js-frame-circle",
     "m-frame-local",
     "m-frame-epoch",
     "m-frame-withdrawal",
