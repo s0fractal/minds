@@ -142,6 +142,8 @@ class TestVars1Conformance(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.repo_path), "config", "user.email", "vars@test.local"], check=True)
         # no background gc: a detached `gc --auto` writing objects races the directory's removal (CI, test 77)
         subprocess.run(["git", "-C", str(self.repo_path), "config", "gc.auto", "0"], check=True)
+        # and none that gc.auto does not stop: git still starts `maintenance run --auto --detach` (test 18c, 2026-12-23)
+        subprocess.run(["git", "-C", str(self.repo_path), "config", "maintenance.auto", "false"], check=True)
         self.repo = KernelCheckedRepo(self.repo_path)
 
         # Deterministic Ed25519 keys for actors k1, k2, peerB
@@ -7498,7 +7500,7 @@ class TestVars1Conformance(unittest.TestCase):
         def side(name, witnesses, policy):
             path = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
             self.addCleanup(shutil.rmtree, path, True)
-            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
                 subprocess.run(["git", "-C", str(path), *args], check=True)
             repo = V.GitVarsRepo(path)
             ch = SmallChain(repo, "s", ("a", "b", "c"), 1, 1, V.H_LENS_KERNEL_V2)
@@ -7742,7 +7744,7 @@ class TestVars1Conformance(unittest.TestCase):
         # one scope and one roster are one chain to this check, begun twice or not: a key on both is named
         other = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
         self.addCleanup(shutil.rmtree, other, True)
-        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
             subprocess.run(["git", "-C", str(other), *args], check=True)
         mc.init(other, sk)
         again = V.GitVarsRepo(other)
@@ -7789,7 +7791,7 @@ class TestVars1Conformance(unittest.TestCase):
             """Two sides of one genesis in two repositories: `moves` runs on a chain after a common commit."""
             path = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
             self.addCleanup(shutil.rmtree, path, True)
-            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
                 subprocess.run(["git", "-C", str(path), *args], check=True)
             ch = SmallChain(V.GitVarsRepo(path), "s", ("a", "b", "c"), 1, 1, V.H_LENS_KERNEL_V2)
             at: dict[bytes, bytes] = {}
@@ -7835,7 +7837,7 @@ class TestVars1Conformance(unittest.TestCase):
         # a key joins whose bytes sort before the others': every key index shifts, and it is still one history
         path = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
         self.addCleanup(shutil.rmtree, path, True)
-        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
             subprocess.run(["git", "-C", str(path), *args], check=True)
         low, *high = sorted(("a", "b", "c"), key=lambda n: PK[n])
         ch = SmallChain(V.GitVarsRepo(path), "j", tuple(high), 1, 1, V.H_LENS_KERNEL_V2)
@@ -7983,7 +7985,7 @@ class TestVars1Conformance(unittest.TestCase):
             d = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
             self.addCleanup(shutil.rmtree, d, True)
             subprocess.run(["git", "init", "-q", str(d)], check=True)
-            for args in (("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+            for args in (("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
                 git(d, *args)
             git(d, "fetch", "-q", "--no-tags", str(origin), "+refs/vars/*:refs/vars/*")
             return d
