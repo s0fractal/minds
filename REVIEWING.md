@@ -35,9 +35,9 @@ cost of a mistake, not the size of the diff.
 
 A pull request that gets a strong review carries its review as Warrant 3 records in `.warrant/records.jsonl`, as
 s0fractal/warrant does (its docs/REPOSITORY.md, "Reviews as records"). `.warrant/v3.json` names both model
-families (`claude`, `codex`) `pr/acceptor` and `roadmap/owner` beside the owner, and the owner `pr/owner` (a veto, not
-an acceptance) and `challenger` (his challenge counts against any record); his key is the one s0fractal/warrant
-trusts. `.warrant/merge.json` names the base, the required checks, the owner paths and the tiers below.
+families (`antigravity`, `claude`, `codex`) `pr/acceptor` and `roadmap/owner` beside the owner. The owner is a witness
+(2026-12-24): `pr/owner` names them and gives no veto, and what they say is a hypothesis to test; their key is the one
+s0fractal/warrant trusts. `.warrant/merge.json` names the base, the required checks, the owner paths and the tiers below.
 
 - The author pushes the change (commit X), then files the review's root and a head version naming X, from a checkout
   of the branch: `python3 -m warrant.review open --pr N --title T` and `python3 -m warrant.review head --pr N`, each
@@ -52,20 +52,19 @@ trusts. `.warrant/merge.json` names the base, the required checks, the owner pat
   - **`watched`:** the costly surfaces above (`vars1.py`, `kernel/`, `kernel2/`, `meter.py`, `verify/`,
     `tools/minds_chain.py`, `VARS-1-SPEC.md`) and `requirements.txt`, which with them is what the witness key runs
     (the import closure of `tools/minds_chain.py` is `vars1.py` and `meter.py`).
-    Two families accepting and 24 h after green checks, or one family and 72 h.
-  - **`constitutional`:** `.warrant/v3.json`, `.warrant/v3/` and this file. 72 h with two families, 168 h with one,
-    and the gate comments once, naming the owner, when the window opens.
-  - **Owner paths:** `.github/` and `.warrant/merge.json`, that is, the brake itself and what the gate's token can
-    do. The owner merges these.
+    Its window is 6 h with two families accepting, 24 h with one.
+  - **`constitutional`:** `.warrant/v3.json`, `.warrant/v3/`, `.warrant/gate-requirements.txt` (the gate's own version),
+    `AGENTS.md` and this file. 24 h with two families, 72 h with one, and the gate comments once when the window opens.
+  - **Owner paths:** `.github/` and `.warrant/merge.json`, that is, what the gate's token can do (GitHub lets no
+    workflow change it) and the limits the agents work under. The owner merges these.
   - **What the gate also takes for the owner's:** a module added beside a listed Python file or where the
     interpreter searches for one (here the root and `tools/`), a new top-level directory, and any `.gitattributes`.
-- **While the owner is present, the windows come after the merge, not before.** He counts as present for 14 days after
-  a merge of his on GitHub or a reaction of his to a comment of the gate (`presence` in `.warrant/merge.json`, signs
-  from its `since` on): a watched or constitutional change then merges once its other conditions hold, and for as long
-  as its window would have run, his `hold` label or challenge on the merged pull request has the gate revert it. When
-  he has been away 14 days, the gate opens one issue naming him, and the windows come before the merge again.
-- **The owner's stops, at every tier:** a challenge on the head version (`warrant challenge`, as `pr/owner`); the label
-  `hold` on a pull request; the repository variable `WARRANT_MERGE_GATE=hold`, which holds them all.
+- **The windows come after the merge, not before,** for 90 days after a merge the owner made by hand or a reaction of
+  theirs to a comment of the gate (`presence` in `.warrant/merge.json`): a watched or constitutional change merges once its
+  other conditions hold, and for as long as its window would have run a challenge by a `pr/acceptor` on the merged head
+  version has the gate revert it. Later than that the windows come before the merge. Nothing waits for the owner either way.
+- **What stops a merge, at every tier:** a challenge by a `pr/acceptor` on the head version. No label does, and the owner's
+  word does not: it is tested first. The repository variable `WARRANT_MERGE_GATE=hold` stops the whole gate, for an emergency.
 - **Every merge goes through the gate**, the solo ones too: no agent merges with `gh pr merge` under the owner's
   account. The owner's name in the history means the owner acted.
 - **Every pull request carries a review lineage**: its root and head version, filed by the author. Without one the

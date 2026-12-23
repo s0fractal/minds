@@ -4,9 +4,6 @@
    "schema/author": 2
   },
   "roles": {
-   "challenger": [
-    "s0fractal"
-   ],
    "pr/acceptor": [
     "antigravity",
     "claude",
