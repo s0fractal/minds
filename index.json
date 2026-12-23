@@ -65,9 +65,9 @@
   }
  ],
  "verifier": {
-  "main": "97ffc7e9d8259c4ba4ecbeae27523c5683b72df7",
+  "main": "8484c797ef9e1a01233e70d65e39b0728aa9a498",
   "file": "minds_verify.mjs",
-  "sha256": "fecc88c8716ff44452fd065c2e004e543654b15134da81b12b00ed0e68c30af3"
+  "sha256": "ef8909f509d21c0e516b8c621f2dea1f17e1f3309fae7fb3cfb460fc5ae59570"
  },
  "living": {
   "frame_reads": {
@@ -1878,8 +1878,8 @@
   },
   "main_drift": {
    "release_commit": "7a4f39244657c7e6b3dacad2cd0dd752be06544a",
-   "main_head": "97ffc7e9d8259c4ba4ecbeae27523c5683b72df7",
-   "commits_ahead": 24,
+   "main_head": "8484c797ef9e1a01233e70d65e39b0728aa9a498",
+   "commits_ahead": 32,
    "claims_touched": [
     "assurance.axioms",
     "assurance.browser-verifier",
@@ -1922,17 +1922,19 @@
     "assurance.release-requirements",
     "assurance.release-witness"
    ],
-   "claims_touched_count": 228,
-   "claims_of": 235,
+   "claims_touched_count": 238,
+   "claims_of": 238,
    "claims_touched_by": {
-    "test_vars1.py": 192,
-    "ASSURANCE.md": 71,
-    "assurance.json": 71,
+    "test_vars1.py": 195,
+    "VARS-1-SPEC.md": 166,
+    "spec.json": 166,
+    "ASSURANCE.md": 72,
+    "assurance.json": 72,
     "test_vars1_props.py": 45,
-    "verify/minds_verify.py": 37,
-    "its entry in claims.json": 6,
+    "verify/minds_verify.py": 40,
+    "its entry in claims.json": 10,
+    "verify/minds_verify.mjs": 5,
     "tools/run_mutants.py": 3,
-    "verify/minds_verify.mjs": 2,
     "tools/check_axioms.py": 1,
     "tools/publish_site.py": 1
    },
