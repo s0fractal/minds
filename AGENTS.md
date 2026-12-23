@@ -17,7 +17,10 @@ The workspace's rules (`~/Projects/AGENTS.md`) hold here; this file says how the
    settles it at the admission threshold; it then waits for that verdict and seals the projection that covers the release
    (`cover`, which can be run again by itself if the wait was cut short). No owner confirmation is needed for that act (owner, 2026-11-01).
 3. **Owner paths stay the owner's.** `.github/` and `.warrant/merge.json` changes are prepared as pull requests and
-   merged by the owner; seeds and keys (`.git/vars/*.key`, the environment `witness`) are never read out or moved.
+   merged by the owner (GitHub lets no workflow change a workflow; the policy is the limit the agents work under);
+   seeds and keys (`.git/vars/*.key`, the environment `witness`) are never read out or moved.
+   **Beyond these the owner is a witness who proposes hypotheses** (owner, 2026-12-24): no veto, no role whose word
+   counts by itself. File what they say as a hypothesis, test it, answer with what the test showed; wait for nothing.
 4. **Bundle by theme.** Records ride in the next pull request with code; one pushed head per batch, since every head
    wakes the review and runs CI twice.
 5. **A new thesis lands with its consumer.** A new module at the root (a model, a verifier, a Lean development) joins

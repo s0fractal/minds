@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m venv "$RUNNER_TEMP/gate"
-          "$RUNNER_TEMP/gate/bin/python" -m pip install --quiet --only-binary ':all:' --require-hashes -r .github/merge-gate-requirements.txt
+          "$RUNNER_TEMP/gate/bin/python" -m pip install --quiet --only-binary ':all:' --require-hashes -r .warrant/gate-requirements.txt
           "$RUNNER_TEMP/gate/bin/python" -I -c 'import json, sys; from warrant import gate; sys.exit(gate.policy_problem(json.load(open(".warrant/merge.json"))))'
       - name: The tree without .warrant/ (what suites and mutants test)
         id: tree
