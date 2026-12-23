@@ -79,7 +79,7 @@ def schemaOfCode : Nat → Option Vars1.Schema
   | 10 => some .axiom
   | 11 => some .other
   | 12 => some .projection
-  | _ => none
+  | n + 13 => some (.other (n + 1))
 
 def pSchema : Parser Vars1.Schema := do
   match schemaOfCode (← pNat) with

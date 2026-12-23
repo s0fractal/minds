@@ -308,8 +308,13 @@
       "`test_vars1.py` 39"
      ],
      [
+      "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle of the store at the projection's tip would be: an evicted or unsettled ground, an endorsement that rests on the decision it endorses, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
+      "Tested, with mutants, on histories built for each case and on eight that a seeded generator wrote, where the full bundle also says what the lens says and the JavaScript file what the Python one does; `not_clean` in the answer names what a frame leaves to the full bundle. A withdrawal filed after that tip is in no frame, while a full bundle exported later carries it: a reader of the present asks again. That the index root is the tip's own is the word of whoever signed it, and no release flow signs it yet, so published frames read `accepted_unless_refuted`",
+      "`test_vars1.py` 144, 151, 155"
+     ],
+     [
       "The JavaScript verifier `verify/minds_verify.mjs`, which the release check page runs, answers every recorded offline input as `verify/minds_verify.py` does, byte for byte: the exit code, stdout and stderr of a command line, a call's result or its refusal's class and words",
-      "Tested, with mutants: 516 vectors, the inputs that 27 offline tests give the Python file, bundles spoiled as text and as seals, and the live chain's published bundles, each with the Python file's answer; equal under Node and in Chromium. Its SHA-256 and Ed25519 are the host's WebCrypto, behind the Python file's own filters",
+      "Tested, with mutants: 550 vectors, the inputs that the offline tests give the Python file, bundles spoiled as text and as seals, and the live chain's published bundles, each with the Python file's answer; equal under Node (and in Chromium when there were 516). Its SHA-256 and Ed25519 are the host's WebCrypto, behind the Python file's own filters",
       "`test_vars1.py` 134; `verify/vectors.json` (`tools/verify_vectors.py`)"
      ],
      [
@@ -401,6 +406,11 @@
       "On a return visit within one history the release page also says which releases' frames nothing touched: `frame.mark` names everything `touches` compares a later object with, the seals on watched cells among them, so a seal that moves no status still counts as a touch; the marks are the publisher's word at the projection's own tip, and a frame without one is not compared",
       "Tested, with mutants",
       "`experiments/witness/test_witness.py` 17, 25, 26, 34; `experiments/witness/frame.py` `mark`, `site/since.mjs`"
+     ],
+     [
+      "The published index calls a decision settled exactly where the lens settles it at the projection's tip; the kernel bits beside it are the projection's own, and this word is the publisher's: a client that needs it checks the decision's bundle",
+      "Tested, with mutants",
+      "`test_vars1.py` 154; `experiments/witness/test_living_projection.py`; `tools/publish_site.py`"
      ],
      [
       "The release page's \"claims touched\" names every claim a commit on main touched since the release shown, by its entry, the document that carries it, the file of one of its witnesses or a file its mutants change, a change a later commit took back among them; by the file, so one edit of a test file touches every claim with a witness there; what those files import is not followed; where the history is not whole or the release is not behind main, it says unknown",
@@ -770,6 +780,11 @@
      "Where"
     ],
     "rows": [
+     [
+      "Every theorem a claim names is in the built Lean modules, once, and its proof reaches no `sorry` and no axiom but Lean's own `propext`, `Classical.choice` and `Quot.sound`",
+      "Tested, with mutants: Lean lists the axioms of every theorem it loads (`collectAxioms`). That a theorem says what its claim says is read by people and agents, not checked here",
+      "`test_vars1.py` 152; `tools/check_axioms.py`"
+     ],
      [
       "Between two tips that agree on what `Settled(d)` reads, a contract, decision or question `d` is Settled at both or at neither: the cells that judge `d` (a cell that attests it, an INVALID verdict on it or on a checkpoint such a cell names) are the same and have the same endorsers, the cells of the frame are live at both or at neither, and `d` names an evaluator policy of its own or the governing scopes have one admission policy; on a set closed under `relies` and under the witnesses of what it holds, the same holds of Grounded",
       "Proved (`settled_frame`: axioms `propext` and `Quot.sound`; `grounded_frame` also `Classical.choice`), with the standing of the frame's cells as a hypothesis, which `active_frame` and `stale_frame` give on a closed set of local cells; a witness that need not attest, an INVALID verdict that withdraws whatever it is on, or an evaluator policy that is always the scope's breaks the proof",

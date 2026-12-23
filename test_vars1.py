@@ -9,12 +9,15 @@ foreign import and acceptance, scope rotation without retroactivity, replay trus
 """
 from __future__ import annotations
 
+import collections
 import contextlib
 import dataclasses
 import hashlib
 import io
+import importlib.util
 import json
 import os
+import random
 import re
 import shutil
 import struct
@@ -5286,6 +5289,9 @@ class TestVars1Conformance(unittest.TestCase):
             "test_other_words_msg": "wording", "test_callable_form": "wording",
             "test_not_raised": "kill", "test_not_raised_plain": "kill", "test_other_exception": "none",
             "test_values": "kill", "test_words_then_values": "kill", "test_message_is_a_lookalike": "kill"})
+        # a test that is red without a mutant is named before any mutant runs: it would read as a kill of each
+        red = rm.already_red(["fx.T.test_pass", "fx.T.test_values", "fx.T.test_other_exception"], fixture, 2)
+        self.assertEqual([x.split(":")[0] for x in red], ["fx.T.test_other_exception", "fx.T.test_values"])
         # a refusal asked for by name: caught with only the refusal asked is `semantic`; caught only by the name is
         # `named`, and only after the run asking only for the refusal passed (a crash there is no ground: P27-F2)
         got = {t: rm.classify(f"fx.T.{t}", fixture, env)[0] for t in
@@ -9883,6 +9889,167 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertTrue((site_dir / idx["frame_attestation"]["file"]).is_file())
         self.assertLess(idx["frame_attestation"]["bytes"], (site_dir / idx["attestation"]["file"]).stat().st_size)
 
+    def test_151_a_frame_accepts_only_what_the_full_bundle_accepts(self) -> None:
+        """A frame says yes only where `verify_attestation` does: not over an evicted ground, an unsettled ground, a scope
+        cell its maker chose, a withdrawal its maker hid by a shorter list of scopes, an endorsement resting on the decision
+        itself, or cells of another scope. Both are of the projection's tip; what came after it only the bundle shows."""
+        import importlib.util
+        import minds_verify as MV  # the module the vector recorder listens to (tools/verify_vectors.py)
+        spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(PS)
+
+        def start(name, relies=lambda ch: [], thr=2, own=True, who=("a", "b")):
+            ch = self._small(name, members=("a", "b"))
+            grounds = relies(ch)
+            at: dict[bytes, bytes] = {}
+            d = ch.decision("d", at, ch.policy(at, thr, ["a", "b"]) if own else V.H_EMPTY, relies=grounds)
+            ch.commit(at, [d], [("a", d)])
+            for k in who:
+                at = {}
+                v = ch.verdict("v" + k, at, d.id, V.H_ATTESTED, k + "-v")
+                ch.commit(at, [v], [(k, v)])
+            return ch, d
+
+        def ground(ch, judged=False):
+            at: dict[bytes, bytes] = {}
+            x = ch.decision("x", at, ch.policy(at, 2, ["a", "b"])) if judged else ch.axiom("x", at)
+            ch.commit(at, [x], [("a", x)])
+            return [x.id]
+
+        def rotate(ch):
+            at: dict[bytes, bytes] = {}
+            old, keys = ch.s, ch.put(at, V.atom_hvec(sorted(PK[m] for m in "ab")))
+            pol = ch.put(at, V.atom_pol1(2, keys))
+            ch.s = V.Cell(V.H_SCHEMA["scope"], ch.put(at, V.atom_utf8(f"{ch.scope}/SCOPE")),
+                          ch.put(at, V.atom_utf8(ch.scope)), h_supersedes=ch.put(at, V.atom_hvec([old.id])),
+                          h_loss=ch.put(at, V.atom_utf8("raise the quorum")), slots=(pol, pol, old.slots[2]))
+            tip = ch.tip
+            c = self.repo.build_candidate_commit(ch.scope, at, [ch.s], [V.Seal.sign(SK[k], ch.s.id, old.id) for k in "ab"],
+                                                 parent_commit=tip)
+            self.repo.admit_and_advance(ch.scope, c, expected_old=tip)
+            return old
+
+        def both(ch, d, pins, edit=None):
+            """(the full bundle's accepted, the frame's result), with a projection and an index root that a and b sign."""
+            tip, at = ch.tip, {}
+            h_in, h_state = self.repo.projection_digests(ch.scope, tip)
+            pr = V.Cell(V.H_SCHEMA["projection"], ch.put(at, V.atom_utf8(f"{ch.scope}/proj-{tip[:8]}")), V.H_EMPTY,
+                        slots=(ch.put(at, V.atom_utf8(tip)), ch.s.slots[2], h_in, h_state, ch.policy(at, 2, ["a", "b"])))
+            ch.commit(at, [pr], [("a", pr), ("b", pr)])
+            fr = PS.build_frame_attestation(self.repo, ch.scope, d.id, pr.id)
+            fr["root_seals"] = [MV.sign_revindex_root(SK[k], fr["revindex"]["root"], fr["revindex"]["size"], fr["tip"])
+                                for k in "ab"]
+            if edit:
+                edit(fr)
+            req = [PK[k] for k in pins]
+            full = MV.verify_attestation(V.export_attestation(self.repo, ch.scope, d.id, pr.id), require=req)
+            return full["accepted"], MV.verify_frame_attestation(fr, require=req)
+
+        def refused(answer, why):
+            full, got = answer
+            self.assertEqual((full, got["accepted"], got["accepted_unless_refuted"]), (False, False, False))
+            self.assertTrue(any(why in x for x in got["not_clean"]) if why else not got["not_clean"], got["not_clean"])
+
+        ch, d = start("frame-ok", ground)
+        full, got = both(ch, d, "ab")
+        self.assertEqual((full, got["accepted"], got["not_clean"]), (True, True, []))
+        with self.assertRaisesRegex(MV.VarsError, "of the frame's scope"):       # the same objects under another name
+            both(ch, d, "ab", lambda fr: fr.update(scope="other"))
+        slot = ch.lens()["atoms"][d.h_slot_name].hex()                           # a frame that leaves a name out
+        _, got = both(ch, d, "ab", lambda fr: fr["extra_atoms"].remove(slot))
+        self.assertEqual((got["accepted"], got["not_clean"]), (False, [f"{d.id.hex()} not shown to be local"]))
+
+        # what the decision rests on was evicted after the endorsements
+        ch, d = start("frame-evicted", ground)
+        at: dict[bytes, bytes] = {}
+        x = MV.parse_hvec(ch.lens()["atoms"][d.h_relies], require_sorted=True)
+        e = V.Cell(V.H_SCHEMA["axiom"], ch.put(at, V.atom_utf8("frame-evicted/ev")), ch.put(at, V.atom_utf8("evict")),
+                   h_invalidates=ch.put(at, V.atom_hvec(x)))
+        ch.commit(at, [e], [("a", e)])
+        refused(both(ch, d, "ab"), "evicted")
+
+        # it rests on a decision nobody endorsed: Settled and not Grounded
+        ch, d = start("frame-unsettled", lambda ch: ground(ch, judged=True))
+        self.assertTrue(ch.lens()["settled"][d.id])
+        refused(both(ch, d, "ab"), "needs the full bundle")
+
+        # one endorsement of a quorum that is now two, shown with the scope cell of when it was one
+        ch, d = start("frame-epoch", own=False, who=("a",))
+        old = rotate(ch)
+
+        def old_epoch(fr):
+            fr["epoch"] = old.id.hex()
+            fr["scopes"] = [s for s in fr["scopes"] if V.Cell.decode(bytes.fromhex(s)).id == old.id]
+
+        refused(both(ch, d, "a", old_epoch), "reads the scope in force")
+
+        # a withdrew under the old scope and endorses again under the new one; the old scope cell is left out
+        ch, d = start("frame-cut", thr=1, who=())
+        at = {}
+        z = ch.verdict("z", at, d.id, V.H_VERDICT_INVALID, "v")
+        ch.commit(at, [z], [("a", z)])
+        rotate(ch)
+        at = {}
+        v = ch.verdict("va", at, d.id, V.H_ATTESTED, "v")
+        ch.commit(at, [v], [("a", v), ("b", v)])
+        refused(both(ch, d, "a", lambda fr: fr.update(scopes=fr["scopes"][:1])), None)
+        full, got = both(ch, d, "b")
+        self.assertEqual((full, got["accepted"], got["endorsers"]), (True, True, [PK["b"].hex()]))
+
+        # the only endorsement rests on the decision it endorses: a circle, until another one stands apart from it
+        ch, d = start("frame-circle", thr=1, who=())
+        at = {}
+        v = ch.verdict("va", at, d.id, V.H_ATTESTED, "a", relies=[d.id])
+        ch.commit(at, [v], [("a", v)])
+        self.assertTrue(ch.lens()["settled"][d.id])
+        refused(both(ch, d, "a"), "needs the full bundle")
+        at = {}
+        v = ch.verdict("vb", at, d.id, V.H_ATTESTED, "b")
+        ch.commit(at, [v], [("b", v)])
+        full, got = both(ch, d, "b")
+        self.assertEqual((full, got["accepted"], len(got["not_clean"])), (True, True, 1))
+        full, got = both(ch, d, "a")                                             # a's word still rests on the circle
+        self.assertEqual((got["accepted"], got["required_missing"]), (False, [PK["a"].hex()]))
+
+        # a frame is of its projection's tip: a withdrawal after it is in the bundle exported since, and in no frame
+        def withdraw_later(fr):
+            at: dict[bytes, bytes] = {}
+            z = ch.verdict("z", at, d.id, V.H_VERDICT_INVALID, "b")
+            ch.commit(at, [z], [("b", z)])
+
+        full, got = both(ch, d, "b", withdraw_later)
+        self.assertEqual((full, got["accepted"]), (False, True))
+        self.assertFalse(both(ch, d, "b")[1]["accepted"])                        # asked again at a later tip
+
+    def test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms(self) -> None:
+        """tools/check_axioms.py: a theorem named by a claim is in the built modules, once, and its proof reaches no `sorry` and
+        no axiom but Lean's own three. `lake build` only warns of a `sorry`, and a name in a file is no proof."""
+        sys.path.insert(0, str(ROOT_DIR / "tools"))
+        try:
+            import check_axioms as CA
+        finally:
+            sys.path.remove(str(ROOT_DIR / "tools"))
+        printed = ("Vars1.good []\nVars1.std [propext, Classical.choice, Quot.sound]\nVars1.owed [propext, sorryAx]\n"
+                   "A.twice []\nB.twice []\nVars1.x_good [mine]\n")
+        self.assertEqual(CA.problems(printed, {"good", "std"}), [])
+        self.assertEqual(CA.problems(printed, {"owed", "twice", "absent"}), [
+            "absent: 0 theorems of this name in the built modules: []", "Vars1.owed: rests on sorryAx",
+            "twice: 2 theorems of this name in the built modules: ['A.twice', 'B.twice']"])
+        names = CA.named(json.loads((ROOT_DIR / "claims.json").read_text()))
+        self.assertGreater(len(names), 100)
+        built = ROOT_DIR / "proofs" / ".lake" / "build" / "lib" / "lean"
+        if not all((built / f"{m}.olean").exists() for m in CA.MODULES):
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail(f"MINDS_REQUIRE_LEAN=1, and {CA.MODULES} are not built")
+            self.skipTest("the proofs are not built (cd proofs && lake build && lake build Vars1Sigma)")
+        self.assertEqual(CA.problems(CA.ask(), names), [])
+        # and Lean does say so of a proof that is none
+        owed = CA.ask("import Lean.Util.CollectAxioms\nimport Lean.Elab.Command\nopen Lean Elab Command\n"
+                      "theorem Owed.t : 1 = 2 := sorry\n"
+                      "run_cmd do IO.println s!\"Owed.t {(← liftCoreM (collectAxioms `Owed.t)).toList}\"\n")
+        self.assertEqual(CA.problems(owed, {"t"}), ["Owed.t: rests on sorryAx"])
+
     def test_145_non_live_contract_or_decision_is_never_provisional(self) -> None:
         """Pass3.Provisional := Live ∧ ¬Settled: a superseded decision is neither Settled nor Provisional."""
         c0, s0, _ = self._bootstrap_genesis("core", adm_threshold=1, acc_threshold=1)
@@ -10475,9 +10642,152 @@ class TestVars1Conformance(unittest.TestCase):
         check()
         self.assertEqual((here.lens()["settled"][d_own.id], there.lens()["settled"][d_own.id]), (False, False))
 
+    def test_153_the_lean_lens_tells_custom_schemas_apart(self) -> None:
+        """A question may expect a schema of its scope's own. An answer of another custom schema does not settle it, in the lens
+        or in the Lean oracle (`Schema.other` keeps the schema's identity); an answer of the expected one does, in both."""
+        import test_vars1_props as P
+        if not P.EXEC_BIN.exists():
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail("MINDS_REQUIRE_LEAN=1, but proofs/.lake/build/bin/vars1exec is not built")
+            self.skipTest("proofs/.lake/build/bin/vars1exec is not built")
+        for rules in (V.H_LENS_KERNEL, V.H_LENS_KERNEL_V2):
+            ch = SmallChain(self.repo, f"qs{'2' if rules == V.H_LENS_KERNEL_V2 else '1'}", ("a", "b"), 1, 1, rules)
+            at: dict[bytes, bytes] = {}
+            put = lambda text: ch.put(at, V.atom_utf8(text))  # noqa: E731
+            x, y = (V.Cell(V.H_META_SCHEMA, put(f"{ch.scope}/schema/{n}"), V.H_EMPTY, slots=(put("note:utf8"),)) for n in "xy")
+            ch.commit(at, [x, y], [("a", x), ("a", y)])
+            at = {}
+            q = V.Cell(V.H_SCHEMA["question"], put(f"{ch.scope}/question/q"), put("q"), slots=(x.id, V.H_EMPTY))
+            ch.commit(at, [q], [("a", q)])
+            for schema, answered in ((y, False), (x, True)):
+                at = {}
+                w = V.Cell(schema.id, put(f"{ch.scope}/answer/{answered}"), put("an answer"),
+                           h_attests=ch.put(at, V.atom_hvec([q.id])), slots=(put("note"),))
+                ch.commit(at, [w], [("a", w)])
+                lens = ch.lens()
+                self.assertEqual((lens["settled"][q.id], lens["grounded"][q.id]), (answered, answered))
+                raw = P.kernel_runner(rules).run(lens["kernel_input"])
+                self.assertEqual(P.lean_checks(lens["kernel_input"], raw, lens), [], (ch.scope, answered))
+
+    def test_154_the_site_calls_settled_only_what_the_lens_settles(self) -> None:
+        """The published index says of each decision whether it is Settled at the projection's tip. A decision that is only
+        Active, one key of two behind it, is not; the release's own decision is no exception."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(PS)
+        ch = self._small("live", members=("a", "b"))
+        at: dict[bytes, bytes] = {}
+        pol = ch.policy(at, 2, ["a", "b"])
+        ds = [ch.decision(n, at, pol) for n in ("done", "waiting")]
+        ch.commit(at, ds, [("a", d) for d in ds])
+        at = {}
+        vs = [(k, ch.verdict(f"v{i}{k}", at, d.id, V.H_ATTESTED, f"{i}-{k}")) for i, d in enumerate(ds) for k in "ab"[:2 - i]]
+        ch.commit(at, [v for _, v in vs], vs)
+        tip, at = ch.tip, {}
+        h_in, h_state = self.repo.projection_digests(ch.scope, tip)
+        pr = V.Cell(V.H_SCHEMA["projection"], ch.put(at, V.atom_utf8(f"{ch.scope}/proj")), V.H_EMPTY,
+                    slots=(ch.put(at, V.atom_utf8(tip)), ch.s.slots[2], h_in, h_state, ch.policy(at, 2, ["a", "b"])))
+        ch.commit(at, [pr], [("a", pr), ("b", pr)])
+        lens = self.repo.lens(ch.scope, at=tip)
+        self.assertTrue(all(lens["active"][d.id] for d in ds))
+        proj = V.export_projection(self.repo, ch.scope, pr.id)
+        for released in ds:
+            got = PS._frame_reads_meta(self.repo, ch.scope, proj, released.id, {})["decisions"]
+            self.assertEqual({k: v["settled"] for k, v in got.items()}, {ds[0].id.hex(): True, ds[1].id.hex(): False})
+
+    def test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds(self) -> None:
+        """Test 151 holds the cases somebody thought of. This one lets a seeded generator write the history: decisions and
+        verdicts rest on anything, themselves included, and cells are evicted, replaced and withdrawn. On every decision the
+        full bundle says what the lens says, a signed frame says yes only there, and the JavaScript verifier gives the same
+        answer. Scopes do not rotate here: 151 holds that."""
+        import minds_verify as MV
+        spec = importlib.util.spec_from_file_location("publish_site", ROOT_DIR / "tools" / "publish_site.py")
+        PS = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(PS)
+        seen: collections.Counter = collections.Counter()
+        frames = []
+
+        def walk(seed: int, steps: int) -> "SmallChain":
+            rnd = random.Random(seed)
+            ch = self._small(f"walk{seed}", members=("a", "b", "c"))
+            decisions: list = []
+            every: list = []
+
+            def step(i: int, kind: str) -> None:
+                at: dict[bytes, bytes] = {}
+                some = lambda xs, ns: [x.id for x in rnd.sample(xs, min(len(xs), rnd.choice(ns)))]
+                if kind == "ground":
+                    x = ch.axiom(f"x{i}", at, relies=some(every, (0, 1)))
+                elif kind == "decision":
+                    pol = ch.policy(at, rnd.choice((1, 1, 1, 2)), "abc") if rnd.random() < 0.9 else V.H_EMPTY
+                    x = ch.decision(f"d{i}", at, pol, relies=some(every[:4], (0, 1, 2)))
+                elif kind == "evict":
+                    hit = ch.put(at, V.atom_hvec([rnd.choice(every[:4]).id]))
+                    how = {"h_invalidates": hit} if rnd.random() < 0.5 else \
+                        {"h_retires": hit, "h_loss": ch.put(at, V.atom_utf8("gone"))}
+                    x = V.Cell(V.H_SCHEMA["axiom"], ch.put(at, V.atom_utf8(f"{ch.scope}/e{i}")),
+                               ch.put(at, V.atom_utf8("evict")), **how)
+                else:
+                    d = rnd.choice(decisions)
+                    on = [d.id] if rnd.random() < 0.4 else some(every, (0, 0, 1))
+                    x = ch.verdict(f"v{i}", at, d.id, V.H_ATTESTED if kind == "attest" else V.H_VERDICT_INVALID,
+                                   rnd.choice("xy"), relies=on)
+                ch.commit(at, [x], [(k, x) for k in rnd.sample("abc", rnd.choice((1, 1, 2)))])
+                every.append(x)
+                if kind == "decision":
+                    decisions.append(x)
+
+            for i in range(steps):
+                kind = ("ground", "decision", "decision", "ground")[i] if i < 4 else rnd.choice(
+                    ["ground", "decision", "decision"] + ["attest"] * 7 + ["invalid", "evict"])
+                try:
+                    step(i, kind)
+                except V.VarsError:                                      # the gate leaves it out, as it would a member's
+                    pass
+            return ch
+
+        for seed in range(1, 9):
+            ch = walk(seed, 24)
+            lens, tip, at = ch.lens(), ch.tip, {}
+            h_in, h_state = self.repo.projection_digests(ch.scope, tip)
+            pr = V.Cell(V.H_SCHEMA["projection"], ch.put(at, V.atom_utf8(f"{ch.scope}/proj")), V.H_EMPTY,
+                        slots=(ch.put(at, V.atom_utf8(tip)), ch.s.slots[2], h_in, h_state, ch.policy(at, 1, "a")))
+            ch.commit(at, [pr], [("a", pr)])
+            for d in [i for i, c in lens["cells"].items() if c.h_schema == V.H_SCHEMA["decision"]]:
+                full = MV.verify_attestation(V.export_attestation(self.repo, ch.scope, d, pr.id))
+                fr = PS.build_frame_attestation(self.repo, ch.scope, d, pr.id)
+                fr["root_seals"] = [MV.sign_revindex_root(SK["a"], fr["revindex"]["root"], fr["revindex"]["size"], tip)]
+                got = MV.verify_frame_attestation(fr)
+                frames.append((fr, got))
+                self.assertEqual(full["accepted"], lens["grounded"][d], (seed, d.hex()))
+                self.assertFalse(got["accepted"] and not full["accepted"], (seed, d.hex(), got["endorsers"]))
+                circle = any(c.h_payload == d and c.h_relies != V.H_EMPTY and d in V.parse_hvec(lens["atoms"][c.h_relies])
+                             for c in lens["cells"].values() if c.h_schema == V.H_SCHEMA["verdict"])
+                seen["both yes" if got["accepted"] else "left to the full bundle" if full["accepted"] else "both no"] += 1
+                seen["settled by a circle"] += circle and lens["settled"][d] and not lens["grounded"][d]
+        for case in ("both yes", "both no", "left to the full bundle", "settled by a circle"):
+            self.assertGreater(seen[case], 1, f"too few to say anything: {dict(seen)}")
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("no node: the Python file was held, the JavaScript one was not")
+        js = ("import {readFileSync} from 'fs'; const M = await import(process.argv[1]); const out = [];"
+              "for (const f of JSON.parse(readFileSync(0))) out.push(await M.verifyFrameAttestation(f));"
+              "console.log(JSON.stringify(out));")
+        said = subprocess.run([node, "--input-type=module", "-e", js, (ROOT_DIR / "verify" / "minds_verify.mjs").as_uri()],
+                              input=json.dumps([f for f, _ in frames]), capture_output=True, text=True)
+        self.assertEqual(said.returncode, 0, said.stderr[-500:])
+        for (f, want), got in zip(frames, json.loads(said.stdout), strict=True):
+            self.assertEqual(got, want, f["decision"])
+
+
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)
+_WITNESS = str(Path(__file__).resolve().parent / "experiments" / "witness")
+if _WITNESS not in sys.path:
+    sys.path.append(_WITNESS)
+from test_living_projection import LivingProjectionTests  # noqa: E402, F401
 from test_spore import TestSpores  # noqa: E402, F401
 from test_coalition import TestCoalition  # noqa: E402, F401
 from test_identity import TestIdentity  # noqa: E402, F401

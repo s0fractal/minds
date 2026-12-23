@@ -4958,5 +4958,189 @@
   "kills": [
    "test_150_lean_exec_lag_matches_vars1_lag"
   ]
+ },
+ "m-frame-evicted": {
+  "file": "verify/minds_verify.py",
+  "find": "            if any(leaves[cur][k] for k in REVINDEX_EVICT):\n",
+  "replace": "            if cur == root_id and any(leaves[cur][k] for k in REVINDEX_EVICT):\n",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-frame-judged": {
+  "file": "verify/minds_verify.py",
+  "find": "            if cur != root_id and c.h_schema not in _FRAME_PLAIN:",
+  "replace": "            if False:",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-frame-local": {
+  "file": "verify/minds_verify.py",
+  "find": "            if named_in(c) != bundle[\"scope\"]:",
+  "replace": "            if False:",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-frame-epoch": {
+  "file": "verify/minds_verify.py",
+  "find": "    clean_cone = clean(d_id) and d.slots[3] != H_EMPTY and",
+  "replace": "    clean_cone = clean(d_id) and",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-frame-withdrawal": {
+  "file": "verify/minds_verify.py",
+  "find": "(w.slots[1] == H_VERDICT_INVALID or s.actor_pubkey in rosters.get(s.h_scope_ctx, set()))",
+  "replace": "(s.actor_pubkey in rosters.get(s.h_scope_ctx, set()))",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-frame-projection-scope": {
+  "file": "verify/minds_verify.py",
+  "find": "        if named_in(Cell.decode(bytes.fromhex(pb[\"cell\"]))) != bundle[\"scope\"]:",
+  "replace": "        if False:",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-js-frame-evicted": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (REVINDEX_EVICT.some((k) => leaves.get(cur)[k].length)) why.add",
+  "replace": "      if (cur === rootId && REVINDEX_EVICT.some((k) => leaves.get(cur)[k].length)) why.add",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-frame-judged": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (cur !== rootId && !plain.has(c.h_schema)) why.add",
+  "replace": "      if (false) why.add",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-frame-local": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (namedIn(c) !== bundle.scope) why.add",
+  "replace": "      if (false) why.add",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-frame-epoch": {
+  "file": "verify/minds_verify.mjs",
+  "find": "const cleanCone = clean(dId) && d.slots[3] !== EMPTY &&",
+  "replace": "const cleanCone = clean(dId) &&",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-frame-withdrawal": {
+  "file": "verify/minds_verify.mjs",
+  "find": "(w.slots[1] === INVALID || rosters.get",
+  "replace": "(rosters.get",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-runner-red-baseline": {
+  "file": "tools/run_mutants.py",
+  "find": "for t, o in zip(tests, found) if o]",
+  "replace": "for t, o in zip(tests, found) if False]",
+  "kills": [
+   "test_84_the_mutant_runner_counts_only_lost_behaviour"
+  ]
+ },
+ "m-axioms-sorry": {
+  "file": "tools/check_axioms.py",
+  "find": "for full, axioms in hits if axioms - LEANS_OWN]",
+  "replace": "for full, axioms in hits if False]",
+  "kills": [
+   "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+  ]
+ },
+ "m-axioms-absent": {
+  "file": "tools/check_axioms.py",
+  "find": "        if len(hits) != 1:",
+  "replace": "        if len(hits) > 1:",
+  "kills": [
+   "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+  ]
+ },
+ "m-axioms-twice": {
+  "file": "tools/check_axioms.py",
+  "find": "        if len(hits) != 1:",
+  "replace": "        if not hits:",
+  "kills": [
+   "test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+  ]
+ },
+ "m-frame-circle": {
+  "file": "verify/minds_verify.py",
+  "find": "            if cur != root_id and c.h_schema not in _FRAME_PLAIN:",
+  "replace": "            if cur != d_id and c.h_schema not in _FRAME_PLAIN:",
+  "kills": [
+   "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
+  ]
+ },
+ "m-js-frame-circle": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (cur !== rootId && !plain.has(c.h_schema)) why.add",
+  "replace": "      if (cur !== dId && !plain.has(c.h_schema)) why.add",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-lean-custom-schema": {
+  "file": "test_vars1_props.py",
+  "find": "else custom.setdefault(schema, 13 + len(custom))",
+  "replace": "else 13",
+  "kills": [
+   "test_153_the_lean_lens_tells_custom_schemas_apart"
+  ]
+ },
+ "m-site-settled-active": {
+  "file": "tools/publish_site.py",
+  "find": "\"settled\": bool(T.lens[\"settled\"][d]),",
+  "replace": "\"settled\": (d == did) or bool(T.lens[\"active\"][d]),",
+  "kills": [
+   "test_154_the_site_calls_settled_only_what_the_lens_settles"
+  ]
+ },
+ "m-site-settled-release": {
+  "file": "tools/publish_site.py",
+  "find": "\"settled\": bool(T.lens[\"settled\"][d]),",
+  "replace": "\"settled\": (d == did) or bool(T.lens[\"settled\"][d]),",
+  "kills": [
+   "test_154_the_site_calls_settled_only_what_the_lens_settles"
+  ]
+ },
+ "m-frame-circle-walk": {
+  "file": "verify/minds_verify.py",
+  "find": "            if cur != root_id and c.h_schema not in _FRAME_PLAIN:",
+  "replace": "            if cur != d_id and c.h_schema not in _FRAME_PLAIN:",
+  "kills": [
+   "test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds"
+  ]
+ },
+ "m-frame-evicted-walk": {
+  "file": "verify/minds_verify.py",
+  "find": "            if any(leaves[cur][k] for k in REVINDEX_EVICT):\n",
+  "replace": "            if cur == root_id and any(leaves[cur][k] for k in REVINDEX_EVICT):\n",
+  "kills": [
+   "test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds"
+  ]
+ },
+ "m-js-frame-circle-walk": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (cur !== rootId && !plain.has(c.h_schema)) why.add",
+  "replace": "      if (cur !== dId && !plain.has(c.h_schema)) why.add",
+  "kills": [
+   "test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds"
+  ]
  }
 }

@@ -13,7 +13,8 @@ lake build Vars1Sigma   # link to sigma-glyph's Book I evaluator and sigma-resum
 ```
 
 Zero `sorry`, no `axiom` declarations. `#print axioms` shows only `propext`, `Quot.sound`
-and, for some theorems, `Classical.choice`.
+and, for some theorems, `Classical.choice`. `tools/check_axioms.py` asks Lean this of every theorem a claim names
+(test 152); the constants that `SigmaEval/MachineBytes.lean` decides natively are named by none.
 
 ## Theorems
 

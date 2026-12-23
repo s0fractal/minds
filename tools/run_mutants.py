@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -164,6 +165,20 @@ def baseline(builds) -> list[str]:
     return problems
 
 
+def full_name(test: str) -> str:
+    """A kill's name as unittest loads it: a method of the conformance suite, or a dotted name as it stands."""
+    return test if "." in test else f"test_vars1.TestVars1Conformance.{test}"
+
+
+def already_red(tests, cwd: Path, jobs: int = 1) -> list[str]:
+    """The named tests that do not pass in the tree at `cwd` before any mutant: such a test fails under every mutant, so
+    it kills none (2026-12-22: six mutants of the browser verifier read `killed` by a test that was red without them)."""
+    tests = sorted(set(tests))
+    with ThreadPoolExecutor(max(1, jobs)) as pool:
+        found = list(pool.map(lambda t: outcomes(full_name(t), cwd, dict(os.environ)), tests))
+    return [f"{t}: not green without a mutant: {o[0][0]}: {o[0][1][:160]}" for t, o in zip(tests, found) if o]
+
+
 def run(mid: str, m: dict, root: Path | None = None) -> tuple[bool, str]:
     """One mutant in the tree at `root` (default ROOT): applied, its tests run there, the file restored."""
     root = root or ROOT
@@ -204,7 +219,7 @@ def run(mid: str, m: dict, root: Path | None = None) -> tuple[bool, str]:
         rows = []
         for t in m["kills"]:
             env = dict(os.environ, MINDS_MUTANT=mid, **env_extra)  # check_claims skips the applied mutant
-            rows.append((t, *classify(t if "." in t else f"test_vars1.TestVars1Conformance.{t}", root, env)))
+            rows.append((t, *classify(full_name(t), root, env)))
             if not m.get("diagnostic") and rows[-1][1] in ("semantic", "twin"):
                 break  # a burn: the other tests need not run; a declared mutant asks them all
         return decide(rows, m.get("diagnostic", False))
@@ -311,6 +326,13 @@ def main(argv: list[str]) -> int:
         for p in problems:
             print(f"BASELINE {p}")
         print(f"nothing run: {len(problems)} kernel crate(s) do not build unmutated")
+        return 2
+    # asked only for mutants named by hand: a run of all of them stands beside CI's own run of every test
+    problems = already_red({t for mid in ids for t in mutants[mid].get("kills", [])}, ROOT, jobs)
+    if problems:
+        for p in problems:
+            print(f"BASELINE {p}")
+        print(f"nothing run: {len(problems)} named test(s) fail without a mutant")
         return 2
     results: dict[str, tuple[bool, str]] = {}
     if jobs == 1:

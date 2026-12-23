@@ -1036,10 +1036,12 @@
    "quote": "question: a cell of the expected schema.",
    "status": "tested",
    "witnesses": [
-    "test:test_31_a_question_is_answered_by_any_cell_of_its_schema"
+    "test:test_31_a_question_is_answered_by_any_cell_of_its_schema",
+    "test:test_153_the_lean_lens_tells_custom_schemas_apart"
    ],
    "mutants": [
-    "m-pass3-question"
+    "m-pass3-question",
+    "m-lean-custom-schema"
    ]
   },
   {
@@ -2336,7 +2338,8 @@
     "m-runner-wording",
     "m-runner-priority",
     "m-runner-assertion",
-    "m-runner-import-check"
+    "m-runner-import-check",
+    "m-runner-red-baseline"
    ]
   },
   {
@@ -2686,6 +2689,19 @@
     "m-rev-git-tree",
     "m-rev-portable-atom",
     "m-rev-portable-absent"
+   ]
+  },
+  {
+   "id": "assurance.site-settled",
+   "source": "ASSURANCE.md",
+   "quote": "The published index calls a decision settled exactly where the lens settles it at the projection's tip",
+   "status": "tested",
+   "witnesses": [
+    "test:test_154_the_site_calls_settled_only_what_the_lens_settles"
+   ],
+   "mutants": [
+    "m-site-settled-active",
+    "m-site-settled-release"
    ]
   },
   {
@@ -3237,6 +3253,30 @@
    ]
   },
   {
+   "id": "assurance.frame-verifier",
+   "source": "ASSURANCE.md",
+   "quote": "A compact frame (`verify-frame`) reads as accepted only where the full attestation bundle of the store at the projection's tip would be: an evicted or unsettled ground, an endorsement that rests on the decision it endorses, a decision under the scope in force, a withdrawal under an earlier scope and a cell of another scope are not accepted, whatever scope cells the frame's maker chose",
+   "status": "tested",
+   "witnesses": [
+    "test:test_151_a_frame_accepts_only_what_the_full_bundle_accepts",
+    "test:test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds",
+    "test:test_144_portable_frame_attestation_and_fraud_proof"
+   ],
+   "mutants": [
+    "m-frame-evicted",
+    "m-frame-judged",
+    "m-frame-circle",
+    "m-js-frame-circle",
+    "m-frame-circle-walk",
+    "m-frame-evicted-walk",
+    "m-js-frame-circle-walk",
+    "m-frame-local",
+    "m-frame-epoch",
+    "m-frame-withdrawal",
+    "m-frame-projection-scope"
+   ]
+  },
+  {
    "id": "assurance.browser-verifier",
    "source": "ASSURANCE.md",
    "quote": "The JavaScript verifier `verify/minds_verify.mjs`, which the release check page runs, answers every recorded offline input as `verify/minds_verify.py` does, byte for byte",
@@ -3264,7 +3304,12 @@
     "m-js-inspect-word",
     "m-js-kernel-needed",
     "m-js-cell-births",
-    "m-js-replay-bound"
+    "m-js-replay-bound",
+    "m-js-frame-evicted",
+    "m-js-frame-judged",
+    "m-js-frame-local",
+    "m-js-frame-epoch",
+    "m-js-frame-withdrawal"
    ]
   },
   {
@@ -3487,6 +3532,20 @@
    "mutants": [
     "m-since-bits",
     "m-since-gone"
+   ]
+  },
+  {
+   "id": "assurance.axioms",
+   "source": "ASSURANCE.md",
+   "quote": "Every theorem a claim names is in the built Lean modules, once, and its proof reaches no `sorry` and no axiom but Lean's own `propext`, `Classical.choice` and `Quot.sound`",
+   "status": "tested",
+   "witnesses": [
+    "test:test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+   ],
+   "mutants": [
+    "m-axioms-sorry",
+    "m-axioms-absent",
+    "m-axioms-twice"
    ]
   }
  ],

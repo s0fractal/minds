@@ -1201,7 +1201,7 @@ export async function verifyAttestation(bundle, { require = [], kernels = [] } =
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Portable frame attestations (~12 KB) & revindex fraud proofs (`55e769d6488c`)
+// Portable frame attestations (~60 KB) & revindex fraud proofs (`55e769d6488c`)
 // ---------------------------------------------------------------------------------------------------------------
 const REVINDEX_FORMAT = "minds.revindex@1";
 const FRAME_ATTESTATION_FORMAT = "vars-1.frame-attestation@1";
@@ -1209,6 +1209,8 @@ const FRAUD_PROOF_FORMAT = "minds.revindex-fraud@1";
 const REVINDEX_KINDS = ["attests", "payload", "named", "invalidates", "retires", "supersedes", "seals"];
 const REVINDEX_EVICT = ["invalidates", "retires", "supersedes"];
 const WHERE = { cell: "cells", seal: "seals", atom: "atoms" };
+// what a frame can say stands from its leaf alone (minds_verify.py _FRAME_PLAIN)
+const FRAME_PLAIN = ["axiom", "computation", "checkpoint", "cycle_witness", "verdict"];
 
 const isPyInt = (v) => (typeof v === "number" && Number.isInteger(v)) || typeof v === "bigint";
 
@@ -1466,7 +1468,8 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
   const verdicts = new Map([...cells].filter(([, c]) => c.h_schema === H_SCHEMA.verdict && c.h_payload === dId));
   const signers = new Map([...verdicts.keys()].map((wid) => [wid, new Set()]));
   for (const s of seals.values()) {
-    if (signers.has(s.h_target) && rosters.get(s.h_scope_ctx)?.has(s.actor_pubkey)) {
+    const w = verdicts.get(s.h_target);          // a withdrawal counts under whatever scope it was sealed
+    if (w && (w.slots[1] === INVALID || rosters.get(s.h_scope_ctx)?.has(s.actor_pubkey))) {
       signers.get(s.h_target).add(s.actor_pubkey);
     }
   }
@@ -1486,20 +1489,29 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     }
   }
   const endorsers = new Set([...counted.values()].flatMap((s) => [...s]));
-  const coneEvicted = (rootId) => {
-    const seen = new Set(), todo = [rootId];
+  // The scope a cell's name says it is of; null when the frame does not carry the name.
+  const namedIn = (c) => (atoms.has(c.h_slot_name) ? parseUtf8(atoms.get(c.h_slot_name)).split("/")[0] : null);
+  const plain = new Set(FRAME_PLAIN.map((n) => H_SCHEMA[n]));
+  const notClean = new Set();
+  // Whether the cell and everything it rests on stands by what the frame shows; why not goes to `notClean`.
+  const clean = (rootId) => {
+    const seen = new Set(), todo = [rootId], why = new Set();
     while (todo.length) {
       const cur = todo.pop();
       if (seen.has(cur)) continue;
       seen.add(cur);
-      if (REVINDEX_EVICT.some((k) => leaves.get(cur)[k].length)) return true;
-      const rh = cells.get(cur).h_relies;
-      if (rh !== EMPTY) todo.push(...parseHvec(atoms.get(rh), true));
+      const c = cells.get(cur);
+      if (REVINDEX_EVICT.some((k) => leaves.get(cur)[k].length)) why.add(`${cur} evicted`);
+      if (namedIn(c) !== bundle.scope) why.add(`${cur} not shown to be local`);
+      if (cur !== rootId && !plain.has(c.h_schema)) why.add(`${cur} needs the full bundle`);
+      if (c.h_relies !== EMPTY) todo.push(...parseHvec(atoms.get(c.h_relies), true));
     }
-    return false;
+    for (const x of why) notClean.add(x);
+    return !why.size;
   };
-  const cleanEndorsers = new Set([...counted].filter(([wid, ks]) => ks.size && !coneEvicted(wid)).flatMap(([, ks]) => [...ks]));
-  const cleanCone = !REVINDEX_EVICT.some((k) => leaves.get(dId)[k].length) && cleanEndorsers.size >= thr;
+  const cleanEndorsers = new Set([...counted].filter(([wid, ks]) => ks.size && clean(wid)).flatMap(([, ks]) => [...ks]));
+  if (d.slots[3] === EMPTY) notClean.add(`${dId} reads the scope in force: needs the full bundle`);
+  const cleanCone = clean(dId) && d.slots[3] !== EMPTY && cleanEndorsers.size >= thr;
 
   const rootSealsRaw = has(bundle, "root_seals") && bundle.root_seals !== null ? bundle.root_seals : [];
   if (!Array.isArray(rootSealsRaw)) throw new VarsError("frame root_seals must be a list");
@@ -1521,6 +1533,7 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     if (!isDict(pb)) throw new VarsError("frame projection must be an object");
     const pr = await verifyProjection(pb, { kernels });
     if (pr.tip !== tip || pr.rules !== rulesId) throw new VarsError("frame projection disagrees with frame tip or rules");
+    if (namedIn(await decodeCell(fromhex(pb.cell))) !== bundle.scope) throw new VarsError("frame projection is not shown to be of the frame's scope");
     projectionWitnessed = pr.witnessed;
     witnesses = pr.witnesses;
     projThr = pr.threshold;
@@ -1565,6 +1578,7 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     withdrawn: withdrawnList,
     attested: endorsers.size >= thr,
     clean_cone: cleanCone,
+    not_clean: sortedStr(notClean),
     projection_witnessed: projectionWitnessed,
     witnesses,
     required_missing: reqMissing,
@@ -1794,7 +1808,7 @@ export const USAGE = `usage: minds_verify.py COMMAND BUNDLE.json [--require PUBK
   verify-projection   exit 0 iff every pinned key witnessed it, its data matches, and its rules are known
   verify-attestation  exit 0 iff it is settled and grounded at a witnessed tip and every pinned key endorsed and
                       witnessed it
-  verify-frame        exit 0 iff the ~12 KB frame attestation is attested, clean-cone, witnessed, root-signed,
+  verify-frame        exit 0 iff the ~60 KB frame attestation is attested, clean-cone, witnessed, root-signed,
                       and meets --require; if the revindex root is unsigned, says \`accepted_unless_refuted\`
                       (never \`accepted\`) with exit 1
   inspect-frame       exit 0 iff the root-signed frame attestation is accepted under its own policy (no trust claimed)
