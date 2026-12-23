@@ -10780,6 +10780,80 @@ class TestVars1Conformance(unittest.TestCase):
         for (f, want), got in zip(frames, json.loads(said.stdout), strict=True):
             self.assertEqual(got, want, f["decision"])
 
+    def test_156_both_offline_verifiers_read_random_worlds_alike(self) -> None:
+        """Bundles nobody's chain made (tools/verify_worlds.py), signed whole, with odd rosters, cells, numbers and
+        proofs among them: verify/minds_verify.py and verify/minds_verify.mjs answer each in the same bytes, and two histories
+        stand alike whichever is named first. Then what such worlds showed on 2026-12-23, each as a case of its own: a number
+        cut to 32 bits, a yes that is an empty list, a leaf that is no object, rosters that contradict each other."""
+        import importlib.util
+        import minds_verify as MV
+        spec = importlib.util.spec_from_file_location("verify_worlds", ROOT_DIR / "tools" / "verify_worlds.py")
+        W = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(W)
+        self.assertIsNotNone(shutil.which("node"), "the JavaScript verifier is asked under Node")
+        got = W.compare(0, 40)
+        self.assertGreater(got["answered"], 200)
+        self.assertEqual((got["differences"], got["turned"]), (0, 0), json.dumps([got["first"], got["odd"]], indent=1)[:3000])
+        vectors = json.loads((ROOT_DIR / "verify" / "vectors.json").read_text())["vectors"]
+        held = {v["source"] for v in vectors}
+        self.assertEqual({f"worlds: {k} {s}" for k, seeds in W.SEEDS.items() for s in seeds} - held, set(),
+                         "a chosen world is not in verify/vectors.json: export again")
+
+        # a proof that refutes a root, and the same proof with one member spoiled
+        seed = next(s for s in range(1000) for _, (b,), _ in W.fraud(s) if type(b.get("size")) is int and self._refutes(MV, b))
+        rec = W.recorder()
+        def judged(change):
+            b = W.fraud(seed)[0][1][0]
+            change(b)
+            rec.call("judge_portable", (b,), [], (), "spoiled")
+            try:
+                return MV.judge_portable(b)["refuted"]
+            except MV.VarsError as e:
+                return str(e)
+        self.assertIs(judged(lambda b: None), True)
+        for more in (2**31, 2**32, 2**33):              # the leaf is under a root of the true size alone
+            self.assertIs(judged(lambda b: b.update(size=b["size"] + more)), False)
+        for size in (2**53, 2**64 + 1, -1, True):
+            self.assertIn("at most 2^53-1", judged(lambda b: b.update(size=size)))
+        for yes in ([], {}, 1, 0, None, "false"):
+            self.assertEqual(judged(lambda b: b["fraud"].update(omits=yes)), "fraud omits must be true or false")
+        self.assertEqual(judged(lambda b: b["fraud"].update(leaf="x")), "fraud leaf must be an object")
+        for proofs in ("x", [1], {}):
+            self.assertEqual(judged(lambda b: b["fraud"].update(proofs=proofs)), "fraud proofs must be a list of objects")
+        self.assertIs(judged(lambda b: b["fraud"]["proofs"][0].update(where={})), False)
+        self.assertIs(judged(lambda b: b["fraud"]["proofs"][0].update(id=[])), False)
+        said = W.ask(rec)
+        self.assertEqual((said["answered"], said["differences"]), (len(rec.vectors), 0), json.dumps(said["first"], indent=1)[:3000])
+
+        # two histories, as facts: one cell, sealed at commit 1, and the rosters each side says it has
+        def side(pols, key, commits=2):
+            scope = {"id": b"s", "origin": 0, "schema": MV.H_SCHEMA["scope"], "birth": 0}
+            return {"commits": commits, "cells": [scope], "pols": pols, "seals": [(0, 0, key, 1)], "encoding": "v1"}
+        def stand(a, b):
+            back = MV.compare_histories(b, a)
+            there = MV.compare_histories(a, b)
+            self.assertEqual(there, (back[0] if back[0] in ("same", "forked") else {"extends": "behind", "behind": "extends"}[back[0]], back[1]))
+            return there
+        p, q = b"p", b"q"
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0, 1])}, 0)), ("same", None))
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [1, 2])}, 1)), ("same", None))   # a key joined: indices shift
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0, 1])}, 1)), ("forked", 1))    # another key's seal
+        # a policy one side lacks is a fork by itself, and does not hide at which commit the seals already part
+        self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, [0])}, 0), side({p: (1, [0, 1])}, 1)), ("forked", 1))
+        self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, [0])}, 0), side({p: (1, [0, 1])}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, [0])}, 0, 3), side({p: (1, [0, 1])}, 0)), ("behind", None))
+        # one key paired with two: a fork, and no commit is named that the inputs do not name
+        for a, b in (([0, 1], [1, 0]), ([1, 0], [0, 1])):
+            self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, a)}, 0), side({p: (1, [0, 1]), q: (1, b)}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0])}, 0)), ("forked", None))
+
+    @staticmethod
+    def _refutes(MV, b) -> bool:
+        try:
+            return MV.judge_portable(b)["refuted"]
+        except (MV.VarsError, ValueError, KeyError, TypeError):
+            return False
+
 
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:

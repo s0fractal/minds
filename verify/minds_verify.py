@@ -1212,6 +1212,20 @@ def _revindex_leaf_hash(key: bytes, entry: Dict[str, List[bytes]]) -> bytes:
     return sha256(b"\x00" + bytes(buf))
 
 
+def _size(v: object, what: str) -> int:
+    """A count of leaves: within MAX_INT, as every number of the protocol, so that no reader rounds or cuts it."""
+    if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= MAX_INT:
+        raise VarsError(f"{what} must be a non-negative integer of at most 2^53-1")
+    return v
+
+
+def _flag(v: object, what: str) -> bool:
+    """A yes or no is `true` or `false`: what else counts as yes differs between languages, an empty list first."""
+    if not isinstance(v, bool):
+        raise VarsError(f"{what} must be true or false")
+    return v
+
+
 def _verify_revindex_path(root: bytes, size: int, index: int, leaf: bytes, path: List[bytes]) -> bool:
     if not (isinstance(index, int) and not isinstance(index, bool) and 0 <= index < size):
         return False
@@ -1254,8 +1268,7 @@ REVINDEX_SEAL_DOMAIN = b"REVINDEX"
 
 def revindex_root_message(root_hex: str, size: int, tip: str) -> bytes:
     """Canonical bytes signed to bind a `minds.revindex@1` root and leaf count to a tip commit."""
-    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-        raise VarsError("revindex size must be a non-negative integer")
+    _size(size, "revindex size")
     if not isinstance(tip, str) or len(tip) != 40:
         raise VarsError("revindex tip must be a 40-hex commit id")
     tip_bytes = bytes.fromhex(tip)
@@ -1276,9 +1289,7 @@ def _decode_revindex_frame(part: Dict[str, object], decision_hex: str, grounded:
     if not isinstance(part, dict) or part.get("format") != REVINDEX_FORMAT:
         raise VarsError("unknown revindex format")
     root = _hex32(part.get("root"), "revindex root")
-    size = part.get("size")
-    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-        raise VarsError("revindex size must be a non-negative integer")
+    size = _size(part.get("size"), "revindex size")
     d = _hex32(decision_hex, "decision id")
     leaves: Dict[bytes, Dict[str, List[bytes]]] = {}
     for lf in part["leaves"]:
@@ -1322,17 +1333,18 @@ def _decode_revindex_frame(part: Dict[str, object], decision_hex: str, grounded:
             raise VarsError(f"no atom {h.hex()[:12]}")
         return parse_hvec(atoms[h], require_sorted=True)
 
+    # sets are walked in the order of their ids: what is missing first is then one answer, in every reader and run
     def judges_of(v: bytes) -> Tuple[Set[bytes], Set[bytes]]:
         direct = set(leaf(v)["attests"]) | set(leaf(v)["payload"])
         named: Set[bytes] = set()
-        for w in direct:
+        for w in sorted(direct):
             wc = cell(w)
             if wc.h_schema == H_SCHEMA["verdict"] and wc.slots[0] != H_EMPTY:
                 named.add(wc.slots[0])
-        return direct | {b for n in named for b in leaf(n)["named"]}, {n for n in named if n in cells}
+        return direct | {b for n in sorted(named) for b in leaf(n)["named"]}, {n for n in named if n in cells}
 
     def down(roots: Iterable[bytes]) -> Set[bytes]:
-        out, todo = set(roots), list(roots)
+        out, todo = set(roots), sorted(roots)
         while todo:
             for r in hv(cell(todo.pop()).h_relies):
                 if r not in out:
@@ -1348,26 +1360,26 @@ def _decode_revindex_frame(part: Dict[str, object], decision_hex: str, grounded:
     ev: Set[bytes] = {d}
     read = down({d} | judges | named)
     while grounded:
-        more = {v for v in read if is_evaluated(cell(v))} - ev
+        more = {v for v in sorted(read) if is_evaluated(cell(v))} - ev
         if not more:
             break
         ev |= more
-        for v in more:
+        for v in sorted(more):
             j, n = judges_of(v)
             judges |= j
             named |= n
         read = down(read | judges | named)
-    guard, todo = set(read), list(read)
+    guard, todo = set(read), sorted(read)
     while todo:
         x = todo.pop()
-        for y in into(x) | set(hv(cell(x).h_supersedes)):
+        for y in sorted(into(x) | set(hv(cell(x).h_supersedes))):
             if y not in guard:
                 guard.add(y)
                 todo.append(y)
-    sources = {w for x in guard for w in into(x)}
-    latching = {x for x in guard if cell(x).h_schema in (H_META_SCHEMA, H_SCHEMA["acceptance"], H_SCHEMA["scope"])}
+    sources = {w for x in sorted(guard) for w in into(x)}
+    latching = {x for x in sorted(guard) if cell(x).h_schema in (H_META_SCHEMA, H_SCHEMA["acceptance"], H_SCHEMA["scope"])}
     watch = judges | sources | latching
-    on_watch = {s for w in watch for s in leaf(w)["seals"]}
+    on_watch = {s for w in sorted(watch) for s in leaf(w)["seals"]}
     if not on_watch <= set(seals):
         raise VarsError("a seal on a watched cell is not in the revindex frame")
     summary = {
@@ -1420,7 +1432,7 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
     rev_part = bundle["revindex"]
     if not isinstance(rev_part, dict) or rev_part.get("tip") != tip:
         raise VarsError("revindex tip disagrees with frame attestation tip")
-    rev, ctx = _decode_revindex_frame(rev_part, bundle["decision"], grounded=bool(bundle.get("grounded", False)))
+    rev, ctx = _decode_revindex_frame(rev_part, bundle["decision"], grounded=_flag(bundle.get("grounded", False), "frame grounded"))
     d_id, leaves, cells, atoms, seals = ctx["d"], ctx["leaves"], ctx["cells"], ctx["atoms"], ctx["seals"]
     for ah in bundle["extra_atoms"]:
         raw = bytes.fromhex(ah)
@@ -1606,7 +1618,7 @@ def _verify_git_object(tip: str, proof: Dict[str, object]) -> Optional[bytes]:
     if _git_id("commit", commit).hex() != tip or len(commit) < 46 or not commit.startswith(b"tree ") or commit[45:46] != b"\n":
         raise ValueError("the commit is not the tip")
     h = proof.get("id")
-    if not isinstance(h, str) or len(h) != 64 or proof.get("where") not in _WHERE:
+    if not isinstance(h, str) or len(h) != 64 or not isinstance(proof.get("where"), str) or proof["where"] not in _WHERE:
         raise ValueError("git object proof id or kind is malformed")
     trees = [bytes.fromhex(t) for t in proof["trees"]]
     cur = bytes.fromhex(commit[5:45].decode())
@@ -1638,16 +1650,18 @@ def judge_portable(bundle: Dict[str, object], require: Optional[List[bytes]] = N
         raise VarsError("fraud proof tip must be a 40-hex commit id")
     bytes.fromhex(tip)
     root = _hex32(bundle.get("root"), "fraud proof root")
-    size = bundle.get("size")
-    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-        raise VarsError("fraud proof size must be a non-negative integer")
+    size = _size(bundle.get("size"), "fraud proof size")
     fraud = bundle["fraud"]
     if not isinstance(fraud, dict):
         raise VarsError("fraud payload must be an object")
     lf, k, oid = fraud["leaf"], fraud["kind"], _hex32(fraud.get("id"), "fraud object id")
     if k not in REVINDEX_KINDS:
-        raise VarsError(f"unknown revindex kind: {k}")
-    omits = bool(fraud["omits"])
+        raise VarsError(f"unknown revindex kind: {k}" if isinstance(k, str) else "a revindex kind is a string")
+    omits = _flag(fraud["omits"], "fraud omits")
+    if not isinstance(lf, dict):
+        raise VarsError("fraud leaf must be an object")
+    if not isinstance(fraud["proofs"], list) or not all(isinstance(p, dict) for p in fraud["proofs"]):
+        raise VarsError("fraud proofs must be a list of objects")
     key = _hex32(lf.get("key"), "fraud leaf key")
     entry = {kk: [_hex32(x, f"fraud leaf {kk}") for x in lf[kk]] for kk in REVINDEX_KINDS}
     refuted = False
@@ -1705,28 +1719,27 @@ def compare_histories(a: Dict[str, object], b: Dict[str, object]) -> Tuple[str, 
     extends `a`), `behind` (`a` extends `b`) or `forked`, and the first commit at which a fork shows when the facts name
     one. A chain's input at an earlier tip is its input at a later one below that tip's commit count: every cell with
     its birth and every seal with its commit. Cell order is no prefix, and a key index shifts when a key joins, so keys
-    are compared through the rosters both hold: a policy with one id has one list of keys, in byte order."""
+    are compared through the rosters both hold: a policy with one id has one list of keys, in byte order. Rosters that
+    pair one key with two contradict each other: that is a fork, and no key is compared, so a commit is named only by
+    what the two inputs do say. The answer does not depend on which of the two is given first."""
     if _genesis(a) != _genesis(b):
         return "unrelated", None
     short, long_ = (a, b) if a["commits"] <= b["commits"] else (b, a)
     n = short["commits"]
     cells = lambda ki: {(c["id"], c["birth"]) for c in ki["cells"] if c["birth"] < n}
-    to_long: Dict[int, int] = {}
-    consistent = all(p in long_["pols"] for p in short["pols"])
-    for p, (thr, ks) in short["pols"].items():
-        if p in long_["pols"]:
-            lt, lks = long_["pols"][p]
-            consistent = consistent and lt == thr and len(lks) == len(ks)
-            for x, y in zip(ks, lks):
-                consistent = consistent and to_long.setdefault(x, y) == y
-    to_short = {y: x for x, y in to_long.items()}
+    both = [(short["pols"][p], long_["pols"][p]) for p in short["pols"] if p in long_["pols"]]
+    pairs = {xy for (_, ks), (_, lks) in both for xy in zip(ks, lks)}
+    one = all(len(ks) == len(lks) for (_, ks), (_, lks) in both) and len({x for x, _ in pairs}) == len(pairs) == len({y for _, y in pairs})
+    to_long = dict(pairs) if one else {}
+    consistent = one and all(x[0] == y[0] for x, y in both) and len(both) == len(short["pols"]) \
+        and (a["commits"] != b["commits"] or len(both) == len(long_["pols"]))
 
     def seals(ki: Dict[str, object], key_of) -> Counter:
         ids = [c["id"] for c in ki["cells"]]
         return Counter((ids[t], ids[ctx], key_of(k), com) for t, ctx, k, com in ki["seals"] if com < n)
 
     cs, cl = cells(short), cells(long_)
-    ss, sl = seals(short, to_long.get), seals(long_, lambda k: k if k in to_short else None)
+    ss, sl = seals(short, to_long.get), seals(long_, {y: y for y in to_long.values()}.get)
     if cs != cl or ss != sl or not consistent:
         at = [b for _, b in cs ^ cl] + [k[3] for k in (ss - sl) + (sl - ss)]
         return "forked", min(at) if at else None
