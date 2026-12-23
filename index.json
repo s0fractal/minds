@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "8484c797ef9e1a01233e70d65e39b0728aa9a498",
+  "main": "b7a975afda60c5930983fb871fc50a68279395cb",
   "file": "minds_verify.mjs",
   "sha256": "ef8909f509d21c0e516b8c621f2dea1f17e1f3309fae7fb3cfb460fc5ae59570"
  },
@@ -1916,12 +1916,20 @@
   },
   "main_drift": {
    "release_commit": "8484c797ef9e1a01233e70d65e39b0728aa9a498",
-   "main_head": "8484c797ef9e1a01233e70d65e39b0728aa9a498",
-   "commits_ahead": 0,
-   "claims_touched": [],
-   "claims_touched_count": 0,
+   "main_head": "b7a975afda60c5930983fb871fc50a68279395cb",
+   "commits_ahead": 6,
+   "claims_touched": [
+    "assurance.f42-oracle",
+    "rules.hash",
+    "rules.module",
+    "rules.v1b-hash",
+    "rules.v2-hash"
+   ],
+   "claims_touched_count": 5,
    "claims_of": 238,
-   "claims_touched_by": {},
+   "claims_touched_by": {
+    ".github/workflows/check.yml": 5
+   },
    "does_not_establish": "Every commit on main since the attested release is read: a claim is touched when one changed its entry, the document that carries it, a file that holds one of its witnesses or one its mutants change. What those files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
   }
  }
