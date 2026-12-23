@@ -45,10 +45,12 @@ class LivingProjectionTests(unittest.TestCase):
         dr = living["main_drift"]
         self.assertIn("does_not_establish", dr)
         self.assertIsNotNone(dr["main_head"])
-        # A shallow clone, as CI's is, does not hold the released commit: the distance is then unknown, and said so.
-        held = dr["release_commit"] and PS._git_output(ROOT, "cat-file", "-e", dr["release_commit"] + "^{commit}") is not None
-        self.assertEqual(dr["commits_ahead"] is not None, bool(held), dr)
-        if held:
+        # The distance is known where the history from the release to HEAD is whole. A shallow clone, as CI's is, may hold
+        # the released commit and still not what lies between, and a release may lie off HEAD's line: unknown, and said so.
+        known = (dr["release_commit"] and PS._git_output(ROOT, "rev-parse", "--is-shallow-repository") == "false"
+                 and PS._git_output(ROOT, "merge-base", "--is-ancestor", dr["release_commit"], "HEAD") is not None)
+        self.assertEqual(dr["commits_ahead"] is not None, bool(known), dr)
+        if known:
             self.assertGreaterEqual(dr["commits_ahead"], 0)
 
 
