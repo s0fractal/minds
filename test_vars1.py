@@ -10810,6 +10810,8 @@ class TestVars1Conformance(unittest.TestCase):
                 return MV.judge_portable(b)["refuted"]
             except MV.VarsError as e:
                 return str(e)
+            except Exception as e:  # noqa: BLE001 - a crash is an answer too, and never the one asked for
+                return repr(e)
         self.assertIs(judged(lambda b: None), True)
         for more in (2**31, 2**32, 2**33):              # the leaf is under a root of the true size alone
             self.assertIs(judged(lambda b: b.update(size=b["size"] + more)), False)
@@ -10822,6 +10824,36 @@ class TestVars1Conformance(unittest.TestCase):
             self.assertEqual(judged(lambda b: b["fraud"].update(proofs=proofs)), "fraud proofs must be a list of objects")
         self.assertIs(judged(lambda b: b["fraud"]["proofs"][0].update(where={})), False)
         self.assertIs(judged(lambda b: b["fraud"]["proofs"][0].update(id=[])), False)
+
+        # of several cells a frame lacks, the refusal names the one of the smallest id, not whichever a set gave first
+        for seed in range(400):
+            b = next((bs[0] for _, bs, _ in W.frame(seed)), {})
+            leaf = next((x for x in b.get("revindex", {}).get("leaves", []) if isinstance(x, dict) and x.get("key") == b.get("decision")), {})
+            judges = sorted({*(leaf.get("attests") or []), *(leaf.get("payload") or [])})
+            if len(judges) < 4 or "accepted" not in self._answer(MV.verify_frame_attestation, b):
+                continue
+            b["revindex"]["cells"] = [c for c in b["revindex"]["cells"] if hashlib.sha256(bytes.fromhex(c)).hexdigest() not in judges]
+            self.assertEqual(self._answer(MV.verify_frame_attestation, b), f"no cell {judges[0][:12]}")
+            rec.call("verify_frame_attestation", (b,), [], (), "without its judges")
+            break
+        else:
+            self.fail("no world with four judges")
+
+        # one history under one tip, told twice: in the same bytes; with a policy more; with its seals in another order
+        def told(rules, change=lambda w: None):
+            w = W.World("told")
+            w.fill(7, V.H_LENS_KERNEL)
+            wpol = min(w.pols)
+            change(w)
+            w.r = random.Random(1)
+            return w.projection(rules, wpol=wpol)
+        plain = told(V.H_LENS_KERNEL)
+        for change, rules, want in ((lambda w: None, V.H_LENS_KERNEL, "same"), (lambda w: None, V.H_LENS_KERNEL_V2, "same"),
+                                    (lambda w: w.pols.update({min(w.atoms): (1, [0])}), V.H_LENS_KERNEL_V2, "forked"),
+                                    (lambda w: w.seals.reverse(), V.H_LENS_KERNEL, "forked")):
+            for sides in ((plain, told(rules, change)), (told(rules, change), plain)):
+                self.assertEqual(MV.compare_projections(*sides)["relation"], want)
+                rec.call("compare_projections", sides, [], (), "told twice")
         said = W.ask(rec)
         self.assertEqual((said["answered"], said["differences"]), (len(rec.vectors), 0), json.dumps(said["first"], indent=1)[:3000])
 
@@ -10845,7 +10877,16 @@ class TestVars1Conformance(unittest.TestCase):
         # one key paired with two: a fork, and no commit is named that the inputs do not name
         for a, b in (([0, 1], [1, 0]), ([1, 0], [0, 1])):
             self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, a)}, 0), side({p: (1, [0, 1]), q: (1, b)}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0]), q: (1, [0])}, 0), side({p: (1, [1]), q: (1, [2])}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0]), q: (1, [1])}, 0), side({p: (1, [0]), q: (1, [0])}, 0)), ("forked", None))
         self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0])}, 0)), ("forked", None))
+
+    @staticmethod
+    def _answer(fn, *args):
+        try:
+            return fn(*args)
+        except (ValueError, KeyError, TypeError, AttributeError) as e:      # VarsError is a ValueError
+            return str(e)
 
     @staticmethod
     def _refutes(MV, b) -> bool:

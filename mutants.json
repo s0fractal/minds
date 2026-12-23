@@ -2644,7 +2644,7 @@
   "find": "(ka[\"encoding\"] == kb[\"encoding\"] and pa[\"input\"] != pb[\"input\"])",
   "replace": "False",
   "kills": [
-   "test_113_one_input_for_one_tip_byte_for_byte"
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
   ]
  },
  "m-extends-behind": {
@@ -5225,8 +5225,8 @@
  },
  "m-js-worlds-order": {
   "file": "verify/minds_verify.mjs",
-  "find": "todo = sortedStr(roots);",
-  "replace": "todo = [...roots];",
+  "find": "of sortedStr(direct)",
+  "replace": "of sortedStr(direct).reverse()",
   "kills": [
    "test_156_both_offline_verifiers_read_random_worlds_alike"
   ]

@@ -3162,7 +3162,8 @@
    "status": "tested",
    "witnesses": [
     "test:test_113_one_input_for_one_tip_byte_for_byte",
-    "test:test_122_two_tips_at_one_count_are_not_one_tip"
+    "test:test_122_two_tips_at_one_count_are_not_one_tip",
+    "test:test_156_both_offline_verifiers_read_random_worlds_alike"
    ],
    "mutants": [
     "m-history-tip",
