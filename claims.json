@@ -3132,12 +3132,38 @@
    ]
   },
   {
+   "id": "hist.contradict",
+   "quote": "Rosters that pair one key with two contradict each other: the two inputs are a fork, and no key of theirs is compared.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_156_both_offline_verifiers_read_random_worlds_alike"
+   ],
+   "mutants": [
+    "m-worlds-history-contradicts",
+    "m-worlds-history-two-to-one",
+    "m-js-worlds-history-contradicts"
+   ]
+  },
+  {
+   "id": "hist.either-first",
+   "quote": "How two inputs stand does not depend on which of them is named first.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_156_both_offline_verifiers_read_random_worlds_alike"
+   ],
+   "mutants": [
+    "m-worlds-history-extra-policy",
+    "m-js-worlds-history-extra-policy"
+   ]
+  },
+  {
    "id": "hist.tip",
    "quote": "At one commit count there is one tip, for that tip one input byte for byte, and for that input under its rules one output:",
    "status": "tested",
    "witnesses": [
     "test:test_113_one_input_for_one_tip_byte_for_byte",
-    "test:test_122_two_tips_at_one_count_are_not_one_tip"
+    "test:test_122_two_tips_at_one_count_are_not_one_tip",
+    "test:test_156_both_offline_verifiers_read_random_worlds_alike"
    ],
    "mutants": [
     "m-history-tip",
@@ -3310,6 +3336,23 @@
     "m-js-frame-local",
     "m-js-frame-epoch",
     "m-js-frame-withdrawal"
+   ]
+  },
+  {
+   "id": "assurance.verifiers-worlds",
+   "source": "ASSURANCE.md",
+   "quote": "The two offline verifiers answer random signed bundles, which no chain of ours made, in the same bytes",
+   "status": "tested",
+   "witnesses": [
+    "test:test_156_both_offline_verifiers_read_random_worlds_alike"
+   ],
+   "mutants": [
+    "m-worlds-size",
+    "m-worlds-flag",
+    "m-worlds-proofs",
+    "m-js-worlds-half",
+    "m-js-worlds-flag",
+    "m-js-worlds-order"
    ]
   },
   {

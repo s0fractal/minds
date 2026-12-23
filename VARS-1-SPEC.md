@@ -530,6 +530,8 @@ the cells of the other born below its commit count, with the same births, and
 exactly its seals made below that count, by
 the same keys; so two inputs of one chain always read as one history, and no honest witness is named.
 Cell order is no prefix and a key index shifts when a key joins, so keys are compared through the rosters both inputs hold.
+Rosters that pair one key with two contradict each other: the two inputs are a fork, and no key of theirs is compared.
+How two inputs stand does not depend on which of them is named first.
 At one commit count there is one tip, for that tip one input byte for byte, and for that input under its rules one output:
 two projections that differ in any of these are a fork too, whatever else they share.
 `minds_verify.py verify-equivocation A B` reads two bundles and nothing else, and exits 0 only when their histories fork and

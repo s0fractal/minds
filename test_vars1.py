@@ -142,6 +142,8 @@ class TestVars1Conformance(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.repo_path), "config", "user.email", "vars@test.local"], check=True)
         # no background gc: a detached `gc --auto` writing objects races the directory's removal (CI, test 77)
         subprocess.run(["git", "-C", str(self.repo_path), "config", "gc.auto", "0"], check=True)
+        # and none that gc.auto does not stop: git still starts `maintenance run --auto --detach` (test 18c, 2026-12-23)
+        subprocess.run(["git", "-C", str(self.repo_path), "config", "maintenance.auto", "false"], check=True)
         self.repo = KernelCheckedRepo(self.repo_path)
 
         # Deterministic Ed25519 keys for actors k1, k2, peerB
@@ -7498,7 +7500,7 @@ class TestVars1Conformance(unittest.TestCase):
         def side(name, witnesses, policy):
             path = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
             self.addCleanup(shutil.rmtree, path, True)
-            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
                 subprocess.run(["git", "-C", str(path), *args], check=True)
             repo = V.GitVarsRepo(path)
             ch = SmallChain(repo, "s", ("a", "b", "c"), 1, 1, V.H_LENS_KERNEL_V2)
@@ -7742,7 +7744,7 @@ class TestVars1Conformance(unittest.TestCase):
         # one scope and one roster are one chain to this check, begun twice or not: a key on both is named
         other = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
         self.addCleanup(shutil.rmtree, other, True)
-        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
             subprocess.run(["git", "-C", str(other), *args], check=True)
         mc.init(other, sk)
         again = V.GitVarsRepo(other)
@@ -7789,7 +7791,7 @@ class TestVars1Conformance(unittest.TestCase):
             """Two sides of one genesis in two repositories: `moves` runs on a chain after a common commit."""
             path = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
             self.addCleanup(shutil.rmtree, path, True)
-            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+            for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
                 subprocess.run(["git", "-C", str(path), *args], check=True)
             ch = SmallChain(V.GitVarsRepo(path), "s", ("a", "b", "c"), 1, 1, V.H_LENS_KERNEL_V2)
             at: dict[bytes, bytes] = {}
@@ -7835,7 +7837,7 @@ class TestVars1Conformance(unittest.TestCase):
         # a key joins whose bytes sort before the others': every key index shifts, and it is still one history
         path = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
         self.addCleanup(shutil.rmtree, path, True)
-        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+        for args in (("init", "-q"), ("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
             subprocess.run(["git", "-C", str(path), *args], check=True)
         low, *high = sorted(("a", "b", "c"), key=lambda n: PK[n])
         ch = SmallChain(V.GitVarsRepo(path), "j", tuple(high), 1, 1, V.H_LENS_KERNEL_V2)
@@ -7983,7 +7985,7 @@ class TestVars1Conformance(unittest.TestCase):
             d = Path(tempfile.mkdtemp(dir=self.repo_path.parent))
             self.addCleanup(shutil.rmtree, d, True)
             subprocess.run(["git", "init", "-q", str(d)], check=True)
-            for args in (("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0")):
+            for args in (("config", "user.name", "x"), ("config", "user.email", "x@x"), ("config", "gc.auto", "0"), ("config", "maintenance.auto", "false")):
                 git(d, *args)
             git(d, "fetch", "-q", "--no-tags", str(origin), "+refs/vars/*:refs/vars/*")
             return d
@@ -10779,6 +10781,121 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(said.returncode, 0, said.stderr[-500:])
         for (f, want), got in zip(frames, json.loads(said.stdout), strict=True):
             self.assertEqual(got, want, f["decision"])
+
+    def test_156_both_offline_verifiers_read_random_worlds_alike(self) -> None:
+        """Bundles nobody's chain made (tools/verify_worlds.py), signed whole, with odd rosters, cells, numbers and
+        proofs among them: verify/minds_verify.py and verify/minds_verify.mjs answer each in the same bytes, and two histories
+        stand alike whichever is named first. Then what such worlds showed on 2026-12-23, each as a case of its own: a number
+        cut to 32 bits, a yes that is an empty list, a leaf that is no object, rosters that contradict each other."""
+        import importlib.util
+        import minds_verify as MV
+        spec = importlib.util.spec_from_file_location("verify_worlds", ROOT_DIR / "tools" / "verify_worlds.py")
+        W = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(W)
+        self.assertIsNotNone(shutil.which("node"), "the JavaScript verifier is asked under Node")
+        got = W.compare(0, 40)
+        self.assertGreater(got["answered"], 200)
+        self.assertEqual((got["differences"], got["turned"]), (0, 0), json.dumps([got["first"], got["odd"]], indent=1)[:3000])
+        vectors = json.loads((ROOT_DIR / "verify" / "vectors.json").read_text())["vectors"]
+        held = {v["source"] for v in vectors}
+        self.assertEqual({f"worlds: {k} {s}" for k, seeds in W.SEEDS.items() for s in seeds} - held, set(),
+                         "a chosen world is not in verify/vectors.json: export again")
+
+        # a proof that refutes a root, and the same proof with one member spoiled
+        seed = next(s for s in range(1000) for _, (b,), _ in W.fraud(s) if type(b.get("size")) is int and self._refutes(MV, b))
+        rec = W.recorder()
+        def judged(change):
+            b = W.fraud(seed)[0][1][0]
+            change(b)
+            rec.call("judge_portable", (b,), [], (), "spoiled")
+            try:
+                return MV.judge_portable(b)["refuted"]
+            except MV.VarsError as e:
+                return str(e)
+            except Exception as e:  # noqa: BLE001 - a crash is an answer too, and never the one asked for
+                return repr(e)
+        self.assertIs(judged(lambda b: None), True)
+        for more in (2**31, 2**32, 2**33):              # the leaf is under a root of the true size alone
+            self.assertIs(judged(lambda b: b.update(size=b["size"] + more)), False)
+        for size in (2**53, 2**64 + 1, -1, True):
+            self.assertIn("at most 2^53-1", judged(lambda b: b.update(size=size)))
+        for yes in ([], {}, 1, 0, None, "false"):
+            self.assertEqual(judged(lambda b: b["fraud"].update(omits=yes)), "fraud omits must be true or false")
+        self.assertEqual(judged(lambda b: b["fraud"].update(leaf="x")), "fraud leaf must be an object")
+        for proofs in ("x", [1], {}):
+            self.assertEqual(judged(lambda b: b["fraud"].update(proofs=proofs)), "fraud proofs must be a list of objects")
+        self.assertIs(judged(lambda b: b["fraud"]["proofs"][0].update(where={})), False)
+        self.assertIs(judged(lambda b: b["fraud"]["proofs"][0].update(id=[])), False)
+
+        # of several cells a frame lacks, the refusal names the one of the smallest id, not whichever a set gave first
+        for seed in range(400):
+            b = next((bs[0] for _, bs, _ in W.frame(seed)), {})
+            leaf = next((x for x in b.get("revindex", {}).get("leaves", []) if isinstance(x, dict) and x.get("key") == b.get("decision")), {})
+            judges = sorted({*(leaf.get("attests") or []), *(leaf.get("payload") or [])})
+            if len(judges) < 4 or "accepted" not in self._answer(MV.verify_frame_attestation, b):
+                continue
+            b["revindex"]["cells"] = [c for c in b["revindex"]["cells"] if hashlib.sha256(bytes.fromhex(c)).hexdigest() not in judges]
+            self.assertEqual(self._answer(MV.verify_frame_attestation, b), f"no cell {judges[0][:12]}")
+            rec.call("verify_frame_attestation", (b,), [], (), "without its judges")
+            break
+        else:
+            self.fail("no world with four judges")
+
+        # one history under one tip, told twice: in the same bytes; with a policy more; with its seals in another order
+        def told(rules, change=lambda w: None):
+            w = W.World("told")
+            w.fill(7, V.H_LENS_KERNEL)
+            wpol = min(w.pols)
+            change(w)
+            w.r = random.Random(1)
+            return w.projection(rules, wpol=wpol)
+        plain = told(V.H_LENS_KERNEL)
+        for change, rules, want in ((lambda w: None, V.H_LENS_KERNEL, "same"), (lambda w: None, V.H_LENS_KERNEL_V2, "same"),
+                                    (lambda w: w.pols.update({min(w.atoms): (1, [0])}), V.H_LENS_KERNEL_V2, "forked"),
+                                    (lambda w: w.seals.reverse(), V.H_LENS_KERNEL, "forked")):
+            for sides in ((plain, told(rules, change)), (told(rules, change), plain)):
+                self.assertEqual(MV.compare_projections(*sides)["relation"], want)
+                rec.call("compare_projections", sides, [], (), "told twice")
+        said = W.ask(rec)
+        self.assertEqual((said["answered"], said["differences"]), (len(rec.vectors), 0), json.dumps(said["first"], indent=1)[:3000])
+
+        # two histories, as facts: one cell, sealed at commit 1, and the rosters each side says it has
+        def side(pols, key, commits=2):
+            scope = {"id": b"s", "origin": 0, "schema": MV.H_SCHEMA["scope"], "birth": 0}
+            return {"commits": commits, "cells": [scope], "pols": pols, "seals": [(0, 0, key, 1)], "encoding": "v1"}
+        def stand(a, b):
+            back = MV.compare_histories(b, a)
+            there = MV.compare_histories(a, b)
+            self.assertEqual(there, (back[0] if back[0] in ("same", "forked") else {"extends": "behind", "behind": "extends"}[back[0]], back[1]))
+            return there
+        p, q = b"p", b"q"
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0, 1])}, 0)), ("same", None))
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [1, 2])}, 1)), ("same", None))   # a key joined: indices shift
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0, 1])}, 1)), ("forked", 1))    # another key's seal
+        # a policy one side lacks is a fork by itself, and does not hide at which commit the seals already part
+        self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, [0])}, 0), side({p: (1, [0, 1])}, 1)), ("forked", 1))
+        self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, [0])}, 0), side({p: (1, [0, 1])}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, [0])}, 0, 3), side({p: (1, [0, 1])}, 0)), ("behind", None))
+        # one key paired with two: a fork, and no commit is named that the inputs do not name
+        for a, b in (([0, 1], [1, 0]), ([1, 0], [0, 1])):
+            self.assertEqual(stand(side({p: (1, [0, 1]), q: (1, a)}, 0), side({p: (1, [0, 1]), q: (1, b)}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0]), q: (1, [0])}, 0), side({p: (1, [1]), q: (1, [2])}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0]), q: (1, [1])}, 0), side({p: (1, [0]), q: (1, [0])}, 0)), ("forked", None))
+        self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0])}, 0)), ("forked", None))
+
+    @staticmethod
+    def _answer(fn, *args):
+        try:
+            return fn(*args)
+        except (ValueError, KeyError, TypeError, AttributeError) as e:      # VarsError is a ValueError
+            return str(e)
+
+    @staticmethod
+    def _refutes(MV, b) -> bool:
+        try:
+            return MV.judge_portable(b)["refuted"]
+        except (MV.VarsError, ValueError, KeyError, TypeError):
+            return False
 
 
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")

@@ -1841,8 +1841,8 @@
  },
  "m-4a-twin-pending": {
   "file": "vars1.py",
-  "find": "                    if waiting is not None:\n                        raise VarsError(\"a new scope while a rotation waits (§4.1)\")",
-  "replace": "                    if False:\n                        raise VarsError(\"a new scope while a rotation waits (§4.1)\")",
+  "find": "                    if waiting is not None:\n                        raise VarsError(\"a new scope while a rotation waits (\u00a74.1)\")",
+  "replace": "                    if False:\n                        raise VarsError(\"a new scope while a rotation waits (\u00a74.1)\")",
   "kills": [
    "test_85_a_rotation_that_removes_keys_without_consent_waits"
   ]
@@ -2608,7 +2608,7 @@
  },
  "m-history-key-map": {
   "file": "verify/minds_verify.py",
-  "find": "    ss, sl = seals(short, to_long.get), seals(long_, lambda k: k if k in to_short else None)",
+  "find": "    ss, sl = seals(short, to_long.get), seals(long_, {y: y for y in to_long.values()}.get)",
   "replace": "    ss, sl = seals(short, lambda k: k), seals(long_, lambda k: k)",
   "kills": [
    "test_110_every_two_tips_of_the_live_chain_read_as_one_history",
@@ -2617,7 +2617,7 @@
  },
  "m-history-keys": {
   "file": "verify/minds_verify.py",
-  "find": "    ss, sl = seals(short, to_long.get), seals(long_, lambda k: k if k in to_short else None)",
+  "find": "    ss, sl = seals(short, to_long.get), seals(long_, {y: y for y in to_long.values()}.get)",
   "replace": "    ss, sl = seals(short, lambda k: None), seals(long_, lambda k: None)",
   "kills": [
    "test_112_a_fork_without_a_shared_key_names_no_one"
@@ -2644,7 +2644,7 @@
   "find": "(ka[\"encoding\"] == kb[\"encoding\"] and pa[\"input\"] != pb[\"input\"])",
   "replace": "False",
   "kills": [
-   "test_113_one_input_for_one_tip_byte_for_byte"
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
   ]
  },
  "m-extends-behind": {
@@ -5141,6 +5141,94 @@
   "replace": "      if (cur !== dId && !plain.has(c.h_schema)) why.add",
   "kills": [
    "test_155_on_random_histories_a_frame_accepts_only_what_the_lens_grounds"
+  ]
+ },
+ "m-worlds-history-contradicts": {
+  "file": "verify/minds_verify.py",
+  "find": "    to_long = dict(pairs) if one else {}\n",
+  "replace": "    to_long = dict(pairs)\n",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-worlds-history-extra-policy": {
+  "file": "verify/minds_verify.py",
+  "find": "        and (a[\"commits\"] != b[\"commits\"] or len(both) == len(long_[\"pols\"]))\n",
+  "replace": "        and True\n",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-worlds-history-two-to-one": {
+  "file": "verify/minds_verify.py",
+  "find": " == len({y for _, y in pairs})\n",
+  "replace": "\n",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-worlds-size": {
+  "file": "verify/minds_verify.py",
+  "find": "or not 0 <= v <= MAX_INT:",
+  "replace": "or v < 0:",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-worlds-flag": {
+  "file": "verify/minds_verify.py",
+  "find": "    omits = _flag(fraud[\"omits\"], \"fraud omits\")\n",
+  "replace": "    omits = bool(fraud[\"omits\"])\n",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-worlds-proofs": {
+  "file": "verify/minds_verify.py",
+  "find": " or not all(isinstance(p, dict) for p in fraud[\"proofs\"]):",
+  "replace": ":",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-js-worlds-history-contradicts": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  if (!one) toLong = toShort = new Map();\n",
+  "replace": "",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-js-worlds-history-extra-policy": {
+  "file": "verify/minds_verify.mjs",
+  "find": "    && (a.commits !== b.commits || both.length === long.pols.size);",
+  "replace": "    ;",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-js-worlds-half": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  const half = (x) => Math.floor(x / 2); ",
+  "replace": "  const half = (x) => x >> 1; ",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-js-worlds-flag": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  const omits = flag(getItem(fraud, \"omits\"), \"fraud omits\");\n",
+  "replace": "  const omits = Boolean(getItem(fraud, \"omits\"));\n",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-js-worlds-order": {
+  "file": "verify/minds_verify.mjs",
+  "find": "of sortedStr(direct)",
+  "replace": "of sortedStr(direct).reverse()",
+  "kills": [
+   "test_156_both_offline_verifiers_read_random_worlds_alike"
   ]
  }
 }

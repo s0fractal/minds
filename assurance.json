@@ -314,12 +314,17 @@
      ],
      [
       "The JavaScript verifier `verify/minds_verify.mjs`, which the release check page runs, answers every recorded offline input as `verify/minds_verify.py` does, byte for byte: the exit code, stdout and stderr of a command line, a call's result or its refusal's class and words",
-      "Tested, with mutants: 550 vectors, the inputs that the offline tests give the Python file, bundles spoiled as text and as seals, and the live chain's published bundles, each with the Python file's answer; equal under Node (and in Chromium when there were 516). Its SHA-256 and Ed25519 are the host's WebCrypto, behind the Python file's own filters",
+      "Tested, with mutants: 643 vectors, the inputs that the offline tests give the Python file, bundles spoiled as text and as seals, chosen random worlds, and the live chain's published bundles, each with the Python file's answer; equal under Node (and in Chromium when there were 516). Its SHA-256 and Ed25519 are the host's WebCrypto, behind the Python file's own filters",
       "`test_vars1.py` 134; `verify/vectors.json` (`tools/verify_vectors.py`)"
      ],
      [
-      "The JavaScript verifier agrees with the Python file beyond the recorded inputs",
-      "**Not established**: no vector reaches a foreign endorsement through an acceptance, a question cell, or a fork shown by seals alone, and mutants of those lines survive. Node's own Ed25519 refuses a small-order R or key and S ≥ L before the port's filters do, so no vector shows those filters on Node; other hosts are not measured",
+      "The two offline verifiers answer random signed bundles, which no chain of ours made, in the same bytes",
+      "Tested, with mutants: `tools/verify_worlds.py compare` found no difference in 28 000 worlds on 2026-12-23, after five it had found were repaired (a size cut to 32 bits, a yes that was an empty list, rosters that contradict each other, a leaf that is no object, a refusal that named whichever cell came first); CI asks 200 of them",
+      "`test_vars1.py` 156"
+     ],
+     [
+      "The JavaScript verifier agrees with the Python file on every input",
+      "**Not established**: of 984 small generated changes of the JavaScript file, 167 agree with every vector (389 of 978 before the random worlds were added); some change no answer, and the rest are of the words of a refusal, of text no bundle holds, or of lines no vector reaches. Node's own Ed25519 refuses a small-order R or key and S ≥ L before the port's filters do, so no vector shows those filters on Node; other hosts are not measured",
       "—"
      ],
      [

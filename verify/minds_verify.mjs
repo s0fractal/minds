@@ -1214,6 +1214,18 @@ const FRAME_PLAIN = ["axiom", "computation", "checkpoint", "cycle_witness", "ver
 
 const isPyInt = (v) => (typeof v === "number" && Number.isInteger(v)) || typeof v === "bigint";
 
+// a count of leaves: within 2^53-1, as every number of the protocol, so that no reader rounds or cuts it
+function sizeOf(v, what) {
+  if (!isPyInt(v) || v < 0 || v > Number.MAX_SAFE_INTEGER) throw new VarsError(`${what} must be a non-negative integer of at most 2^53-1`);
+  return Number(v);
+}
+
+// a yes or no is `true` or `false`: what else counts as yes differs between languages, an empty list first
+function flag(v, what) {
+  if (typeof v !== "boolean") throw new VarsError(`${what} must be true or false`);
+  return v;
+}
+
 const REVINDEX_SEAL_DOMAIN = ascii("REVINDEX");
 
 function hex32Bytes(text, what) {
@@ -1231,9 +1243,7 @@ function hex64Bytes(text, what) {
 }
 
 function revindexRootMessage(rootHex, size, tip) {
-  if (!isPyInt(size) || (typeof size === "bigint" ? size < 0n : size < 0)) {
-    throw new VarsError("revindex size must be a non-negative integer");
-  }
+  sizeOf(size, "revindex size");
   if (typeof tip !== "string" || tip.length !== 40) throw new VarsError("revindex tip must be a 40-hex commit id");
   const tipBytes = fromhex(tip);
   if (tipBytes.length !== 20) throw new VarsError("revindex tip must be a 40-hex commit id");
@@ -1253,20 +1263,19 @@ async function revindexLeafHash(key, entry) {
 }
 
 async function verifyRevindexPath(root, size, index, leaf, path) {
-  const sz = typeof size === "bigint" ? Number(size) : size;
-  const ix = typeof index === "bigint" ? Number(index) : index;
-  if (!isPyInt(index) || ix < 0 || ix >= sz) return false;
-  let fn = ix, sn = sz - 1, r = leaf;
+  if (!isPyInt(index) || index < 0 || index >= size) return false;
+  let fn = Number(index), sn = size - 1, r = leaf;
+  const half = (x) => Math.floor(x / 2);     // `>>` cuts a number to 32 bits
   for (const p of path) {
     if (p.length !== 32 || sn === 0) return false;
-    if ((fn & 1) || fn === sn) {
+    if (fn % 2 || fn === sn) {
       r = await sha256(concat(Uint8Array.of(0x01), p, r));
-      while ((fn & 1) === 0 && fn !== 0) { fn >>= 1; sn >>= 1; }
+      while (fn % 2 === 0 && fn !== 0) { fn = half(fn); sn = half(sn); }
     } else {
       r = await sha256(concat(Uint8Array.of(0x01), r, p));
     }
-    fn >>= 1;
-    sn >>= 1;
+    fn = half(fn);
+    sn = half(sn);
   }
   return sn === 0 && eq(r, root);
 }
@@ -1274,8 +1283,7 @@ async function verifyRevindexPath(root, size, index, leaf, path) {
 async function decodeRevindexFrame(part, decisionHex, grounded = false) {
   if (!isDict(part) || part.format !== REVINDEX_FORMAT) throw new VarsError("unknown revindex format");
   const rootBytes = hex32Bytes(part.root, "revindex root");
-  const size = part.size;
-  if (!isPyInt(size) || size < 0) throw new VarsError("revindex size must be a non-negative integer");
+  const size = sizeOf(part.size, "revindex size");
   const dHex = hx(hex32Bytes(decisionHex, "decision id"));
   const leaves = new Map();
   for (const lf of pyIter(getItem(part, "leaves"))) {
@@ -1334,15 +1342,15 @@ async function decodeRevindexFrame(part, decisionHex, grounded = false) {
   const judgesOf = (v) => {
     const direct = new Set([...leaf(v).attests, ...leaf(v).payload]);
     const named = new Set();
-    for (const w of direct) {
+    for (const w of sortedStr(direct)) {      // in the order of ids, as the Python file: what is missing first is one answer
       const wc = cell(w);
       if (wc.h_schema === H_SCHEMA.verdict && wc.slots[0] !== EMPTY) named.add(wc.slots[0]);
     }
-    const nmList = [...named].flatMap((n) => leaf(n).named);
+    const nmList = sortedStr(named).flatMap((n) => leaf(n).named);
     return [new Set([...direct, ...nmList]), new Set([...named].filter((n) => cells.has(n)))];
   };
   const down = (roots) => {
-    const out = new Set(roots), todo = [...roots];
+    const out = new Set(roots), todo = sortedStr(roots);
     while (todo.length) {
       for (const r of hv(cell(todo.pop()).h_relies)) {
         if (!out.has(r)) { out.add(r); todo.push(r); }
@@ -1358,7 +1366,7 @@ async function decodeRevindexFrame(part, decisionHex, grounded = false) {
   const ev = new Set([dHex]);
   let read = down(new Set([dHex, ...judges, ...named]));
   while (grounded) {
-    const more = [...read].filter((v) => isEval(cell(v)) && !ev.has(v));
+    const more = sortedStr(read).filter((v) => isEval(cell(v)) && !ev.has(v));
     if (!more.length) break;
     for (const v of more) ev.add(v);
     for (const v of more) {
@@ -1368,17 +1376,17 @@ async function decodeRevindexFrame(part, decisionHex, grounded = false) {
     }
     read = down(new Set([...read, ...judges, ...named]));
   }
-  const guard = new Set(read), todo = [...read];
+  const guard = new Set(read), todo = sortedStr(read);
   while (todo.length) {
     const x = todo.pop();
-    for (const y of [...into(x), ...hv(cell(x).h_supersedes)]) {
+    for (const y of sortedStr([...into(x), ...hv(cell(x).h_supersedes)])) {
       if (!guard.has(y)) { guard.add(y); todo.push(y); }
     }
   }
-  const sources = new Set([...guard].flatMap((x) => [...into(x)]));
-  const latching = new Set([...guard].filter((x) => [META, H_SCHEMA.acceptance, H_SCHEMA.scope].includes(cell(x).h_schema)));
+  const sources = new Set(sortedStr(guard).flatMap((x) => [...into(x)]));
+  const latching = new Set(sortedStr(guard).filter((x) => [META, H_SCHEMA.acceptance, H_SCHEMA.scope].includes(cell(x).h_schema)));
   const watch = new Set([...judges, ...sources, ...latching]);
-  const onWatch = new Set([...watch].flatMap((w) => leaf(w).seals));
+  const onWatch = new Set(sortedStr(watch).flatMap((w) => leaf(w).seals));
   for (const s of onWatch) {
     if (!seals.has(s)) throw new VarsError("a seal on a watched cell is not in the revindex frame");
   }
@@ -1386,7 +1394,7 @@ async function decodeRevindexFrame(part, decisionHex, grounded = false) {
     decision: dHex,
     grounded: Boolean(grounded),
     root: hx(rootBytes),
-    size: typeof size === "bigint" ? Number(size) : size,
+    size,
     read: sortedStr(read),
     guard: sortedStr(guard),
     judges: sortedStr(judges),
@@ -1414,7 +1422,7 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
   const rulesId = hx(hex32Bytes(bundle.rules, "frame rules"));
   const revPart = getItem(bundle, "revindex");
   if (!isDict(revPart) || revPart.tip !== tip) throw new VarsError("revindex tip disagrees with frame attestation tip");
-  const [rev, ctx] = await decodeRevindexFrame(revPart, getItem(bundle, "decision"), Boolean(bundle.grounded));
+  const [rev, ctx] = await decodeRevindexFrame(revPart, getItem(bundle, "decision"), flag(has(bundle, "grounded") ? bundle.grounded : false, "frame grounded"));
   const { d: dId, leaves, cells, atoms, seals } = ctx;
   for (const ah of pyIter(getItem(bundle, "extra_atoms"))) {
     const raw = fromhex(ah);
@@ -1611,7 +1619,7 @@ async function verifyGitObject(tip, proof) {
     throw new PyError("ValueError", "the commit is not the tip");
   }
   const h = proof.id;
-  if (typeof h !== "string" || h.length !== 64 || !has(WHERE, proof.where)) {
+  if (typeof h !== "string" || h.length !== 64 || typeof proof.where !== "string" || !has(WHERE, proof.where)) {
     throw new PyError("ValueError", "git object proof id or kind is malformed");
   }
   const trees = pyIter(getItem(proof, "trees")).map(fromhex);
@@ -1642,13 +1650,15 @@ export async function judgePortable(bundle) {
   if (typeof tip !== "string" || tip.length !== 40) throw new VarsError("fraud proof tip must be a 40-hex commit id");
   fromhex(tip);
   const rootBytes = hex32Bytes(bundle.root, "fraud proof root");
-  const size = bundle.size;
-  if (!isPyInt(size) || size < 0) throw new VarsError("fraud proof size must be a non-negative integer");
+  const size = sizeOf(bundle.size, "fraud proof size");
   const fraud = getItem(bundle, "fraud");
   if (!isDict(fraud)) throw new VarsError("fraud payload must be an object");
   const lf = getItem(fraud, "leaf"), k = getItem(fraud, "kind"), oidBytes = hex32Bytes(fraud.id, "fraud object id");
-  if (!REVINDEX_KINDS.includes(k)) throw new VarsError(`unknown revindex kind: ${k}`);
-  const omits = Boolean(getItem(fraud, "omits"));
+  if (!REVINDEX_KINDS.includes(k)) throw new VarsError(typeof k === "string" ? `unknown revindex kind: ${k}` : "a revindex kind is a string");
+  const omits = flag(getItem(fraud, "omits"), "fraud omits");
+  if (!isDict(lf)) throw new VarsError("fraud leaf must be an object");
+  const proofs = getItem(fraud, "proofs");
+  if (!Array.isArray(proofs) || !proofs.every(isDict)) throw new VarsError("fraud proofs must be a list of objects");
   const keyBytes = hex32Bytes(lf.key, "fraud leaf key");
   const keyHex = hx(keyBytes), oidHex = hx(oidBytes);
   const entryBytes = {}, entryHex = {};
@@ -1666,8 +1676,9 @@ export async function judgePortable(bundle) {
   if (await verifyRevindexPath(rootBytes, size, lf.index, await revindexLeafHash(keyBytes, entryBytes), path)) {
     try {
       const shown = new Map();
-      for (const p of pyIter(getItem(fraud, "proofs"))) {
-        shown.set(`${p.where}|${p.id}`, await verifyGitObject(tip, p));
+      for (const p of proofs) {
+        const obj = await verifyGitObject(tip, p);      // refuses a proof whose `where` or `id` is no string
+        shown.set(`${p.where}|${p.id}`, obj);
       }
       const where = k === "seals" ? "seal" : "cell";
       if (shown.has(`${where}|${oidHex}`)) {
@@ -1697,7 +1708,7 @@ export async function judgePortable(bundle) {
     format: FRAUD_PROOF_FORMAT,
     tip,
     root: hx(rootBytes),
-    size: typeof size === "bigint" ? Number(size) : size,
+    size,
     kind: k,
     id: oidHex,
     omits,
@@ -1724,18 +1735,20 @@ function compareHistories(a, b) {
   const [short, long] = a.commits <= b.commits ? [a, b] : [b, a];
   const n = short.commits;
   const cells = (ki) => new Set(ki.cells.filter((c) => c.birth < n).map((c) => `${c.id},${c.birth}`));
-  const toLong = new Map();
-  let consistent = [...short.pols.keys()].every((p) => long.pols.has(p));
-  for (const [p, [thr, ks]] of short.pols) {
-    if (!long.pols.has(p)) continue;
-    const [lt, lks] = long.pols.get(p);
-    consistent = consistent && lt === thr && lks.length === ks.length;
-    for (let j = 0; j < Math.min(ks.length, lks.length); j++) {
-      if (!toLong.has(ks[j])) toLong.set(ks[j], lks[j]);
-      consistent = consistent && toLong.get(ks[j]) === lks[j];
+  const both = [...short.pols].filter(([p]) => long.pols.has(p)).map(([p, mine]) => [mine, long.pols.get(p)]);
+  // rosters that pair one key with two contradict each other: a fork, and then no key is compared
+  let toLong = new Map(), toShort = new Map(), one = true;
+  for (const [[, ks], [, lks]] of both) {
+    one = one && ks.length === lks.length;
+    for (let j = 0; one && j < ks.length; j++) {
+      one = (toLong.get(ks[j]) ?? lks[j]) === lks[j] && (toShort.get(lks[j]) ?? ks[j]) === ks[j];
+      toLong.set(ks[j], lks[j]);
+      toShort.set(lks[j], ks[j]);
     }
   }
-  const toShort = new Map([...toLong].map(([x, y]) => [y, x]));
+  if (!one) toLong = toShort = new Map();
+  const consistent = one && both.every(([[thr], [lt]]) => thr === lt) && both.length === short.pols.size
+    && (a.commits !== b.commits || both.length === long.pols.size);
   const seals = (ki, keyOf) => {
     const ids = ki.cells.map((c) => c.id);
     const counter = new Map();

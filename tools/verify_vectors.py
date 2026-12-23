@@ -8,7 +8,7 @@
 verifier: every command line of minds_verify.py with the files it read (the real bundles of those tests and every
 mutation they make), and every call of verify_projection, verify_attestation and compare_projections. It adds
 SPOILED: the raw bytes of one real bundle spoiled in ways a JSON reader or a hex reader can be read differently
-(read_bundle's refusals and Python's own words for them), and, with `--live DIR`, the published bundles of the live
+(read_bundle's refusals and Python's own words for them), the random worlds tools/verify_worlds.py chose, and, with `--live DIR`, the published bundles of the live
 chain in DIR (`index.json` names them). Then each vector is answered by this checkout's minds_verify.py, in this
 process, in one environment (Node on PATH, no NODE_OPTIONS): a command line's exit code, stdout and stderr; a call's
 result as `json.dumps(result, indent=2, sort_keys=True)`, or its exception's class and words. The answers are the
@@ -115,7 +115,7 @@ class Recorder:
 
 
 def _record_tests(rec: Recorder) -> None:
-    sys.path[:0] = [str(ROOT)]
+    sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
     import vars1 as V
     import minds_verify as MV
     import test_vars1 as T
@@ -285,6 +285,14 @@ def _forged(bundle: dict) -> list:
     return out
 
 
+def _worlds(rec: Recorder) -> None:
+    """The random worlds that see a small change of the JavaScript file no other vector sees (tools/verify_worlds.py)."""
+    import verify_worlds as W
+    for kind, seeds in W.SEEDS.items():
+        for seed in seeds:
+            W.record(rec, kind, seed)
+
+
 def _live(rec: Recorder, folder: Path) -> None:
     """The published bundles of the live chain (an index.json and the files it names), as a reader fetches them."""
     index = json.loads((folder / "index.json").read_text())
@@ -389,6 +397,7 @@ def main(argv: list) -> int:
         rec = Recorder()
         _record_tests(rec)
         _spoiled(rec)
+        _worlds(rec)
         if len(argv) == 3:
             _live(rec, Path(argv[2]))
         for v in rec.vectors:
@@ -396,7 +405,7 @@ def main(argv: list) -> int:
         used = {h for v in rec.vectors for h in [*v.get("files", {}).values(), *v.get("bundles", []), *v.get("kernels", []),
                                                   *([v["input"]] if "input" in v else [])]}
         doc = {"format": FORMAT,
-               "about": "Inputs the offline tests gave verify/minds_verify.py, spoiled bundles and the live bundles, "
+               "about": "Inputs the offline tests gave verify/minds_verify.py, spoiled bundles, random worlds and the live bundles, "
                         "with that file's answers (tools/verify_vectors.py). verify/minds_verify.mjs must answer the same bytes.",
                "tests": list(OFFLINE_TESTS),
                "blobs": {h: _blob_text(rec.blobs[h]) for h in sorted(used)},
