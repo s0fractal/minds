@@ -201,6 +201,30 @@ Written by the author of this file, with nothing timed.
 | A11 | the prototype's own signatures are enough here | adopting a Warrant schema for this run |
 | A12 | CPU time on one machine is the cost that decides | ATP, whose saving is known, or bytes, whose sign is known |
 
+## Amendments
+
+**2026-12-24, before the freeze, with the harness.** Seen when this was written: the gates and the controls on histories
+whose seeds begin with `control-`. Nothing was timed, and no measure of those histories was read. No threshold, arm, gate
+or measure changes.
+
+- **K6, repaired like K1 and K2. The prototype could not reach a false conclusion.** It left `K I` out as an atom known
+  everywhere, but Book I knows only I, K and S, so `sigma_resume` stopped every false term with `BLOCKED_REFERENCE`. Every
+  task of the arms is true, so only the row "a leaf's value, against the chain" of G3 meets it: C refused by accident, where
+  the row says that nothing catches the lie. `spore.py` now fetches `K I` like any other atom (test 15 of `test_spore.py`). This adds
+  one 66-byte atom to what every agent fetches; a true task never demands it, so it lowers H2's share a little.
+- **How the text is read where it leaves a choice:**
+  - *Tasks.* An `and` of more than two folds from the right. "The order of their ids" is that of the names on the chain,
+    numbers as numbers (K2 before K10). The wide task's subject has `*` in place of a cell id.
+  - *Clock.* C's executor, with its own key and the store in memory, is made before the clock starts, in every arm. One process
+    runs one (history, arm) over all its tasks, each with an empty store. The splits at a quarter and three quarters are
+    two more arms of the same shuffle.
+  - *G3.* What changes the package is tried in S and V; what changes the store or a leaf, in R as well.
+  - *Intervals.* Percentiles 2.5 and 97.5 of the resampled means; ratios have a geometric mean, H4's difference an arithmetic one. H2
+    and H3 are ratios of sums over a history's decision tasks; H3 counts the whole package of S, the task included.
+  - *Freeze.* The last merge into `main` that changed `experiments/spores/` outside `run/` and `REPORT.md`, so that a void run can
+    repeat from a new one. The runner also compares `verify/minds_verify.py` (the signatures being timed) and
+    `kernel/run.mjs`.
+
 ## Deviations
 
 Any departure from this file is reported in `REPORT.md` beside it as a deviation, with its reason.
