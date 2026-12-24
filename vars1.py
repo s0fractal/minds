@@ -2676,7 +2676,8 @@ class GitVarsRepo:
         verdict; no commit of its own does more, and one commit of everything at once reaches each. Its `exact` is false
         where an edge already points into the frame, where the frame holds a foreign cell, a question, a computation or a
         live INVALID verdict (attacking it could give a key back), or where the roster holds a key the admission policy
-        does not."""
+        does not. A foreign cell this scope does not accept and none of its keys has sealed, now or under an earlier
+        roster, is read by neither `exact`: whoever wrote it moves nothing here, so it takes no word from the table either."""
         lens = self.lens(scope, at=at)
         cells, atoms = lens["cells"], lens["atoms"]
         if (cid not in cells or parse_utf8(atoms[cells[cid].h_slot_name]).split("/", 1)[0] != scope
@@ -2712,6 +2713,12 @@ class GitVarsRepo:
             for kind, h in (("invalidates", c.h_invalidates), ("retires", c.h_retires), ("supersedes", c.h_supersedes)):
                 for u in hvec(h):
                     attackers.setdefault(u, []).append((w, kind))
+        origin = lambda u: parse_utf8(atoms[cells[u].h_slot_name]).split("/", 1)[0]
+        ours = {k for c in cells.values() if c.h_schema == H_SCHEMA["scope"]
+                and parse_utf8(atoms[c.h_slot_name]).split("/", 1)[0] == scope for h in c.slots[:2] for k in pol_keys(h)[1]}
+        sealed_by_us = {x.h_target for x in tree_seals.values() if x.actor_pubkey in ours}
+        stranger = lambda w: origin(w) != scope and not lens["accepted"].get(w) and w not in sealed_by_us
+        pointed = {u for u, ws in attackers.items() if not all(stranger(w) for w, _ in ws)}
         latched = self._evaluate_commit_chain(scope, self.commit_chain(tip))["latched_edge_auth"]
         backers: Dict[bytes, Set[bytes]] = {}  # the seals under the governing scope, on each cell
         for x in tree_seals.values():
@@ -2728,7 +2735,10 @@ class GitVarsRepo:
         def attack(co: Set[bytes], u: bytes) -> bool:
             if cells[u].h_schema == H_SCHEMA["scope"]:
                 return False  # a scope falls only to a rotation; see `rotation`
-            if co & adm[1] and any(latches(co, u, kind) for kind in ("invalidates", "retires", "supersedes")):
+            # a new cell needs a seal of an admission key, except an acceptance, which the acceptance keys file (§3 check 3):
+            # they can point one at an acceptance and need nobody else
+            files = co & adm[1] or cells[u].h_schema == H_SCHEMA["acceptance"]
+            if files and any(latches(co, u, kind) for kind in ("invalidates", "retires", "supersedes")):
                 return True
             for w, kind in attackers.get(u, []):  # an edge waiting for seals: the coalition's join those it has
                 if (w, u, kind) in latched or not lens["effective"].get(w, False):
@@ -2753,12 +2763,12 @@ class GitVarsRepo:
         live = bool(lens["active"].get(cid) and not lens["stale"].get(cid))
         reads = grounds(cid)
         judged = c.h_schema in (H_SCHEMA["contract"], H_SCHEMA["decision"])
-        verdicts = [w for w, x in cells.items() if judged and x.h_schema == H_SCHEMA["verdict"] and x.h_payload == cid]
+        verdicts = [w for w, x in cells.items() if judged and x.h_schema == H_SCHEMA["verdict"] and x.h_payload == cid
+                    and not stranger(w)]
         for w in verdicts:
             reads |= grounds(w)
-        origin = lambda u: parse_utf8(atoms[cells[u].h_slot_name]).split("/", 1)[0]
         other_quorum = (H_SCHEMA["contract"], H_SCHEMA["decision"], H_SCHEMA["question"], H_META_SCHEMA)
-        exact = not any(x in attackers or origin(x) != scope or (x != cid and cells[x].h_schema in other_quorum)
+        exact = not any(x in pointed or origin(x) != scope or (x != cid and cells[x].h_schema in other_quorum)
                         for x in reads)
 
         def lose_live(co: Set[bytes]) -> bool:
@@ -2816,7 +2826,7 @@ class GitVarsRepo:
         withdrawing = any(y.h_schema == H_SCHEMA["verdict"] and y.slots[1] == H_VERDICT_INVALID and y.h_payload in frame
                           and lens["active"].get(b) and not lens["stale"].get(b) for b, y in cells.items())
         exact_grounded = (not withdrawing and acc[1] <= adm[1]
-                          and not any(x in attackers or origin(x) != scope for x in frame)
+                          and not any(x in pointed or origin(x) != scope for x in frame)
                           and all(cells[x].h_schema in quorate and cells[x].slots[1] == H_EMPTY for x in frame if x in evs))
         fresh = sha256(b"minds.power.fresh-verdict")
 

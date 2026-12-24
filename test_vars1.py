@@ -11037,6 +11037,75 @@ class TestVars1Conformance(unittest.TestCase):
             mc.what_if(self.repo_path, None, [own], assume=[pks[0], pks[0]])
         self.assertEqual(repo.ref_commit("minds"), tip, "no ref moves")
 
+    def test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it(self) -> None:
+        """A key of the acceptance policy alone files acceptances (§3 check 3), so one of its own takes the acceptance a
+        decision rests on, and the decision with it: the table names it. What a key of no roster writes, an edge into the
+        decision or a verdict on it, changes no word of the table. A foreign cell that a key of the roster, now or
+        earlier, has sealed, or that this scope accepts, is no stranger's: then the table is not exact."""
+        import test_vars1_props as P
+        n = 0
+        for rules in (V.H_LENS_KERNEL, V.H_LENS_KERNEL_V2):
+            for kind in ("invalidates", "retires", "supersedes"):
+                n += 1
+                scope, at, put = f"only-acc{n}", dict(V.STD_SCHEMA_ATOMS), SmallChain.put
+                at[rules] = V.RULES_ATOMS[rules]
+                text = lambda s: put(at, V.atom_utf8(s))
+                pol = lambda *ks: put(at, V.atom_pol1(1, put(at, V.atom_hvec(sorted(PK[k] for k in ks)))))
+                s = V.Cell(V.H_SCHEMA["scope"], text(f"{scope}/SCOPE"), text(scope), slots=(pol("a", "b"), pol("p"), rules))
+                self.repo.admit_and_advance(scope, self.repo.build_candidate_commit(
+                    scope, at, [*V.STD_SCHEMAS.values(), s], [V.Seal.sign(SK["a"], s.id, s.id)]), expected_old=None)
+                ch = SmallChain.attach(self.repo, scope, s.id)
+
+                def go(cells, seals):  # seals: (key, cell, the scope it is sealed under)
+                    cand = self.repo.build_candidate_commit(
+                        scope, at, cells, [V.Seal.sign(SK[k], c.id, x.id) for k, c, x in seals], parent_commit=ch.tip)
+                    self.repo.admit_and_advance(scope, cand, expected_old=ch.tip)
+
+                table = lambda: {k: v for k, v in self.repo.power(scope, d.id).items() if k != "tip"}
+                peer = V.Cell(V.H_SCHEMA["scope"], text("peerB/SCOPE"), text("peerB"), slots=(pol("q", "b"), pol("q"), rules))
+                fact = V.Cell(V.H_SCHEMA["axiom"], text("peerB/x"), text("a fact"))
+                acceptance = lambda name, **kw: V.Cell(V.H_SCHEMA["acceptance"], text(f"{scope}/{name}"), fact.id,
+                                                       slots=(text("peerB"), peer.id), **kw)
+                acc = acceptance("acc")
+                d = ch.decision("d", at, V.H_EMPTY, relies=[acc.id], tier=V.H_OWNER)
+                v = ch.verdict("v", at, d.id, V.H_ATTESTED, "va")
+                go([peer, fact, acc, d, v], [("q", peer, peer), ("q", fact, peer), ("p", acc, s), ("a", d, s), ("a", v, s)])
+                before = table()
+                self.assertTrue(before["status"]["settled"] and before["status"]["grounded"] and before["exact"])
+                self.assertEqual(before["lose_settled"], sorted([[PK[k].hex()] for k in "abp"]))
+                self.assertEqual(sorted(before["grounded"]["lose"]), P.lean_cut_power(self.repo, scope, d.id)["lose"])
+                self.assertIn([PK["p"].hex()], before["grounded"]["lose"])
+
+                # a stranger's edge into the decision, and its verdict on it
+                edge = V.Cell(V.H_SCHEMA["axiom"], text("peerB/edge"), text("gone"), h_invalidates=put(at, V.atom_hvec([d.id])))
+                word = V.Cell(V.H_SCHEMA["verdict"], text("peerB/word"), d.id, h_attests=put(at, V.atom_hvec([d.id])),
+                              slots=(V.H_EMPTY, V.H_ATTESTED, text("q")))
+                go([edge], [("q", edge, peer)])
+                self.assertEqual(table(), before, "an edge nobody here sealed")
+                go([word], [("q", word, peer)])
+                self.assertEqual(table(), before, "a verdict nobody here sealed")
+                if kind == "invalidates":  # b's seal on the stranger's edge: now it waits for an acceptance alone
+                    go([], [("b", edge, s)])
+                    self.assertFalse(table()["exact"])
+                elif kind == "retires":  # the stranger's verdict accepted
+                    took = V.Cell(V.H_SCHEMA["acceptance"], text(f"{scope}/took"), word.id, slots=(text("peerB"), peer.id))
+                    go([took], [("p", took, s)])
+                    self.assertFalse(table()["exact"])
+                elif rules == V.H_LENS_KERNEL:  # b rotated out, a key of the peer's as well: its word there could be accepted
+                    s2 = V.Cell(V.H_SCHEMA["scope"], text(f"{scope}/SCOPE"), text("without b"), slots=(pol("a"), pol("p"), rules),
+                                h_supersedes=put(at, V.atom_hvec([s.id])), h_loss=text("b leaves"))
+                    go([s2], [("a", s2, s)])
+                    s = s2
+                    self.assertTrue(table()["exact"])
+                    go([], [("b", word, peer)])
+                    self.assertFalse(table()["exact"])
+
+                # p alone, through the gate
+                kw = {f"h_{kind}": put(at, V.atom_hvec([acc.id])), "h_loss": text("loss")}
+                over = acceptance("acc" if kind == "supersedes" else "acc2", **kw)
+                go([over], [("p", over, s)])
+                self.assertFalse(ch.lens()["settled"][d.id])
+
     @staticmethod
     def _answer(fn, *args):
         try:
