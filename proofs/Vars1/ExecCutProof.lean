@@ -348,9 +348,9 @@ theorem canAttackB_mono (F3 : Facts3) (M : CutMeta) (sbt : Array (List SealF))
   · simp [canAttackB, hs] at h
   · simp only [canAttackB, hs, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true, Bool.and_eq_true,
       List.any_eq_true] at h ⊢
-    rcases h with ⟨⟨k, hk1, hk2⟩, hl⟩ | ⟨p, hpm, hlat⟩
+    rcases h with ⟨hf, hl⟩ | ⟨p, hpm, hlat⟩
     · left
-      refine ⟨⟨k, hsub k hk1, hk2⟩, ?_⟩
+      refine ⟨hf.imp id (fun ⟨k, hk1, hk2⟩ => ⟨k, hsub k hk1, hk2⟩), ?_⟩
       rcases hl with (hl1 | hl2) | hl3
       · exact Or.inl (Or.inl (latchesB_mono F3 M hsub u .invalidates hl1))
       · exact Or.inl (Or.inr (latchesB_mono F3 M hsub u .retires hl2))

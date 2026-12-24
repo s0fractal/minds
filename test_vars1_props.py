@@ -44,6 +44,9 @@ checks:
   I18 `ExecLag.lean` (`vars1exec` LG) matches `vars1.py:lag` across seeded random two-scope `(alpha, beta)` histories
       (both v1 and v2): `drop-acceptance`, `invalidate-source-here`, `accept`, `cross-seal`, `out-of-reach`,
       multi-hop `pinned_by`, multi-hop `rests_here`, and historical `at` queries.
+  I19 a history written twice, once with cells, seals and scopes of keys no local scope names in the same commits
+      (`Stranger`): every status, the governing scope and every `power` table of its own cells read the same, and no
+      commit the gate took without them is refused with others in their place
 
 A second run writes sequences whose genesis names H_LENS_KERNEL_V2 and checks I0-I11 (I9 reads the v2 input's typed
 references and checks Passes 1–3 and Grounded via `vars1exec` against both `verify/minds_verify.py` and `vars1.py`; I10 runs the model's v2 fold, `proofs/Vars1/Fold2.lean`). The interpreter keeps the rotation delay of §4.1 latch 4a from the spec's words, so the oracles
@@ -101,6 +104,8 @@ SCOPE = "core"
 PEERS = ("peerB", "peerC")
 # K0..k2: local roster candidates, k3/k4: peer keys, k5: outsider (may enter via rotation). Rosters may overlap.
 SKS = [bytes([i + 1]) * 32 for i in range(6)]
+STRANGERS = [6, 7]  # I19's keys: no generated scope, local or a peer's, ever names them, and no other generator draws them
+SKS += [bytes([i]) * 32 for i in (201, 202)]
 PKS = [V.ed25519_pubkey(sk) for sk in SKS]
 LOCAL_KEYS = [0, 1, 2]
 
@@ -518,7 +523,7 @@ class Gen:
             pool = it.meta[fscope]["adm"]
         out = self.subset(pool)
         if self.r.random() < 0.05:
-            out = sorted(set(out) | {self.r.randrange(len(SKS))})
+            out = sorted(set(out) | {self.r.randrange(STRANGERS[0])})
         return out
 
     def handles(self, it: Interp, pred=lambda h, m: True) -> List[str]:
@@ -2595,6 +2600,82 @@ def is_known(inv: str, detail: str) -> bool:
     return any(inv == k and re.search(rx, detail) for k, rx in KNOWN_SIGNATURES)
 
 
+class Stranger:
+    """What keys no local scope names can add to a commit: scopes of their own under a peer's name or a new one, their seals
+    on cells of that origin, and cells whose edges, payloads and slots name anything the store or this commit holds."""
+
+    KINDS = ["axiom", "axiom", "verdict", "verdict", "verdict", "contract", "question", "acceptance", "schema", "checkpoint",
+             "computation"]
+
+    def __init__(self, rng: random.Random):
+        self.r, self.n, self.keys = rng, 0, STRANGERS
+
+    def h(self) -> str:
+        self.n += 1
+        return f"z{self.n}"
+
+    def ops(self, it: Interp, fresh: List[str]) -> List[dict]:
+        """`fresh`: the handles of the honest cells of this very commit."""
+        r, scopes = self.r, [h for h, m in it.meta.items() if m["kind"] == "scope"]
+        mine = [h for h in scopes if h[0] == "z"]
+        if not mine or r.random() < 0.2:
+            keys = r.choice([self.keys[:1], self.keys])
+            op = {"op": "fscope", "h": self.h(), "peer": r.choice([*PEERS, "zed"]), "keys": keys, "thr": 1, "signers": keys}
+            if r.random() < 0.15:
+                op["edges"] = {"supersedes": [r.choice(scopes)]}
+            return [op]
+        return [self.one(it, r.choice(mine), scopes, list(it.meta) + fresh) for _ in range(r.choice([1, 2, 3]))]
+
+    def one(self, it: Interp, fs: str, scopes: List[str], everything: List[str]) -> dict:
+        r, origin, keys = self.r, it.meta[fs]["origin"], it.meta[fs]["adm"]
+        of = lambda *kinds: [h for h, m in it.meta.items() if m["kind"] in kinds]  # noqa: E731
+        if r.random() < 0.25:
+            return {"op": "seal", "target": r.choice([h for h, m in it.meta.items() if m["origin"] == origin]),
+                    "key": r.choice(keys), "ctx": fs}
+        kind, h = r.choice(self.KINDS), self.h()
+        op = {"op": "cell", "h": h, "origin": origin, "kind": kind, "name": f"{origin}/{kind}.{h}", "ctx": fs,
+              "signers": [r.choice(keys)]}
+        same = [m["name"] for m in it.meta.values() if m["origin"] == origin and m["kind"] == kind]
+        if same and r.random() < 0.3:
+            op["name"] = r.choice(same)
+        judged, edges = of("contract", "question"), {}
+        for edge, p, pool in (("relies", 0.3, everything), ("attests", 0.5, judged), ("supersedes", 0.3, of(kind)),
+                              ("retires", 0.3, everything), ("invalidates", 0.4, everything)):
+            if pool and r.random() < p:
+                edges[edge] = r.sample(pool, min(len(pool), r.choice([1, 1, 2])))
+        if kind == "verdict":
+            op.update(target=r.choice(of("contract") or everything), code=r.choice(["ATTESTED", "INVALID"]),
+                      vid=r.choice(["sr", "other"]))
+            edges["attests"] = [op["target"]]
+            ckpts = of("checkpoint", "cycle_witness")
+            if ckpts and r.random() < 0.6:
+                op.update(ckpt=r.choice(ckpts), code=r.choice(["REPLAYED", "INVALID"]))
+                edges["relies"] = [op["ckpt"]]
+        elif kind in ("contract", "question"):
+            op.update(pol=r.choice([None, [1, self.keys[:1]], [1, [0]]]), tier=r.choice(["provisional", "owner"]), req=None,
+                      exp=r.choice(["EMPTY", "K", f"cell:{r.choice(everything)}"]))
+        elif kind == "acceptance":
+            op.update(target=r.choice(everything), fscope=r.choice(scopes), peer=origin)
+        elif kind == "checkpoint":
+            op["variant"] = r.choice(list(CKPT_VARIANTS))
+        elif kind == "computation":
+            op["comp"] = r.choice(["honest", "fake"])
+        op["edges"] = {} if kind == "schema" else edges
+        return op
+
+
+def readings(it: Interp, handles: Sequence[str]) -> Dict[str, object]:
+    """What a reader is told of the cells `handles` names: every status, the governing scope, every power table."""
+    lens = it.repo.lens(SCOPE)
+    out: Dict[str, object] = {k: sorted(h for h in handles if lens[k].get(it.ids[h])) for k in (*STATUS_KEYS, "grounded")}
+    out["scope"] = it.cur
+    for h in handles:
+        m = it.meta[h]
+        if m["origin"] == SCOPE and m["kind"] == "contract" and not m.get("req"):
+            out[f"power {h}"] = {k: v for k, v in it.repo.power(SCOPE, it.ids[h]).items() if k != "tip"}
+    return out
+
+
 class TestVars1Properties(unittest.TestCase):
     N_SEQS = int(os.environ.get("VARS1_PBT_SEQS", "36"))
     N_COMMITS = int(os.environ.get("VARS1_PBT_COMMITS", "10"))
@@ -2644,6 +2725,39 @@ class TestVars1Properties(unittest.TestCase):
             found += [f"{inv} at {commit[:10]}: {detail}" for inv, detail in lean_frame_delta_checks(repo, "minds", commit, frame_prev)]
         self.assertEqual(found, [])
         self.assertEqual(set(seen), {"v1", "v2"}, f"the live chain has epochs of both rules: {seen}")
+
+    def test_strangers_move_nothing(self) -> None:
+        """I19 on random histories under both rules. The strangers must have aimed at something: enough of their edges
+        and verdicts name cells of the scope itself."""
+        added, aimed, moved = 0, 0, []
+        for rules, seeds in ((V.H_LENS_KERNEL, 5), (V.H_LENS_KERNEL_V2, 7)):
+            for seed in range(self.SEED0 + 100, self.SEED0 + 100 + seeds):
+                gen, z = Gen(random.Random(seed), v2=V.KNOWN_RULES[rules] == "v2"), Stranger(random.Random(f"z{seed}"))
+                with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+                    alone, beside = Interp(Path(a), rules), Interp(Path(b), rules)
+                    for n in range(10):
+                        ops = gen.next_commit(alone) if n else gen.genesis()
+                        if not alone.exec_commit(ops):
+                            continue  # a stranger's scope of a peer's name can let in a peer's cell that waits for one
+                        fresh = [op["h"] for op in ops if op["op"] in ("cell", "fscope")]
+                        for tries in range(4):  # the gate refuses a commit whole: a badly shaped guest is drawn again
+                            guests = z.ops(beside, fresh) if n and tries < 3 else []
+                            if beside.exec_commit([*ops, *guests]):
+                                break
+                        else:
+                            moved.append(f"{V.KNOWN_RULES[rules]} seed {seed} commit {n}: refused, {beside.last_reject}")
+                            break
+                        added += len(guests)
+                        aimed += sum(beside.meta[h]["origin"] == SCOPE for op in guests
+                                     for h in sum(op.get("edges", {}).values(), []) if h in beside.meta)
+                        x, y = readings(alone, list(alone.ids)), readings(beside, list(alone.ids))
+                        moved += [f"{V.KNOWN_RULES[rules]} seed {seed} commit {n}: {k}: {x[k]} != {y[k]}" for k in x if x[k] != y[k]]
+                        if x != y:
+                            break
+                    moved += alone.crashes + beside.crashes
+        self.assertEqual(moved, [])
+        self.assertGreater(added, 60)
+        self.assertGreater(aimed, 30)
 
     def _explore(self, rules: bytes, n_seqs: int, n_commits: int) -> None:
         found: Dict[str, List[str]] = {}

@@ -2974,12 +2974,14 @@
   {
    "id": "assurance.power-table",
    "source": "ASSURANCE.md",
-   "quote": "`GitVarsRepo.power` (`minds_chain.py power CELL`) lists, for a local contract or decision without a computation, and refuses any other cell, the minimal coalitions of roster keys that lose it its liveness, lose it Settled or gain it Settled by commits of their own, with no rotation, and the admission quorum, which after the wait leaves the keys it removes no move, and does not reach a cell whose evaluator policy names keys it does not hold except through what that cell rests on and its verdicts. These rows read the cell's own quorum, not Grounded, which is the `grounded` row's: `exact` is false where something already points an edge at what the status reads, or where the status rests on another quorum",
+   "quote": "`GitVarsRepo.power` (`minds_chain.py power CELL`) lists, for a local contract or decision without a computation, and refuses any other cell, the minimal coalitions of roster keys that lose it its liveness, lose it Settled or gain it Settled by commits of their own, with no rotation, and the admission quorum, which after the wait leaves the keys it removes no move, and does not reach a cell whose evaluator policy names keys it does not hold except through what that cell rests on and its verdicts. These rows read the cell's own quorum, not Grounded, which is the `grounded` row's: `exact` is false where something already points an edge at what the status reads, or where the status rests on another quorum; a foreign cell that this scope does not accept and that none of its keys, now or earlier, has sealed changes no word of the table",
    "status": "tested",
    "witnesses": [
     "test:test_106_the_power_table_is_what_a_search_through_the_gate_finds",
     "test:test_107_what_the_admission_quorum_takes_after_the_wait",
-    "test:test_118_power_reads_settled_of_a_decision_and_says_where_it_is_not_exact"
+    "test:test_118_power_reads_settled_of_a_decision_and_says_where_it_is_not_exact",
+    "test:test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it",
+    "prop:I19"
    ],
    "mutants": [
     "m-power-evict",
@@ -2989,7 +2991,13 @@
     "m-power-refuse",
     "m-power-exact-attackers",
     "m-power-exact-quorums",
-    "m-power-backers"
+    "m-power-backers",
+    "m-power-only-accepts",
+    "m-power-stranger-edge",
+    "m-power-stranger-verdict",
+    "m-power-stranger-sealed",
+    "m-power-stranger-accepted",
+    "m-power-stranger-earlier"
    ]
   },
   {

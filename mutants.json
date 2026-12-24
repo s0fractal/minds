@@ -2721,7 +2721,7 @@
  },
  "m-power-exact-attackers": {
   "file": "vars1.py",
-  "find": "        exact = not any(x in attackers or origin(x) != scope or (x != cid and cells[x].h_schema in other_quorum)",
+  "find": "        exact = not any(x in pointed or origin(x) != scope or (x != cid and cells[x].h_schema in other_quorum)",
   "replace": "        exact = not any(origin(x) != scope or (x != cid and cells[x].h_schema in other_quorum)",
   "kills": [
    "test_118_power_reads_settled_of_a_decision_and_says_where_it_is_not_exact"
@@ -2729,8 +2729,8 @@
  },
  "m-power-exact-quorums": {
   "file": "vars1.py",
-  "find": "        exact = not any(x in attackers or origin(x) != scope or (x != cid and cells[x].h_schema in other_quorum)",
-  "replace": "        exact = not any(x in attackers or origin(x) != scope",
+  "find": "        exact = not any(x in pointed or origin(x) != scope or (x != cid and cells[x].h_schema in other_quorum)",
+  "replace": "        exact = not any(x in pointed or origin(x) != scope",
   "kills": [
    "test_118_power_reads_settled_of_a_decision_and_says_where_it_is_not_exact"
   ]
@@ -3287,6 +3287,55 @@
    "test_132_next_names_the_single_act_that_changes_the_most"
   ]
  },
+ "m-power-only-accepts": {
+  "file": "vars1.py",
+  "find": " or cells[u].h_schema == H_SCHEMA[\"acceptance\"]\n            if files",
+  "replace": "\n            if files",
+  "kills": [
+   "test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it"
+  ]
+ },
+ "m-power-stranger-edge": {
+  "file": "vars1.py",
+  "find": "if not all(stranger(w) for w, _ in ws)}",
+  "replace": "}",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_strangers_move_nothing",
+   "test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it"
+  ]
+ },
+ "m-power-stranger-verdict": {
+  "file": "vars1.py",
+  "find": "x.h_payload == cid\n                    and not stranger(w)]",
+  "replace": "x.h_payload == cid]",
+  "kills": [
+   "test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it"
+  ]
+ },
+ "m-power-stranger-sealed": {
+  "file": "vars1.py",
+  "find": " and w not in sealed_by_us\n",
+  "replace": "\n",
+  "kills": [
+   "test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it"
+  ]
+ },
+ "m-power-stranger-accepted": {
+  "file": "vars1.py",
+  "find": "origin(w) != scope and not lens[\"accepted\"].get(w) and w not",
+  "replace": "origin(w) != scope and w not",
+  "kills": [
+   "test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it"
+  ]
+ },
+ "m-power-stranger-earlier": {
+  "file": "vars1.py",
+  "find": "for h in c.slots[:2] for k in pol_keys(h)[1]}",
+  "replace": "for h in cells[s_id].slots[:2] for k in pol_keys(h)[1]}",
+  "kills": [
+   "test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it"
+  ]
+ },
  "m-power-grounded-attack": {
   "file": "vars1.py",
   "find": "            stay = {u: base[u] and not (u in frame and attack(co, u)) for u in order}",
@@ -3329,7 +3378,7 @@
  },
  "m-power-grounded-exact-edges": {
   "file": "vars1.py",
-  "find": "                          and not any(x in attackers or origin(x) != scope for x in frame)",
+  "find": "                          and not any(x in pointed or origin(x) != scope for x in frame)",
   "replace": "                          and not any(origin(x) != scope for x in frame)",
   "kills": [
    "test_133_power_over_grounded_is_the_strongest_blow_through_the_gate"

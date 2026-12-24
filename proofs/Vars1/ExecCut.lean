@@ -87,13 +87,15 @@ def waitEdgesOnGo (F3 : Facts3) (P : Array S1) :
 def waitEdgesOn (F3 : Facts3) (P : Array S1) : Array (List (Nat × Kind)) :=
   waitEdgesOnGo F3 P (List.range F3.base.n) (Array.replicate F3.base.n [])
 
-/-- Can coalition `co` attack cell `u` by a fresh cell (§3 check 3) or by sealing a waiting edge? -/
+/-- Can coalition `co` attack cell `u` by a fresh cell (§3 check 3) or by sealing a waiting edge? A fresh cell needs a
+seal of an admission key, except an acceptance cell, which the acceptance keys file: so on an acceptance cell they need
+nobody else. -/
 def canAttackB (F3 : Facts3) (M : CutMeta) (sealsByTarget : Array (List SealF))
     (waitArr : Array (List (Nat × Kind))) (co : List Nat) (u : Nat) : Bool :=
   if (F3.cell3 u).schema == .scope then false
   else
     let admKeys := polKeys F3.pols M.admPol
-    let fresh := co.any (fun k => admKeys.contains k) &&
+    let fresh := ((F3.cell3 u).schema == .acceptance || co.any (fun k => admKeys.contains k)) &&
       (latchesB F3 M co u .invalidates || latchesB F3 M co u .retires || latchesB F3 M co u .supersedes)
     let waiting := (geta waitArr u).any fun p =>
       latchesB F3 M (co ++ backersOn F3 sealsByTarget p.1) u p.2
