@@ -3660,6 +3660,419 @@
     "m-axioms-absent",
     "m-axioms-twice"
    ]
+  },
+  {
+   "id": "assurance.latches",
+   "source": "ASSURANCE.md",
+   "quote": "Latches only grow; a commit's latches depend only on seals under its own scope",
+   "status": "proved",
+   "witnesses": [
+    "lean:stateAt_mono",
+    "lean:step_epoch_binding"
+   ]
+  },
+  {
+   "id": "assurance.one-active",
+   "source": "ASSURANCE.md",
+   "quote": "At most one Active local binding per name; one Active local scope, the governing one",
+   "status": "proved",
+   "witnesses": [
+    "lean:unique_active_binding",
+    "lean:unique_active_scope"
+   ]
+  },
+  {
+   "id": "assurance.stale-lfp",
+   "source": "ASSURANCE.md",
+   "quote": "`Stale` is the least fixed point of a monotone operator, reached within `|cells|+1` rounds",
+   "status": "proved",
+   "witnesses": [
+    "lean:stale_fixed",
+    "lean:stale_least",
+    "lean:sweep_reaches_stale"
+   ]
+  },
+  {
+   "id": "assurance.executable-lens",
+   "source": "ASSURANCE.md",
+   "quote": "An executable Passes 1–2 equals the model",
+   "status": "proved",
+   "witnesses": [
+    "lean:pass1_correct",
+    "lean:stale_correct"
+   ]
+  },
+  {
+   "id": "assurance.kernel-bounded",
+   "source": "ASSURANCE.md",
+   "quote": "On every two-cell log in three families (a genesis scope plus: an axiom relying on it; an acceptance of it; a foreign scope no acceptance admits), with symbolic threshold, origin, birth and one extra seal, the kernel does not panic or overflow, and refuses with a known code or answers with status bits that obey §4.2 (effective = not invalidated; active ⇒ effective, accepted, not retired, not superseded; stale ⇒ active; local ⇒ accepted; flags 0/1; the governing scope is a local scope)",
+   "status": "bounded",
+   "witnesses": [
+    "kani:two_cells_axiom_relies",
+    "kani:two_cells_acceptance",
+    "kani:two_cells_foreign_scope"
+   ]
+  },
+  {
+   "id": "assurance.kernel-rebuild",
+   "source": "ASSURANCE.md",
+   "quote": "`kernel/lens.wasm` rebuilds from source to `H_LENS_KERNEL`",
+   "status": "tested",
+   "witnesses": [
+    "ci:Rebuild the rules kernel; it must hash to H_LENS_KERNEL"
+   ],
+   "mutants": [
+    "m-rules-hash"
+   ]
+  },
+  {
+   "id": "assurance.rules-change",
+   "source": "ASSURANCE.md",
+   "quote": "A rotation to other rules is admitted only with exactly one rules-change decision, sealed by the governing admission quorum, whose three computations the gate replays: (a) the new rules give every status and the governing scope the old rules give over the chain so far; (b) on a counterexample chain the gate admits, the new rules give the named status bit the value named right and the old rules do not; (c) no Authorized cell or authorized edge of the old rules is lost, on either log; the counterexample is named by its canonical commit id, so a moved or deleted ref, a hex-named one included, does not change what was admitted",
+   "status": "tested",
+   "witnesses": [
+    "test:test_47_rules_change_admits_a_rotation_whose_decision_replays",
+    "test:test_48_rules_change_needs_its_decision",
+    "test:test_49_rules_change_a_reproduces_the_history",
+    "test:test_50_rules_change_b_refutes_the_old_rules",
+    "test:test_51_rules_change_c_latches_only_grow",
+    "test:test_59_a_counterexample_is_named_by_its_full_commit_id"
+   ],
+   "mutants": [
+    "m-rc-needs-decision",
+    "m-rc-stray-decision",
+    "m-rc-rules",
+    "m-rc-basis",
+    "m-rc-quorum",
+    "m-rc-a-digest",
+    "m-rc-a-status",
+    "m-rc-b-digest",
+    "m-rc-b-old",
+    "m-rc-c-digest",
+    "m-rc-c-lost",
+    "m-rc-c-counterexample",
+    "m-rc-commit-id"
+   ]
+  },
+  {
+   "id": "assurance.commit-ids",
+   "source": "ASSURANCE.md",
+   "quote": "The gate, the chain reader and the release checks take commits only by canonical id in the repository's object format",
+   "status": "tested",
+   "witnesses": [
+    "test:test_60_the_gate_names_commits_by_canonical_id",
+    "test:test_61_release_checks_name_commits_by_canonical_id"
+   ],
+   "mutants": [
+    "m-chain-commit-id",
+    "m-release-commit-id"
+   ]
+  },
+  {
+   "id": "assurance.change-classes",
+   "source": "ASSURANCE.md",
+   "quote": "A rules change is admitted in one of four classes (AMENDMENTS.md), each with its own decision schema and evidence: a semantic correction as above; a resource hardening (on an input, under a budget of steps, the old rules exhaust it or trap and the new refuse with a resource code they declare); a validation tightening (the old give an output, the new refuse with a non-resource code); an implementation-equivalent change; the last three reproduce the chain so far byte for byte",
+   "status": "tested",
+   "witnesses": [
+    "test:test_62_a_resource_hardening_bounds_the_commit_count",
+    "test:test_64_a_resource_hardening_needs_each_piece",
+    "test:test_65_a_validation_tightening",
+    "test:test_66_an_implementation_equivalent_change"
+   ],
+   "mutants": [
+    "m-amend-class",
+    "m-amend-old-unbounded",
+    "m-amend-refutes",
+    "m-amend-tight-resource",
+    "m-amend-tight-output",
+    "m-amend-reproduce",
+    "m-amend-bytes",
+    "m-amend-same-encoding"
+   ]
+  },
+  {
+   "id": "assurance.run-results",
+   "source": "ASSURANCE.md",
+   "quote": "Refusal, budget exhaustion, a fault and an output are distinct results",
+   "status": "tested",
+   "witnesses": [
+    "test:test_62_a_resource_hardening_bounds_the_commit_count",
+    "test:test_71_a_trap_is_a_fault_not_exhaustion",
+    "test:test_74_a_metered_run_does_not_depend_on_earlier_runs"
+   ],
+   "mutants": [
+    "m-amend-exhausted-flag",
+    "m-amend-exhausted-read",
+    "m-amend-fault-read",
+    "m-amend-fault-gate",
+    "m-amend-fresh-instance"
+   ]
+  },
+  {
+   "id": "assurance.changes-kept",
+   "source": "ASSURANCE.md",
+   "quote": "(d) A rules change keeps every earlier one: each earlier counterexample gets the result its change established (a correction's bit by cell id; a hardening's or tightening's refusal within its budget)",
+   "status": "tested",
+   "witnesses": [
+    "test:test_67_earlier_counterexamples_stay_decided"
+   ],
+   "mutants": [
+    "m-amend-d-skip",
+    "m-amend-d-correction",
+    "m-amend-d-refusal"
+   ]
+  },
+  {
+   "id": "assurance.changes-kept-property",
+   "source": "ASSURANCE.md",
+   "quote": "(d) keeps the property an earlier change established, not its accidents: a hardening's or a tightening's input stays refused within its budget, with any code (Monday review 2026-10-28, F46)",
+   "status": "tested",
+   "witnesses": [
+    "test:test_67_earlier_counterexamples_stay_decided",
+    "test:test_92_a_later_change_keeps_an_earlier_refusal_not_its_code"
+   ],
+   "mutants": [
+    "m-amend-d-same-code",
+    "m-amend-d-budget"
+   ]
+  },
+  {
+   "id": "assurance.no-v1-reading",
+   "source": "ASSURANCE.md",
+   "quote": "A rotation from v2 to rules that read references as v1 does is refused; so is a rotation to v2 from a chain with a v1b epoch (v2 reads as v1 only cells born under `H_LENS_KERNEL`; Codex review r1 F1)",
+   "status": "tested",
+   "witnesses": [
+    "test:test_68_no_rotation_from_v2_to_rules_that_read_as_v1"
+   ],
+   "mutants": [
+    "m-amend-v1b-to-v2"
+   ]
+  },
+  {
+   "id": "assurance.v1b",
+   "source": "ASSURANCE.md",
+   "quote": "The v1b rules (`kernel/` with `commit-bound`, `H_LENS_KERNEL_V1B`) refuse an input claiming more commits than it has bytes (E-7)",
+   "status": "tested",
+   "witnesses": [
+    "test:test_58_release_checks_rebuild_every_rules_module",
+    "test:test_62_a_resource_hardening_bounds_the_commit_count",
+    "test:test_63_the_bound_refuses_a_chain_of_empty_commits"
+   ],
+   "mutants": [
+    "m-amend-twin-bound",
+    "m-amend-release-v1b"
+   ]
+  },
+  {
+   "id": "assurance.shadow-replay",
+   "source": "ASSURANCE.md",
+   "quote": "Before a rotation is recorded, every historical tip is replayed under its epoch's rules and the new rules, and every difference (commit, cell, bit, old, new) is listed; a hardening or an equivalent change is recorded only with none",
+   "status": "tested",
+   "witnesses": [
+    "test:test_70_a_rotation_is_recorded_only_after_its_shadow_replay",
+    "test:test_73_change_rules_returns_to_earlier_rules"
+   ],
+   "mutants": [
+    "m-amend-shadow-bits",
+    "m-amend-shadow-check",
+    "m-amend-shadow-accept",
+    "m-amend-decision-name"
+   ]
+  },
+  {
+   "id": "assurance.replay-changes",
+   "source": "ASSURANCE.md",
+   "quote": "A node holding the chain can replay a past rules change",
+   "status": "tested",
+   "witnesses": [
+    "test:test_69_a_fresh_clone_replays_a_past_rules_change"
+   ],
+   "mutants": [
+    "m-amend-evidence-ref",
+    "m-amend-evidence-missing",
+    "m-amend-evidence-history",
+    "m-amend-evidence-shallow"
+   ]
+  },
+  {
+   "id": "assurance.no-downgrade",
+   "source": "ASSURANCE.md",
+   "quote": "A rotation from v2 back to v1 is refused, with or without a decision",
+   "status": "differential",
+   "witnesses": [
+    "test:test_52_rules_never_rotate_back_to_v1",
+    "test:test_53_v1_releases_survive_a_rules_change"
+   ],
+   "mutants": [
+    "m-v2-downgrade"
+   ]
+  },
+  {
+   "id": "assurance.v2-rebuild",
+   "source": "ASSURANCE.md",
+   "quote": "`kernel2/lens2.wasm` rebuilds to `H_LENS_KERNEL_V2`",
+   "status": "tested",
+   "witnesses": [
+    "ci:Rebuild the v2 rules kernel; it must hash to H_LENS_KERNEL_V2",
+    "test:test_58_release_checks_rebuild_every_rules_module"
+   ],
+   "mutants": [
+    "m-f41-kernel2"
+   ]
+  },
+  {
+   "id": "assurance.v2-reading",
+   "source": "ASSURANCE.md",
+   "quote": "v2 reads a v1-born cell as v1 does, a v2-born cell by type, and checks the reference list it is given",
+   "status": "tested",
+   "witnesses": [
+    "test:test_54_rules_v2_keep_an_opaque_digest_opaque",
+    "test:test_55_rules_v2_read_references_by_type",
+    "test:test_56_rules_v2_kernel_checks_the_reference_list"
+   ],
+   "mutants": [
+    "m-v2-typed-refs",
+    "m-kernel2-refs",
+    "m-kernel2-v1"
+   ]
+  },
+  {
+   "id": "assurance.replayed",
+   "source": "ASSURANCE.md",
+   "quote": "`REPLAYED` means one advance from the root by `spent_total` reaches exactly the checkpoint's state",
+   "status": "proved",
+   "witnesses": [
+    "lean:verify_sound"
+   ]
+  },
+  {
+   "id": "assurance.replayed-book",
+   "source": "ASSURANCE.md",
+   "quote": "Same for Book I's evaluator",
+   "status": "proved",
+   "witnesses": [
+    "lean:book_verify_sound"
+   ]
+  },
+  {
+   "id": "assurance.settled-replay",
+   "source": "ASSURANCE.md",
+   "quote": "A Settled contract with `required_comp` has a full replay to the expected normal form, or, when it expects `H_CYCLE_PROVEN`, a cycle witness of its computation that `verify_cycle` proves",
+   "status": "proved",
+   "witnesses": [
+    "lean:settled_full_replay",
+    "prop:I4"
+   ]
+  },
+  {
+   "id": "assurance.cycle-means",
+   "source": "ASSURANCE.md",
+   "quote": "A cycle witness `checkCycle` accepts means: from the start, every number of actions fires and no budget reaches a normal form or a blocked reference; a normal form and an accepted cycle exclude each other",
+   "status": "proved",
+   "witnesses": [
+    "lean:cycle_proven_no_normal_form",
+    "lean:replayed_nf_excludes_cycle"
+   ]
+  },
+  {
+   "id": "assurance.cycle-settled",
+   "source": "ASSURANCE.md",
+   "quote": "A Settled contract or decision with `required_comp ≠ H_EMPTY` expecting `H_CYCLE_PROVEN` has a cycle witness of its own computation, which never reaches a normal form",
+   "status": "proved",
+   "witnesses": [
+    "lean:settled_cycle_no_normal_form"
+   ]
+  },
+  {
+   "id": "assurance.gate-cycle",
+   "source": "ASSURANCE.md",
+   "quote": "`sigma_resume.verify_cycle` gives `checkCycle`'s verdict, the gate's cycle check (`gate_cycle_witness`) gives `gateCycle`'s (a well-shaped witness whose entry is beyond the host ceiling is `NOT_ASSESSED`, not refused), and Pass 3 (`cycle_witness_answers`) counts a witness only when `checkCycle` proves it, for its own computation and `H_CYCLE_PROVEN`; the gate proves exactly what `checkCycle` proves (`gateCycle_proven_iff`)",
+   "status": "proved",
+   "witnesses": [
+    "lean:gateCycle_proven_iff",
+    "prop:I12",
+    "test:test_75_a_cycle_witness_is_checked_by_verify_cycle"
+   ],
+   "mutants": [
+    "m-cycle-verdict",
+    "m-cycle-not-assessed",
+    "m-cycle-pass3-comp",
+    "m-cycle-pass3-expected",
+    "m-cycle-entry-ceiling"
+   ]
+  },
+  {
+   "id": "assurance.cycle-bound",
+   "source": "ASSURANCE.md",
+   "quote": "The gate's own bound `1 ≤ cycle_actions ≤ cycle_cost`",
+   "status": "tested",
+   "witnesses": [
+    "test:test_75_a_cycle_witness_is_checked_by_verify_cycle",
+    "test:test_87_each_layer_of_a_layered_refusal_refuses_on_its_own"
+   ],
+   "mutants": [
+    "m-cycle-bound-gate",
+    "m-cycle-bound-low",
+    "m-cycle-bound-high"
+   ]
+  },
+  {
+   "id": "assurance.canonical-bytes",
+   "source": "ASSURANCE.md",
+   "quote": "Admitted bytes are canonical: one encoding per value, whole objects validated",
+   "status": "tested",
+   "witnesses": [
+    "test:test_29_gate_enforces_payloads_and_enumerations",
+    "test:test_32_gate_validates_whole_objects"
+   ],
+   "mutants": [
+    "m-env",
+    "m-state",
+    "m-node",
+    "m-root",
+    "m-ckpt-kind",
+    "m-field-type"
+   ]
+  },
+  {
+   "id": "assurance.offline-pass3",
+   "source": "ASSURANCE.md",
+   "quote": "An offline client's Pass 3 equals the lens's Settled",
+   "status": "differential",
+   "witnesses": [
+    "prop:I11",
+    "test:test_90_the_offline_verifier_reads_every_rules_identity_the_host_implements"
+   ],
+   "mutants": [
+    "m-props-v2-reading",
+    "m-offline-v2-refs"
+   ]
+  },
+  {
+   "id": "assurance.bundle-complete",
+   "source": "ASSURANCE.md",
+   "quote": "A bundle cannot hide a verdict or seal its projection's tip holds",
+   "status": "tested",
+   "witnesses": [
+    "test:test_17_attestation_evidence_is_complete_at_the_projection_tip",
+    "test:test_21_attestation_counts_what_the_lens_counts"
+   ],
+   "mutants": [
+    "m-bundle-omits"
+   ]
+  },
+  {
+   "id": "assurance.pinned-keys",
+   "source": "ASSURANCE.md",
+   "quote": "`verify-*` accepts only against keys the reader pinned",
+   "status": "tested",
+   "witnesses": [
+    "test:test_39_verify_needs_a_trust_anchor_the_reader_chose"
+   ],
+   "mutants": [
+    "m-verify-anchor",
+    "m-verify-pins"
+   ]
   }
  ],
  "informative": [
@@ -3679,39 +4092,9 @@
   "**Not Pass 3, not the statuses themselves.**"
  ],
  "unheld": [
-  "Latches only grow; a commit's latches depend only on seals under",
-  "At most one Active local binding per name; one Active local scope,",
-  "`Stale` is the least fixed point of a monotone operator, reached",
-  "An executable Passes 1–2 equals the model",
   "`kernel/lens.wasm` Passes 1–2 equal that executable",
   "`kernel/lens.wasm` fold equals the model's own compiled fold",
-  "On every two-cell log in three families (a genesis scope plus:",
   "The kernel does not panic, overflow or return an unknown code",
-  "`kernel/lens.wasm` rebuilds from source to `H_LENS_KERNEL`",
-  "A rotation to other rules is admitted only with exactly one rules-change",
-  "The gate, the chain reader and the release checks take commits",
-  "A rules change is admitted in one of four classes (AMENDMENTS.md),",
-  "Refusal, budget exhaustion, a fault and an output are distinct",
-  "(d) A rules change keeps every earlier one: each earlier counterexample",
-  "(d) keeps the property an earlier change established, not its",
-  "A rotation from v2 to rules that read references as v1 does is",
-  "The v1b rules (`kernel/` with `commit-bound`, `H_LENS_KERNEL_V1B`)",
-  "Before a rotation is recorded, every historical tip is replayed",
-  "A rules change whose point is a controlled refusal (a resource",
-  "A node holding the chain can replay a past rules change",
-  "A rotation from v2 back to v1 is refused, with or without a decision",
-  "`kernel2/lens2.wasm` rebuilds to `H_LENS_KERNEL_V2`",
-  "v2 reads a v1-born cell as v1 does, a v2-born cell by type, and",
-  "`REPLAYED` means one advance from the root by `spent_total` reaches",
-  "Same for Book I's evaluator",
-  "A Settled contract with `required_comp` has a full replay to",
-  "A cycle witness `checkCycle` accepts means: from the start, every",
-  "A Settled contract or decision with `required_comp ≠ H_EMPTY`",
-  "`sigma_resume.verify_cycle` gives `checkCycle`'s verdict, the",
-  "The gate's own bound `1 ≤ cycle_actions ≤ cycle_cost`",
-  "Admitted bytes are canonical: one encoding per value, whole objects",
-  "An offline client's Pass 3 equals the lens's Settled",
-  "A bundle cannot hide a verdict or seal its projection's tip holds",
-  "`verify-*` accepts only against keys the reader pinned"
+  "A rules change whose point is a controlled refusal (a resource"
  ]
 }
