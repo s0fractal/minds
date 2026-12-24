@@ -48,6 +48,8 @@ A hash-native graph of claims, computations and verdicts, stored in git, evaluat
 addressed units of metered computation ("spores") which fetch their dependencies on demand and say exactly what
 they checked and what they took on others' word, with separate responsibilities for minds and Warrant. It is design
 intent agreed with the owner, built first from the parts above; nothing in it is a claim of this repository.
+Its first experiment found no saving: on tasks of this size a handover costs twice what starting over does
+([experiments/spores/REPORT.md](experiments/spores/REPORT.md)).
 Unintegrated exploratory thesis studies live under [experiments/theses/](experiments/theses/), separate from the verified core.
 
 ## Self-governance
