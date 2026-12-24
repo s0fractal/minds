@@ -13,7 +13,9 @@ against an open obligation.
 | Non-manipulative compatibility (`D23..D25`) | `compatibility.py`, `test_compatibility.py` | `proofs/Vars1/Compatibility.lean` | `COMPATIBILITY.md` |
 
 The first experiment on spores is pre-registered in [../spores/PREREG.md](../spores/PREREG.md); its harness and one runner are
-beside it (`spore_run.py`), and the controls are in `test_spore_harness.py`.
+beside it (`spore_run.py`), and the controls are in `test_spore_harness.py`. It was run once, on 2026-12-24:
+every gate held, and going on from another agent's checkpoint cost twice the time of starting over
+([../spores/REPORT.md](../spores/REPORT.md)).
 
 All five `Test*` suites remain imported by `test_vars1.py`, so `python3 -m unittest test_vars1` runs them on every check:
 
