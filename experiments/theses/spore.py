@@ -523,14 +523,16 @@ class SporeExecutor:
         self,
         needed_hashes: Sequence[bytes],
         budget: Budget,
-    ) -> Tuple[Budget, int, int, List[str], List[str], Optional[str]]:
+    ) -> Tuple[Budget, int, int, List[str], List[str], List[str], Optional[str]]:
         """Recursively unfold only the atoms demanded by `needed_hashes` (AS-1).
 
-        Returns `(rem_budget, spent_fetches, bytes_fetched, fetched_hex, missing_hex, integrity_error)`."""
+        Returns `(rem_budget, spent_fetches, bytes_fetched, fetched_hex, reached_hex, missing_hex, integrity_error)`:
+        `reached_hex` names every atom whose bytes were checked here, held before or fetched now."""
         rem = budget
         spent_fetches = 0
         bytes_fetched = 0
         fetched: List[str] = []
+        reached: List[str] = []
         missing: List[str] = []
         seen: Set[bytes] = set()
         queue: deque[bytes] = deque(needed_hashes)
@@ -549,7 +551,7 @@ class SporeExecutor:
                     continue
                 if rem.fetches < 1:
                     missing.append(h.hex())
-                    return rem, spent_fetches, bytes_fetched, fetched, sorted(set(missing)), "FETCH_BUDGET_EXHAUSTED"
+                    return rem, spent_fetches, bytes_fetched, fetched, reached, sorted(set(missing)), "FETCH_BUDGET_EXHAUSTED"
                 rem = rem.spend(fetches=1)
                 spent_fetches += 1
                 got = self.remote_fetch(h)
@@ -557,20 +559,21 @@ class SporeExecutor:
                     missing.append(h.hex())
                     continue
                 if V.sha256(got) != h:
-                    return rem, spent_fetches, bytes_fetched, fetched, sorted(set(missing)), "INTEGRITY_FAILED"
+                    return rem, spent_fetches, bytes_fetched, fetched, reached, sorted(set(missing)), "INTEGRITY_FAILED"
                 self.local_atoms[h] = got
                 bytes_fetched += len(got)
                 fetched.append(h.hex())
                 data = got
             else:
                 if V.sha256(data) != h:
-                    return rem, spent_fetches, bytes_fetched, fetched, sorted(set(missing)), "INTEGRITY_FAILED"
+                    return rem, spent_fetches, bytes_fetched, fetched, reached, sorted(set(missing)), "INTEGRITY_FAILED"
 
+            reached.append(h.hex())
             for child_h in _book1_atom_refs(data):
                 if child_h not in seen:
                     queue.append(child_h)
 
-        return rem, spent_fetches, bytes_fetched, sorted(set(fetched)), sorted(set(missing)), None
+        return rem, spent_fetches, bytes_fetched, sorted(set(fetched)), sorted(reached), sorted(set(missing)), None
 
     def execute(
         self,
@@ -616,8 +619,9 @@ class SporeExecutor:
         demand = [bytes.fromhex(task.input_term_hash)]
         demand += [bytes.fromhex(h) for h in task.env_hashes]
         demand += [bytes.fromhex(h) for h in task.required_deps]
-        rem, spent_fetches, bytes_fetched, fetched_hex, missing_hex, fetch_err = self._fetch_needed(demand, budget)
-        deps_used = tuple(sorted(set(task.required_deps) | set(task.env_hashes) | {task.input_term_hash} | set(fetched_hex)))
+        rem, spent_fetches, bytes_fetched, fetched_hex, reached_hex, missing_hex, fetch_err = self._fetch_needed(demand, budget)
+        # Every atom reached, not only those fetched now: a counterexample to one already held must reach the result (AS-6)
+        deps_used = tuple(sorted(set(task.required_deps) | set(task.env_hashes) | {task.input_term_hash} | set(reached_hex)))
 
         if fetch_err == "INTEGRITY_FAILED":
             return self._refused_result(
@@ -702,6 +706,8 @@ class SporeExecutor:
             base_id = resume_from.checkpoint_id
             base_state = bytes.fromhex(resume_from.state_bytes_hex)
             prior_spent = int(base_doc.get("spent_total", 0))
+            # Credit the earlier executor left unspent stays in its own `remaining_budget`; this one pays from `rem` (AS-2)
+            base_doc["credit_total"] = prior_spent
         else:
             base_doc, base_id, base_state = SR.start(cid_hex, bytes.fromhex(task.input_term_hash))
             prior_spent = 0
