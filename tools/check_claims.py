@@ -8,8 +8,10 @@ the claim cell of exactly one claim-table row of assurance.json whose evidence c
 ASSURANCE.md must be exactly the rendering of assurance.json; every witness must exist; a claim
 that is tested or differential names at least one mutant that `tools/run_mutants.py` kills (or, for the witness
 spike's checker, `experiments/witness/test_witness.py --mutants`); every mutant named exists, and finds its line
-exactly once. Debt is listed, never failed: `assumed` (nothing here checks it) and `unburned` (a witness exists, but no
-mutant has shown that it bites). An unburned claim says why in `reason`, rendered into ASSURANCE.md's debt table; no other
+exactly once. A row of ASSURANCE.md that vouches is quoted by a claim or named in claims.json's `unheld`, so a claim that
+goes missing leaves its row unheld and red. Debt is listed, never failed: `assumed` (nothing here checks it) and `unburned` (a witness exists, but no
+mutant has shown that it bites), and `unheld` (a row of ASSURANCE.md that says proved, bounded, differential or tested
+while no claim quotes it, so nothing here ties its words to a witness). An unburned claim says why in `reason`, rendered into ASSURANCE.md's debt table; no other
 claim carries one. Exit 1 on any violation.
 
     python3 tools/check_claims.py            # check
@@ -110,6 +112,27 @@ def assurance_rows(doc: dict) -> list[tuple[str, str]]:
             and part["table"]["header"][0] == "Claim" for r in part["table"]["rows"]]
 
 
+VOUCHES = tuple(EVIDENCE_WORD[s] for s in ("proved", "bounded", "differential", "tested"))
+
+
+def unheld_problems(rows: list, claims: list, unheld: list) -> list[str]:
+    """Every row whose evidence cell opens with a word that vouches is quoted by a claim or by one entry of `unheld`,
+    never both and never neither; an entry names exactly one such row. `Not established` and `Assumed` vouch for nothing."""
+    errs, quotes = [], [norm(c["quote"]) for c in claims if c.get("source") == "ASSURANCE.md"]
+    vouching = [cell for cell, ev in rows if ev.startswith(VOUCHES)]
+    for cell in vouching:
+        claimed, listed = any(q in cell for q in quotes), any(norm(u) in cell for u in unheld)
+        if not claimed and not listed:
+            errs.append(f"ASSURANCE.md vouches for a row no claim holds; claim it, or name it in `unheld`: {cell[:80]!r}")
+        if claimed and listed:
+            errs.append(f"a claim holds this row, and `unheld` still names it: {cell[:80]!r}")
+    for u in unheld:
+        n = sum(norm(u) in cell for cell in vouching)
+        if n != 1 or not norm(u):
+            errs.append(f"`unheld` names {n} vouching rows of ASSURANCE.md, not one: {u[:80]!r}")
+    return errs
+
+
 def witness_place(w: str) -> tuple[str, str]:
     """(which files, the pattern of the line in one of them) that make witness `w`; ("", "") for a kind that is none."""
     kind, _, name = w.partition(":")
@@ -161,6 +184,8 @@ def main(argv: list[str]) -> int:
     if arg("--assurance", ROOT / "ASSURANCE.md").read_text() != rendered:
         errors.append("ASSURANCE.md is not the rendering of assurance.json (tools/check_claims.py --write-assurance)")
     sources = {"ASSURANCE.md": assurance_rows(assurance_doc)}
+    unheld = data.get("unheld", [])
+    errors += unheld_problems(sources["ASSURANCE.md"], claims, unheld)
 
     ids = [c["id"] for c in claims]
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
@@ -230,6 +255,7 @@ def main(argv: list[str]) -> int:
     for s in sorted(DEBT):
         ids = [c["id"] for c in claims if c["status"] == s]
         print(f"debt ({s}, {len(ids)}): {', '.join(ids) or 'none'}")
+    print(f"debt (unheld, {len(unheld)}): {'; '.join(u[:60] for u in unheld) or 'none'}")
     for e in errors:
         print("ERROR", e)
     return 1 if errors else 0

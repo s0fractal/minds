@@ -1576,6 +1576,30 @@
    "test_45_the_spec_is_a_projection_of_its_witnesses"
   ]
  },
+ "m-claims-unheld-row": {
+  "file": "tools/check_claims.py",
+  "find": "        if not claimed and not listed:",
+  "replace": "        if False:",
+  "kills": [
+   "test_45_the_spec_is_a_projection_of_its_witnesses"
+  ]
+ },
+ "m-claims-unheld-stale": {
+  "file": "tools/check_claims.py",
+  "find": "        if n != 1 or not norm(u):",
+  "replace": "        if False:",
+  "kills": [
+   "test_45_the_spec_is_a_projection_of_its_witnesses"
+  ]
+ },
+ "m-claims-unheld-held": {
+  "file": "tools/check_claims.py",
+  "find": "        if claimed and listed:",
+  "replace": "        if False:",
+  "kills": [
+   "test_45_the_spec_is_a_projection_of_its_witnesses"
+  ]
+ },
  "m-seal-signer-twin": {
   "file": "vars1.py",
   "find": "                        raise VarsError(\"Local seal signer not in active SCOPE policy\")",
@@ -3614,6 +3638,46 @@
   "replace": "            pass",
   "kills": [
    "experiments.decisions.test_profile.T.test_06_monoculture_separates_plurality_from_slack"
+  ]
+ },
+ "m-prof-idle-frames": {
+  "file": "experiments/decisions/profile.py",
+  "find": "FR.frame(T, g, grounded=True, without=idle)",
+  "replace": "FR.frame(T, g, grounded=True)",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_07_another_scopes_word_is_no_evidence"
+  ]
+ },
+ "m-prof-idle-loose": {
+  "file": "experiments/decisions/profile.py",
+  "find": " & {x.hex() for x in frames[g]} - {g.hex()})",
+  "replace": " - {g.hex()})",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_07_another_scopes_word_is_no_evidence"
+  ]
+ },
+ "m-prof-idle-accepted": {
+  "file": "experiments/decisions/profile.py",
+  "find": "if not T.is_local(x) and not T.lens[\"accepted\"].get(x)}",
+  "replace": "if not T.is_local(x)}",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_07_another_scopes_word_is_no_evidence"
+  ]
+ },
+ "m-prof-idle-attests": {
+  "file": "experiments/witness/frame.py",
+  "find": "for t in [] if judges_nothing else T.hv(c.h_attests):",
+  "replace": "for t in T.hv(c.h_attests):",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_07_another_scopes_word_is_no_evidence"
+  ]
+ },
+ "m-prof-idle-payload": {
+  "file": "experiments/witness/frame.py",
+  "find": " and not judges_nothing:",
+  "replace": ":",
+  "kills": [
+   "experiments.decisions.test_profile.T.test_07_another_scopes_word_is_no_evidence"
   ]
  },
  "m-js-bom": {

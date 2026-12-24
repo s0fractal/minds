@@ -493,6 +493,11 @@
       "`test_vars1.py` 45; `tools/check_claims.py`"
      ],
      [
+      "A row of ASSURANCE.md that vouches (proved, bounded, differential, tested) is quoted by a claim or named in `unheld` of claims.json, which lists it as debt; so a claim that goes missing, or a new row nobody holds to a witness, turns the check red",
+      "Tested, with mutants",
+      "`test_vars1.py` 45; `tools/check_claims.py`"
+     ],
+     [
       "Every normative character of a §0–§5 part is covered by the quotes it carries",
       "**Not established**: a part may say more than its carriers' quotes, as a block did before; block boundaries are now declared in spec.json, not inferred (closing Codex review of PR #4, round 9, F4), but what a part says beyond its quotes is held by nothing",
       "—"
@@ -862,8 +867,8 @@
      ],
      [
       "`experiments/decisions/profile.py` names, for a decision profile's goals at a tip, the tensions of five kinds (INCOMPLETENESS, CONTRADICTION, FRAGILITY, MONOCULTURE, UNREALIZED_POSSIBILITY) from each goal's frame alone, and lists silent every candidate reading whose objects touch no goal's frame",
-      "Tested, with mutants, against the lens and the gate: on one chain through the gate, a goal for each kind and one for none, with the trajectories that tell a missing fact from a missing criterion, the blast radius, the budget and a precedent that silences what it resolved; beside a hundred cells that touch two healthy goals, no tension and every background reading silent, and the gate finds no silent reading moving a goal; on the live chain at fd7b2f9, no tension under a minimum cut of one and all 49 decisions FRAGILITY under two (every one at margin 0); a precedent holds only while the policy, minimum cut and distinct-voice floor it was judged under are unchanged, MONOCULTURE separates voice plurality from withdrawal slack, and twenty ways to close a goal cost the eight shown. That a reading outside the frames changes nothing rests on `silence_outside_reads` and on `delta.dirty`'s link to `touches`, held by test 25 of `test_witness.py`; nineteen mutants",
-      "`experiments/decisions/test_profile.py` 01–06; `experiments/decisions/profile.py`; `proofs/Vars1/Silence.lean`"
+      "Tested, with mutants, against the lens and the gate: on one chain through the gate, a goal for each kind and one for none, with the trajectories that tell a missing fact from a missing criterion, the blast radius, the budget and a precedent that silences what it resolved; beside a hundred cells that touch two healthy goals, no tension and every background reading silent, and the gate finds no silent reading moving a goal; on the live chain at fd7b2f9, no tension under a minimum cut of one and all 49 decisions FRAGILITY under two (every one at margin 0); a precedent holds only while the policy, minimum cut and distinct-voice floor it was judged under are unchanged, MONOCULTURE separates voice plurality from withdrawal slack, and twenty ways to close a goal cost the eight shown; what a key outside the scope files, accepted by nobody here, moves no tension, its evidence, signature or blast radius (before 2026-12-24 its verdict on a goal entered the evidence, and a tension already resolved was asked again). That a reading outside the frames changes nothing rests on `silence_outside_reads` and on `delta.dirty`'s link to `touches`, held by test 25 of `test_witness.py`; nineteen mutants",
+      "`experiments/decisions/test_profile.py` 01–07; `experiments/decisions/profile.py`; `proofs/Vars1/Silence.lean`"
      ]
     ]
    }
