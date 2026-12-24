@@ -26,13 +26,15 @@ Zero `sorry`, zero `Classical.choice` — every theorem depends only on Lean cor
   `NOT_ASSESSED` + `PARTIAL(missing_hashes=[...])`; corrupted bytes fail immediately with `INTEGRITY_FAILED`.
 - **AS-2 (Bounded recursion & portable checkpoints):** `Budget(atp, fetches, spawns, depth)` enforces strict budget
   partitioning (`spawn_partition`) and emits signed, content-addressed `SporeCheckpoint`s on `ATP_EXHAUSTED` or
-  `MISSING_DEPENDENCY`, resumable by another agent without recomputing prior ATP steps.
+  `MISSING_DEPENDENCY`, resumable by another agent without recomputing prior ATP steps. Credit left unspent
+  stays with the executor that was granted it: the next one pays from its own budget.
 - **AS-3 (Separate identities):** `task_id` (independent of local budget), `execution_id`, `checkpoint_id`, and
   `result_id` are distinct canonical SHA-256 digests.
 - **AS-4 & AS-5 (6D partiality & no retelling inflation):** `PartialityVector` tracks `(integrity, authenticity,
   slice_completeness, execution, history_link, reliance)` separately; `receive_result` checks signature, `task_id`,
   `subject`, `rules_hash`, `trust_context`, and `trusted_executors`, always applying `retell()`.
-- **AS-6 (Counterexample-driven revision):** `revise_on_counterexample` computes the shortest causal path from a
+- **AS-6 (Counterexample-driven revision):** `deps_used` names every atom reached, held before or fetched now.
+  `revise_on_counterexample` computes the shortest causal path from a
   counterexample hash to `task_id` and emits an immutable `RevisionRecord(REASSESS_REQUIRED | UNAFFECTED)` while
   preserving the prior `SporeResult` as history.
 - **AS-8 (Pure metered computation only):** Only `book1/sigma-resume` with declared capabilities (`fetch_by_hash`,
@@ -47,13 +49,13 @@ Zero `sorry`, zero `Classical.choice` — every theorem depends only on Lean cor
 ```sh
 (cd proofs && lake build Vars1.Spore)
 .venv/bin/python -m unittest -v test_spore
-.venv/bin/python test_spore.py --mutants     # 12/12 curated mutants killed
+.venv/bin/python test_spore.py --mutants     # 14/14 curated mutants killed
 ```
 
 ## Limits (honest residual)
 
 - Transport (`remote_fetch`) is an abstract content-addressed callback here; HTTP/P2P wire framing and discovery are
   outside this module.
-- `test_spore.py` is imported into `test_vars1.py` so CI runs all 12 tests automatically; `spore.py` is not yet wired
+- `test_spore.py` is imported into `test_vars1.py` so CI runs all 14 tests automatically; `spore.py` is not yet wired
   into `claims.json` or `refs/vars/heads/minds` admission rules (it sits cleanly beside VARS-1 without altering any
   kernel hash or consensus rule).

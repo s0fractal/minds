@@ -389,6 +389,47 @@ class TestSpores(unittest.TestCase):
         rev = SP.revise_on_counterexample(parent_res, missing_dep.hex())
         self.assertEqual(rev.status, "REASSESS_REQUIRED")
 
+    def test_13_counterexample_reaches_a_dependency_already_held(self):
+        """AS-6: what a result rests on does not depend on which atoms the executor held before it began."""
+        root_h, atoms, chain = _build_nested_i_k(3)
+        task = SP.TaskSpec("held", V.H_LENS_KERNEL_V2.hex(), "book1/sigma-resume", root_h.hex(), ())
+        deps = []
+        for held in ({}, {chain[1]: atoms[chain[1]]}, atoms):
+            ex = SP.SporeExecutor(_seed(31), local_atoms=held, remote_fetch=atoms.get)
+            res, _ = ex.execute(task, SP.Budget(atp=100, fetches=10, spawns=0, depth=0))
+            self.assertEqual(res.outcome, "NORMAL_FORM")
+            self.assertEqual(res.spent_fetches, len(atoms) - len(held))
+            for h in chain:
+                self.assertEqual(SP.revise_on_counterexample(res, h.hex()).status, "REASSESS_REQUIRED")
+            deps.append(res.deps_used)
+        self.assertEqual(deps, [tuple(sorted(h.hex() for h in chain))] * 3)
+
+    def test_14_unspent_credit_is_not_granted_twice(self):
+        """AS-2: at every split of a task's cost, B's and C's budgets add up, and C's own budget bounds what C spends."""
+        root_h, atoms, _ = _build_nested_i_k(3)
+        task = SP.TaskSpec("split", V.H_LENS_KERNEL_V2.hex(), "book1/sigma-resume", root_h.hex(), ())
+        ex = SP.SporeExecutor(_seed(32), local_atoms=atoms)
+
+        def run(atp, ckpt=None):
+            return ex.execute(task, SP.Budget(atp=atp, fetches=0, spawns=0, depth=0), resume_from=ckpt)
+        total = run(100)[0].spent_atp
+        left = 0
+        for b in range(1, total):
+            res_b, ckpt_b = run(b)
+            self.assertEqual(res_b.outcome, "NOT_ASSESSED")
+            left += res_b.remaining_budget.atp > 0
+            need = total - res_b.spent_atp
+            # Exactly what is still owed finishes the task; one ATP less pauses it, whatever credit B left
+            res_c, ckpt_c = run(need, ckpt_b)
+            self.assertEqual((res_c.outcome, res_c.spent_atp, res_c.remaining_budget.atp), ("NORMAL_FORM", need, 0))
+            self.assertEqual(ckpt_c.sr_checkpoint["spent_total"], total)
+            res_s, ckpt_s = run(need - 1, ckpt_b)
+            self.assertEqual(res_s.partiality.stop_reason, "ATP_EXHAUSTED")
+            self.assertEqual(res_s.spent_atp + res_s.remaining_budget.atp, need - 1)
+            # A second handover still ends at the same total
+            self.assertEqual(run(total - ckpt_s.sr_checkpoint["spent_total"], ckpt_s)[0].outcome, "NORMAL_FORM")
+        self.assertGreater(left, 0)
+
 
 # ---------------------------------------------------------------- Curated Spore Mutants (--mutants)
 
@@ -409,6 +450,9 @@ MUTANTS = [
     ("SP-M11", "if result.executor_pub not in trusted_executors:", "if False:",
      "test_08_receive_result_refuses_context_substitution_and_bad_sig"),
     ("SP-M12", "if path is not None:", "if False:", "test_11_end_to_end_three_agent_handover_and_counterexample_revision"),
+    ("SP-M13", "{task.input_term_hash} | set(reached_hex)", "{task.input_term_hash} | set(fetched_hex)",
+     "test_13_counterexample_reaches_a_dependency_already_held"),
+    ("SP-M14", 'base_doc["credit_total"] = prior_spent', "pass", "test_14_unspent_credit_is_not_granted_twice"),
 ]
 
 

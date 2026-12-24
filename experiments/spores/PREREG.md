@@ -43,7 +43,8 @@ Read from the code, or run on toy terms of `test_spore.py`'s kind. The registere
 - **K5. A checkpoint and a result have no reader from bytes,** and a checkpoint does not name its trust context.
 
 K1 and K2 are defects, and testing for a known defect is no experiment. **They are repaired in `spore.py`, each with a
-test, in a pull request before the freeze.** K3 is left as it is and measured (H2). K4 is met by the harness, which names
+test, before the freeze** (done on 2026-12-24, in the commit after this file's first: tests 13 and 14 of
+`test_spore.py`; the two paragraphs above describe the prototype before it). K3 is left as it is and measured (H2). K4 is met by the harness, which names
 every leaf in `witnessed_deps`. The missing reader (K5) is a part of the harness. **[A1]**
 
 ## Tasks
