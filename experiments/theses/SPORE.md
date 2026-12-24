@@ -49,13 +49,13 @@ Zero `sorry`, zero `Classical.choice` — every theorem depends only on Lean cor
 ```sh
 (cd proofs && lake build Vars1.Spore)
 .venv/bin/python -m unittest -v test_spore
-.venv/bin/python test_spore.py --mutants     # 14/14 curated mutants killed
+.venv/bin/python test_spore.py --mutants     # 15/15 curated mutants killed
 ```
 
 ## Limits (honest residual)
 
 - Transport (`remote_fetch`) is an abstract content-addressed callback here; HTTP/P2P wire framing and discovery are
   outside this module.
-- `test_spore.py` is imported into `test_vars1.py` so CI runs all 14 tests automatically; `spore.py` is not yet wired
+- `test_spore.py` is imported into `test_vars1.py` so CI runs all 15 tests automatically; `spore.py` is not yet wired
   into `claims.json` or `refs/vars/heads/minds` admission rules (it sits cleanly beside VARS-1 without altering any
   kernel hash or consensus rule).

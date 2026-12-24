@@ -38,6 +38,10 @@ import vars1 as V  # noqa: E402
 
 SR = V.SR
 
+# What Book I reads without a store (its §5.1): I, K and S. `V.INTRINSIC_HASHES` is wider, and `sigma_resume` asks for the
+# rest of it by hash, `K I` included, so an executor fetches those as any other atom
+GENESIS_HASHES = frozenset(SR.G.GENESIS)
+
 SPORE_FORMAT = "minds.spore/1"
 CHECKPOINT_FORMAT = "minds.spore-checkpoint/1"
 RESULT_FORMAT = "minds.spore-result/1"
@@ -542,7 +546,7 @@ class SporeExecutor:
             if h in seen:
                 continue
             seen.add(h)
-            if h in V.INTRINSIC_HASHES:
+            if h in GENESIS_HASHES:
                 continue
             data = self.local_atoms.get(h)
             if data is None:
@@ -687,7 +691,7 @@ class SporeExecutor:
         seen_env: Set[bytes] = set()
         while q_env:
             eh = q_env.popleft()
-            if eh in seen_env or eh in V.INTRINSIC_HASHES:
+            if eh in seen_env or eh in GENESIS_HASHES:
                 continue
             seen_env.add(eh)
             if eh in self.local_atoms:

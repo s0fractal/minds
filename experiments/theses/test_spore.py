@@ -430,6 +430,28 @@ class TestSpores(unittest.TestCase):
             self.assertEqual(run(total - ckpt_s.sr_checkpoint["spent_total"], ckpt_s)[0].outcome, "NORMAL_FORM")
         self.assertGreater(left, 0)
 
+    def test_15_a_false_conclusion_is_reached(self):
+        """AS-1: `K I` (false) is no genesis atom of Book I. It is fetched like any other, and a term whose value it is
+        reaches it instead of stopping on a blocked reference."""
+        false, false_raw = _make_app(V.H_K, V.H_I)
+        self.assertEqual(false, V.H_FALSE)
+        for a, b in ((V.H_K, V.H_K), (V.H_K, false), (false, V.H_K), (false, false)):
+            atoms = {false: false_raw}  # and(a, b) = a b (K I)
+            ab, raw = _make_app(a, b)
+            atoms[ab] = raw
+            top, raw = _make_app(ab, false)
+            atoms[top] = raw
+            task = SP.TaskSpec("and", V.H_LENS_KERNEL_V2.hex(), "book1/sigma-resume", top.hex(), ())
+            budget = SP.Budget(atp=100, fetches=10, spawns=0, depth=0)
+            res, _ = SP.SporeExecutor(_seed(33), remote_fetch=atoms.get).execute(task, budget)
+            self.assertEqual((res.outcome, res.nf_term_hash),
+                             ("NORMAL_FORM", (V.H_K if a == b == V.H_K else false).hex()))
+            self.assertIn(false.hex(), res.deps_used)
+            del atoms[false]
+            res, _ = SP.SporeExecutor(_seed(33), remote_fetch=atoms.get).execute(task, budget)
+            self.assertEqual((res.partiality.stop_reason, res.partiality.missing_hashes),
+                             ("MISSING_DEPENDENCY", (false.hex(),)))
+
 
 # ---------------------------------------------------------------- Curated Spore Mutants (--mutants)
 
@@ -453,6 +475,8 @@ MUTANTS = [
     ("SP-M13", "{task.input_term_hash} | set(reached_hex)", "{task.input_term_hash} | set(fetched_hex)",
      "test_13_counterexample_reaches_a_dependency_already_held"),
     ("SP-M14", 'base_doc["credit_total"] = prior_spent', "pass", "test_14_unspent_credit_is_not_granted_twice"),
+    ("SP-M15", "GENESIS_HASHES = frozenset(SR.G.GENESIS)", "GENESIS_HASHES = V.INTRINSIC_HASHES",
+     "test_15_a_false_conclusion_is_reached"),
 ]
 
 

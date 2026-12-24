@@ -11055,11 +11055,15 @@ class TestVars1Conformance(unittest.TestCase):
 _THESES = str(Path(__file__).resolve().parent / "experiments" / "theses")
 if _THESES not in sys.path:
     sys.path.insert(0, _THESES)
+_SPORES = str(Path(__file__).resolve().parent / "experiments" / "spores")
+if _SPORES not in sys.path:
+    sys.path.append(_SPORES)
 _WITNESS = str(Path(__file__).resolve().parent / "experiments" / "witness")
 if _WITNESS not in sys.path:
     sys.path.append(_WITNESS)
 from test_living_projection import LivingProjectionTests  # noqa: E402, F401
 from test_spore import TestSpores  # noqa: E402, F401
+from test_spore_harness import TestSporeHarness  # noqa: E402, F401
 from test_coalition import TestCoalition  # noqa: E402, F401
 from test_identity import TestIdentity  # noqa: E402, F401
 from test_trajectory import TestTrajectory  # noqa: E402, F401

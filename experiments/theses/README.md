@@ -12,7 +12,8 @@ against an open obligation.
 | Safe trajectories & monotone semantic mass (`D22`, `D26`) | `trajectory.py`, `test_trajectory.py` | `proofs/Vars1/Trajectory.lean` | `TRAJECTORY.md` |
 | Non-manipulative compatibility (`D23..D25`) | `compatibility.py`, `test_compatibility.py` | `proofs/Vars1/Compatibility.lean` | `COMPATIBILITY.md` |
 
-The first experiment on spores is pre-registered, and not run, in [../spores/PREREG.md](../spores/PREREG.md).
+The first experiment on spores is pre-registered in [../spores/PREREG.md](../spores/PREREG.md); its harness and one runner are
+beside it (`spore_run.py`), and the controls are in `test_spore_harness.py`.
 
 All five `Test*` suites remain imported by `test_vars1.py`, so `python3 -m unittest test_vars1` runs them on every check:
 
