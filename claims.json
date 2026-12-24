@@ -3344,15 +3344,21 @@
    "quote": "The two offline verifiers answer random signed bundles, which no chain of ours made, in the same bytes",
    "status": "tested",
    "witnesses": [
-    "test:test_156_both_offline_verifiers_read_random_worlds_alike"
+    "test:test_156_both_offline_verifiers_read_random_worlds_alike",
+    "test:test_134_the_browser_verifier_answers_as_this_file_does"
    ],
    "mutants": [
     "m-worlds-size",
     "m-worlds-flag",
     "m-worlds-proofs",
+    "m-worlds-leaf",
+    "m-worlds-order",
     "m-js-worlds-half",
     "m-js-worlds-flag",
-    "m-js-worlds-order"
+    "m-js-worlds-order",
+    "m-js-worlds-leaf",
+    "m-js-worlds-proofs",
+    "m-js-worlds-size"
    ]
   },
   {

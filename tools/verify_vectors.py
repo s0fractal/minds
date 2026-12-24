@@ -291,6 +291,8 @@ def _worlds(rec: Recorder) -> None:
     for kind, seeds in W.SEEDS.items():
         for seed in seeds:
             W.record(rec, kind, seed)
+    for name, fn, bundles in W.repaired():      # each repaired difference, whether or not a chosen world shows it
+        rec.call(fn, bundles, [], (), f"repaired: {name}")
 
 
 def _live(rec: Recorder, folder: Path) -> None:

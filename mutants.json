@@ -5191,6 +5191,22 @@
    "test_156_both_offline_verifiers_read_random_worlds_alike"
   ]
  },
+ "m-worlds-leaf": {
+  "file": "verify/minds_verify.py",
+  "find": "    if not isinstance(lf, dict):\n        raise VarsError(\"fraud leaf must be an object\")\n",
+  "replace": "",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-worlds-order": {
+  "file": "verify/minds_verify.py",
+  "find": "for w in sorted(direct):",
+  "replace": "for w in sorted(direct, reverse=True):",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
  "m-js-worlds-history-contradicts": {
   "file": "verify/minds_verify.mjs",
   "find": "  if (!one) toLong = toShort = new Map();\n",
@@ -5205,6 +5221,30 @@
   "replace": "    ;",
   "kills": [
    "test_156_both_offline_verifiers_read_random_worlds_alike"
+  ]
+ },
+ "m-js-worlds-leaf": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  if (!isDict(lf)) throw new VarsError(\"fraud leaf must be an object\");\n",
+  "replace": "",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-worlds-proofs": {
+  "file": "verify/minds_verify.mjs",
+  "find": "!Array.isArray(proofs) || !proofs.every(isDict)",
+  "replace": "false",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-worlds-size": {
+  "file": "verify/minds_verify.mjs",
+  "find": "v < 0 || v > Number.MAX_SAFE_INTEGER",
+  "replace": "v < 0",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
   ]
  },
  "m-js-worlds-half": {
