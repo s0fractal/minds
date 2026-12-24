@@ -590,6 +590,50 @@ def fraud(seed) -> list:
 KINDS = {"attestation": attestation, "history": history, "input": moved, "frame": frame, "fraud": fraud}
 
 
+def repaired() -> list:
+    """What random worlds showed on 2026-12-23, a case of its own for each: [(name, function, bundles)]. Before the repair the two files
+    answered it differently, or the Python file crashed on it. (A fifth difference, of rosters that contradict each
+    other, is the world `history 399` of SEEDS.)"""
+    def lies(b) -> bool:
+        try:
+            return type(b.get("size")) is int and MV.judge_portable(b)["refuted"]
+        except (ValueError, KeyError, TypeError):
+            return False
+    seed = next(s for s in range(1000) if lies(fraud(s)[0][1][0]))
+    out = []
+
+    def spoiled(name, change) -> None:
+        b = fraud(seed)[0][1][0]
+        change(b)
+        out.append((name, "judge_portable", (b,)))
+    for more in (32, 33):
+        spoiled(f"a size larger by 2^{more}", lambda b: b.update(size=b["size"] + 2**more))
+    spoiled("omits is an empty list", lambda b: b["fraud"].update(omits=[]))
+    for name, leaf in (("text", "x"), ("a list", []), ("null", None)):
+        spoiled(f"a leaf that is {name}", lambda b: b["fraud"].update(leaf=leaf))
+    for name, proofs in (("text", "x"), ("a list of numbers", [1]), ("an object", {})):
+        spoiled(f"proofs that are {name}", lambda b: b["fraud"].update(proofs=proofs))
+
+    # a frame that lacks every cell its decision's judges are: the refusal names the smallest id. The payload names a
+    # smaller one than attests does, so an order of finding is not the order of ids
+    for s in range(4000):
+        for _, (b,), _ in frame(s)[:1]:
+            leaves = b.get("revindex", {}).get("leaves", []) if isinstance(b.get("revindex"), dict) else []
+            leaf = next((x for x in leaves if isinstance(x, dict) and x.get("key") == b.get("decision")), {})
+            attests, payload = leaf.get("attests") or [], leaf.get("payload") or []
+            if not attests or not payload or min(payload) >= min(attests):
+                continue
+            try:
+                MV.verify_frame_attestation(b)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            gone = {*attests, *payload}
+            b["revindex"]["cells"] = [c for c in b["revindex"]["cells"] if hashlib.sha256(bytes.fromhex(c)).hexdigest() not in gone]
+            out.append(("a frame without its judges", "verify_frame_attestation", (b,)))
+            return out
+    raise AssertionError("no world whose payload names the smallest judge")
+
+
 def record(rec, kind: str, seed: int) -> None:
     """Give one world to a tools/verify_vectors.py Recorder."""
     for fn, what, arg in KINDS[kind](seed):

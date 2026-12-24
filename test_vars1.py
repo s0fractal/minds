@@ -10800,6 +10800,12 @@ class TestVars1Conformance(unittest.TestCase):
         held = {v["source"] for v in vectors}
         self.assertEqual({f"worlds: {k} {s}" for k, seeds in W.SEEDS.items() for s in seeds} - held, set(),
                          "a chosen world is not in verify/vectors.json: export again")
+        kept = W.recorder()
+        for name, fn, bundles in W.repaired():
+            kept.call(fn, bundles, [], (), f"repaired: {name}")
+        asked = lambda v: json.dumps({k: x for k, x in v.items() if k != "answer"}, sort_keys=True)  # noqa: E731
+        self.assertEqual({asked(v) for v in kept.vectors} - {asked(v) for v in vectors}, set(),
+                         "a repaired difference is not in verify/vectors.json: export again")
 
         # a proof that refutes a root, and the same proof with one member spoiled
         seed = next(s for s in range(1000) for _, (b,), _ in W.fraud(s) if type(b.get("size")) is int and self._refutes(MV, b))
