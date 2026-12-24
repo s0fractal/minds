@@ -2,17 +2,17 @@
  "format": "minds.published-bundles@1",
  "about": "The latest release of s0fractal/minds and the projection that covers it, as published by tools/publish_site.py. The names and the roster are the publisher's word: pin the keys you trust.",
  "chain": "refs/vars/heads/minds",
- "chain_tip": "a2eb5c3e37f029e713d18ace73d922d30d618cca",
- "published": "2026-12-23T18:50:23Z",
+ "chain_tip": "7ea60153027c73c0efbbc4ce0c0e9db51ede7151",
+ "published": "2026-12-24T14:31:51Z",
  "projection": {
-  "id": "0ebb891678a826a7bbf08f6e287ee82a8ac40dc54b74565973287976c746b60b",
-  "tip": "4a02539034c012e6d3d28aadb8285bce7f635cb4",
+  "id": "9a3df2206474ad6043c0577201a70ac5ab47c9a1a0be45d741a046623a692b41",
+  "tip": "a2eb5c3e37f029e713d18ace73d922d30d618cca",
   "witnesses": [
    "1593c6d191e50a64b5f3982a3053d8703992fa64052395a0c70188cff648d0e4",
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
-  "file": "bundles/projection-0ebb891678a826a7bbf08f6e287ee82a8ac40dc54b74565973287976c746b60b.json",
-  "sha256": "c118f8e637e150c2fa7fa10d87eb9bc3378bb361ccdc6c555a2f419a873ff934"
+  "file": "bundles/projection-9a3df2206474ad6043c0577201a70ac5ab47c9a1a0be45d741a046623a692b41.json",
+  "sha256": "0b9dafc2b8e6f7d2f3164c75cdda6581ae44f9dfd181fac688213f2da721ad91"
  },
  "attestation": {
   "decision": "7083aa8766678f631366204634be33c9e30aa8e1186bdf1a08536b949a111ef6",
@@ -22,16 +22,16 @@
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
   "file": "bundles/attestation-7083aa8766678f631366204634be33c9e30aa8e1186bdf1a08536b949a111ef6.json",
-  "sha256": "ec70b82b69c577992e40fe868f7539efe9338f7a60676bcc7d44714e64102a20"
+  "sha256": "5e6c98e6bf417c0794e315f6d0c981e49a6121a60831165e2361aae77b397fdf"
  },
  "frame_attestation": {
   "decision": "7083aa8766678f631366204634be33c9e30aa8e1186bdf1a08536b949a111ef6",
-  "revindex_root": "f38216460c805c3a7c5f0a55f0eaa62cec046df82973eabb023bf387cbc46530",
-  "revindex_size": 1385,
+  "revindex_root": "f2369325b834a80ccc33051b9d104fa67169e924e270a0eaf8ad8770b81be220",
+  "revindex_size": 1386,
   "root_signed": false,
   "bytes": 63334,
   "file": "bundles/frame-7083aa8766678f631366204634be33c9e30aa8e1186bdf1a08536b949a111ef6.json",
-  "sha256": "eed5e73c8605803eca4a2315c7c2dd85bd40b0d731c04ec5e95fccd18954af62"
+  "sha256": "81ac5b1841b5a04e5997126b280f37653cdaf9d0e01b9c75d1602dbe8734bc00"
  },
  "roster": [
   {
@@ -65,13 +65,13 @@
   }
  ],
  "verifier": {
-  "main": "e29707c7e31d7af93609432d1b1d6d5ea29e5f53",
+  "main": "8e33a19c3a9abf58f0b26e40341ac9bd2117786e",
   "file": "minds_verify.mjs",
   "sha256": "ef8909f509d21c0e516b8c621f2dea1f17e1f3309fae7fb3cfb460fc5ae59570"
  },
  "living": {
   "frame_reads": {
-   "tip": "4a02539034c012e6d3d28aadb8285bce7f635cb4",
+   "tip": "a2eb5c3e37f029e713d18ace73d922d30d618cca",
    "decisions": {
     "00f978cc066a10140f6978b51f71ece9802dbcae506f0ec1023ff3105d0085d2": {
      "statement": "minds release main@86bdad9915d82fa2c4e40fc09908443e45756295 rules@874e714dd14e6d7c144a4c377ae649f4124ea3788b17fa1ff86cf1be8a168ecb; checks: lake build OK; lake build vars1exec OK; lake build vars1fold OK; lake build vars1cycle OK; lake buil",
@@ -1916,8 +1916,8 @@
   },
   "main_drift": {
    "release_commit": "8484c797ef9e1a01233e70d65e39b0728aa9a498",
-   "main_head": "e29707c7e31d7af93609432d1b1d6d5ea29e5f53",
-   "commits_ahead": 42,
+   "main_head": "8e33a19c3a9abf58f0b26e40341ac9bd2117786e",
+   "commits_ahead": 47,
    "claims_touched": [
     "assurance.axioms",
     "assurance.browser-verifier",
