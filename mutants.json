@@ -1273,8 +1273,8 @@
  },
  "m-restore": {
   "file": "tools/minds_chain.py",
-  "find": "    new = [hyp]\n    if restore:",
-  "replace": "    new = [hyp]\n    if False:",
+  "find": "    if restore:\n        mine: Dict[bytes, set] = {}\n",
+  "replace": "    if False:\n        mine: Dict[bytes, set] = {}\n",
   "kills": [
    "test_82_a_release_rests_on_its_checks"
   ]
@@ -1498,16 +1498,16 @@
  },
  "m-assume-cli-seals": {
   "file": "tools/minds_chain.py",
-  "find": "                                                       signature=V.ZERO_SIGNATURE) for c in new], assume=True)",
-  "replace": "                                                       signature=V.ZERO_SIGNATURE) for c in new[:1]], assume=True)",
+  "find": "for c in new for pk in sorted(by[c.id])], assume=True)",
+  "replace": "for c in new[:1] for pk in sorted(by[c.id])], assume=True)",
   "kills": [
    "test_82_a_release_rests_on_its_checks"
   ]
  },
  "m-assume-cli-restore": {
   "file": "tools/minds_chain.py",
-  "find": "        pk = assume if assume is not None else V.ed25519_pubkey(sk)",
-  "replace": "        pk = V.ed25519_pubkey(sk or bytes(32))",
+  "find": "    signers = list(assume) if assume is not None else [V.ed25519_pubkey(sk)]",
+  "replace": "    signers = [V.ed25519_pubkey(sk or bytes(32))]",
   "kills": [
    "test_82_a_release_rests_on_its_checks"
   ]
@@ -5297,10 +5297,50 @@
  },
  "m-versus-cli-restore": {
   "file": "tools/minds_chain.py",
-  "find": "sk, hyps, restore=\"--restore\" in argv, assume=pk)",
-  "replace": "sk, hyps, assume=pk)",
+  "find": "sk, hyps, restore=\"--restore\" in argv, assume=pks)",
+  "replace": "sk, hyps, assume=pks)",
   "kills": [
    "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-quorum-first": {
+  "file": "tools/minds_chain.py",
+  "find": "for c in new for pk in sorted(by[c.id])], assume=True)",
+  "replace": "for c in new for pk in sorted(by[c.id])[:1]], assume=True)",
+  "kills": [
+   "test_158_a_quorum_is_supposed_by_several_keys"
+  ]
+ },
+ "m-quorum-lends": {
+  "file": "tools/minds_chain.py",
+  "find": "for c in new for pk in sorted(by[c.id])], assume=True)",
+  "replace": "for c in new for pk in sorted(signers)], assume=True)",
+  "kills": [
+   "test_158_a_quorum_is_supposed_by_several_keys"
+  ]
+ },
+ "m-quorum-restore": {
+  "file": "tools/minds_chain.py",
+  "find": "            if x.actor_pubkey in signers:\n",
+  "replace": "            if x.actor_pubkey in signers[:1]:\n",
+  "kills": [
+   "test_158_a_quorum_is_supposed_by_several_keys"
+  ]
+ },
+ "m-quorum-twice": {
+  "file": "tools/minds_chain.py",
+  "find": "    if assume is not None and len(set(assume)) != len(assume):",
+  "replace": "    if False:",
+  "kills": [
+   "test_158_a_quorum_is_supposed_by_several_keys"
+  ]
+ },
+ "m-quorum-cli": {
+  "file": "tools/minds_chain.py",
+  "find": "        while \"--assume\" in args:\n            i = args.index(\"--assume\")\n",
+  "replace": "        for i in [args.index(\"--assume\")]:\n",
+  "kills": [
+   "test_158_a_quorum_is_supposed_by_several_keys"
   ]
  }
 }

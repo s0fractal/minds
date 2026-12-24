@@ -665,6 +665,11 @@
       "`test_vars1.py` 157; `tools/minds_chain.py` `what_if_versus`"
      ],
      [
+      "A quorum is supposed by giving `--assume` once for each key (`minds_chain.py what-if CELL... --assume PUBKEY --assume PUBKEY`, with `--versus` too): all of them seal the invalidation, so under an admission threshold above one what falls is reported where one key's hypothesis invalidates nothing; with `--restore` each replacement carries only the seals of those of them that sealed the verdict it replaces; the order of the keys changes nothing, and a key given twice is refused",
+      "Tested, with mutants: at 2 of 3 one key loses nothing and two make the release Stale; two members restore their own verdicts, and a third's is not restored",
+      "`test_vars1.py` 158; `tools/minds_chain.py` `what_if`, `_signer_args`"
+     ],
+     [
       "Releases recorded before this format rest on their checks",
       "**Not established, and false**: their checks are text in the statement only; `what-if` reaches them only through their verdicts",
       "—"

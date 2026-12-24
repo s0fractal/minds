@@ -2347,6 +2347,22 @@
    ]
   },
   {
+   "id": "assurance.whatif-quorum",
+   "source": "ASSURANCE.md",
+   "quote": "A quorum is supposed by giving `--assume` once for each key",
+   "status": "tested",
+   "witnesses": [
+    "test:test_158_a_quorum_is_supposed_by_several_keys"
+   ],
+   "mutants": [
+    "m-quorum-first",
+    "m-quorum-lends",
+    "m-quorum-restore",
+    "m-quorum-twice",
+    "m-quorum-cli"
+   ]
+  },
+  {
    "id": "assurance.mutant-kills",
    "source": "ASSURANCE.md",
    "quote": "A mutant counts as killed only when an assertion fails on what the code does",
