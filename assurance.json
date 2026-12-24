@@ -493,6 +493,11 @@
       "`test_vars1.py` 45; `tools/check_claims.py`"
      ],
      [
+      "A row of ASSURANCE.md that vouches (proved, bounded, differential, tested) is quoted by a claim or named in `unheld` of claims.json, which lists it as debt; so a claim that goes missing, or a new row nobody holds to a witness, turns the check red",
+      "Tested, with mutants",
+      "`test_vars1.py` 45; `tools/check_claims.py`"
+     ],
+     [
       "Every normative character of a §0–§5 part is covered by the quotes it carries",
       "**Not established**: a part may say more than its carriers' quotes, as a block did before; block boundaries are now declared in spec.json, not inferred (closing Codex review of PR #4, round 9, F4), but what a part says beyond its quotes is held by nothing",
       "—"

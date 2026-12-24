@@ -2195,6 +2195,20 @@
    ]
   },
   {
+   "id": "assurance.unheld-rows",
+   "source": "ASSURANCE.md",
+   "quote": "A row of ASSURANCE.md that vouches (proved, bounded, differential, tested) is quoted by a claim or named in `unheld` of claims.json",
+   "status": "tested",
+   "witnesses": [
+    "test:test_45_the_spec_is_a_projection_of_its_witnesses"
+   ],
+   "mutants": [
+    "m-claims-unheld-row",
+    "m-claims-unheld-stale",
+    "m-claims-unheld-held"
+   ]
+  },
+  {
    "id": "assurance.whatif-gate",
    "source": "ASSURANCE.md",
    "quote": "`what_if` admits a hypothesis through the gate on a candidate commit and moves no ref",
@@ -3663,5 +3677,41 @@
   "The gate checks that the old rules disagree with the verdict the decision names right and the new rules agree; that it is right is the decision's claim, made by the quorum that seals it.",
   "**Not freshness.** Nothing about commits after `tip`",
   "**Not Pass 3, not the statuses themselves.**"
+ ],
+ "unheld": [
+  "Latches only grow; a commit's latches depend only on seals under",
+  "At most one Active local binding per name; one Active local scope,",
+  "`Stale` is the least fixed point of a monotone operator, reached",
+  "An executable Passes 1–2 equals the model",
+  "`kernel/lens.wasm` Passes 1–2 equal that executable",
+  "`kernel/lens.wasm` fold equals the model's own compiled fold",
+  "On every two-cell log in three families (a genesis scope plus:",
+  "The kernel does not panic, overflow or return an unknown code",
+  "`kernel/lens.wasm` rebuilds from source to `H_LENS_KERNEL`",
+  "A rotation to other rules is admitted only with exactly one rules-change",
+  "The gate, the chain reader and the release checks take commits",
+  "A rules change is admitted in one of four classes (AMENDMENTS.md),",
+  "Refusal, budget exhaustion, a fault and an output are distinct",
+  "(d) A rules change keeps every earlier one: each earlier counterexample",
+  "(d) keeps the property an earlier change established, not its",
+  "A rotation from v2 to rules that read references as v1 does is",
+  "The v1b rules (`kernel/` with `commit-bound`, `H_LENS_KERNEL_V1B`)",
+  "Before a rotation is recorded, every historical tip is replayed",
+  "A rules change whose point is a controlled refusal (a resource",
+  "A node holding the chain can replay a past rules change",
+  "A rotation from v2 back to v1 is refused, with or without a decision",
+  "`kernel2/lens2.wasm` rebuilds to `H_LENS_KERNEL_V2`",
+  "v2 reads a v1-born cell as v1 does, a v2-born cell by type, and",
+  "`REPLAYED` means one advance from the root by `spent_total` reaches",
+  "Same for Book I's evaluator",
+  "A Settled contract with `required_comp` has a full replay to",
+  "A cycle witness `checkCycle` accepts means: from the start, every",
+  "A Settled contract or decision with `required_comp ≠ H_EMPTY`",
+  "`sigma_resume.verify_cycle` gives `checkCycle`'s verdict, the",
+  "The gate's own bound `1 ≤ cycle_actions ≤ cycle_cost`",
+  "Admitted bytes are canonical: one encoding per value, whole objects",
+  "An offline client's Pass 3 equals the lens's Settled",
+  "A bundle cannot hide a verdict or seal its projection's tip holds",
+  "`verify-*` accepts only against keys the reader pinned"
  ]
 }

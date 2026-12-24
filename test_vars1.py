@@ -3179,6 +3179,27 @@ class TestVars1Conformance(unittest.TestCase):
         # a live row whose evidence cell no longer states the claim's status
         code, out = check(spec, claims, assurance_doc=with_row(lambda rows, r: r.__setitem__(1, "Assumed")), write=True)
         self.assertIn(f"{held['id']}: ASSURANCE.md row says 'Assumed'", out)
+        # a claim over ASSURANCE.md that goes missing leaves its row vouching for itself: red, unless listed as debt
+        gone = json.loads(json.dumps(claims))
+        lost = next(c for c in gone["claims"] if c["id"] == "assurance.unheld-rows")
+        gone["claims"].remove(lost)
+        code, out = check(spec, gone)
+        self.assertIn("ASSURANCE.md vouches for a row no claim holds", out)
+        gone["unheld"].append(lost["quote"])
+        code, out = check(spec, gone)
+        self.assertNotIn("vouches for a row no claim holds", out)
+        self.assertNotIn("`unheld` names", out)
+        both = json.loads(json.dumps(claims))
+        both["unheld"].append(lost["quote"])
+        code, out = check(spec, both)
+        self.assertEqual(code, 1)
+        self.assertIn("a claim holds this row, and `unheld` still names it", out)
+        for entry in ("a row nobody wrote", ""):
+            stale = json.loads(json.dumps(claims))
+            stale["unheld"].append(entry)
+            code, out = check(spec, stale)
+            self.assertEqual(code, 1, entry)
+            self.assertRegex(out, r"`unheld` names \d+ vouching rows of ASSURANCE.md, not one: " + re.escape(repr(entry)))
         held["quote"], held["source"] = held["quote"][: -len(" and more")], "README.md"
         code, out = check(spec, moved)
         self.assertIn(f"{held['id']}: unknown source 'README.md'", out)
