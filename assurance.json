@@ -660,6 +660,11 @@
       "`test_vars1.py` 82; `tools/minds_chain.py` `what_if`"
      ],
      [
+      "`minds_chain.py what-if CELL... --versus CELL...` sets two or more hypotheses side by side, each supposed alone at one tip: every report is the one a separate `what-if` gives (the same lists, digest and transcript); `shared` is every cell each of them takes with the same bits before and after, `differing` every other cell at least one takes, with what becomes of it under each (lost, held or untouched); no ref moves. It compares statuses, not reasons (`path` and `needs` stay in each report), and says nothing of the hypotheses failing together",
+      "Tested, with mutants: two checks of one member share the release's Settled and part on themselves; a release that falls under each in different ways is no shared loss; one held through a replacement under one hypothesis and lost under another; reports of two tips are refused",
+      "`test_vars1.py` 157; `tools/minds_chain.py` `what_if_versus`"
+     ],
+     [
       "Releases recorded before this format rest on their checks",
       "**Not established, and false**: their checks are text in the statement only; `what-if` reaches them only through their verdicts",
       "—"

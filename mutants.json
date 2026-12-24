@@ -5230,5 +5230,77 @@
   "kills": [
    "test_156_both_offline_verifiers_read_random_worlds_alike"
   ]
+ },
+ "m-versus-together": {
+  "file": "tools/minds_chain.py",
+  "find": "    reports = [what_if(repo_dir, sk, h, restore=restore, assume=assume) for h in hypotheses]",
+  "replace": "    reports = [what_if(repo_dir, sk, sorted(set().union(*hypotheses)), restore=restore, assume=assume) for h in hypotheses]",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-restore": {
+  "file": "tools/minds_chain.py",
+  "find": "    reports = [what_if(repo_dir, sk, h, restore=restore, assume=assume) for h in hypotheses]",
+  "replace": "    reports = [what_if(repo_dir, sk, h, assume=assume) for h in hypotheses]",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-bits": {
+  "file": "tools/minds_chain.py",
+  "find": "        if all(e == each[0] for e in each):",
+  "replace": "        if all(e[\"outcome\"] == each[0][\"outcome\"] for e in each):",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-any": {
+  "file": "tools/minds_chain.py",
+  "find": "    for cid in sorted(set().union(*lost)):",
+  "replace": "    for cid in sorted(lost[0]):",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-held": {
+  "file": "tools/minds_chain.py",
+  "find": "        if cid in held[i]:\n",
+  "replace": "        if False:\n",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-tip": {
+  "file": "tools/minds_chain.py",
+  "find": "    if len({r[\"tip\"] for r in reports}) != 1:",
+  "replace": "    if False:",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-twice": {
+  "file": "tools/minds_chain.py",
+  "find": "    if len({frozenset(h) for h in hypotheses}) != len(hypotheses):",
+  "replace": "    if len({tuple(h) for h in hypotheses}) != len(hypotheses):",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-cli-split": {
+  "file": "tools/minds_chain.py",
+  "find": "        if a == \"--versus\":\n            groups.append([])\n",
+  "replace": "        if a == \"--versus\":\n            pass\n",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
+ },
+ "m-versus-cli-restore": {
+  "file": "tools/minds_chain.py",
+  "find": "sk, hyps, restore=\"--restore\" in argv, assume=pk)",
+  "replace": "sk, hyps, assume=pk)",
+  "kills": [
+   "test_157_hypotheses_side_by_side_are_the_same_what_ifs"
+  ]
  }
 }
