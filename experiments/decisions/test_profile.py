@@ -8,7 +8,7 @@ lens names: the kind, the evidence, the trajectories, the blast radius, the budg
 silences what it resolved and nothing else. Test 02 is silence: two healthy goals beside a hundred cells that do not
 touch them (unsettled decisions, verdicts that disagree, fragile quorums, killed cells), and readings on both; the
 lens names no tension, lists every reading on the background silent, and the gate confirms that no silent reading
-moves a goal. Test 03 runs the lens on the live chain.
+moves a goal. Test 03 runs the lens on the live chain. Test 07 files what a key outside the scope can and finds every tension unmoved.
 """
 import itertools
 import json
@@ -356,6 +356,48 @@ class T(unittest.TestCase):
             PF.check_profile(profile(goals, preferences={"min_distinct_voices": 0}))
         with self.assertRaises(PF.Bad):
             PF.check_profile(profile(goals, preferences={"min_distinct_voices": True}))
+
+    def test_07_another_scopes_word_is_no_evidence(self):
+        """A key outside the roster opens a scope of its own and files verdicts on every goal; nobody here accepts them.
+        gK is invalidated here, gL is Settled and rests on gO, which nobody attested. The tensions stay as they were:
+        evidence, signature and blast radius, so a tension already resolved stays silent. Once ana accepts one of those
+        verdicts it is read, as any of the scope's cells is."""
+        c = Chain()
+        gO = c.decision("decision/gO", 1)
+        gK, gL = c.decision("decision/gK", 1), c.decision("decision/gL", 1, relies=[gO])
+        c.commit((gO, "ana"), (gK, "ana"), (gL, "ana"))
+        c.commit((c.verdict(gL, "decision/gL/by-ana", "ana"), "ana"), (c.notice("notice/gK", gK), "ana"))
+        prof = profile([gO, gK, gL], obligations=[gK.id.hex()], preferences={"min_cut_threshold": 2})
+        told = lambda q: {k: v for k, v in PF.filter_tensions(c.repo, SCOPE, q).items() if k != "tip"}  # noqa: E731
+        before, resolved = told(prof), prof
+        for t in before["tensions"]:
+            resolved = PF.record_resolution(resolved, t, "accepted")
+        self.assertEqual([t["detail"].get("reason") for t in before["tensions"] if t["target_goal"] != gO.id.hex()],
+                         ["goal not live", "support not founded"])
+
+        def foreign(schema, name, payload, slots, **kw):
+            return V.Cell(V.H_SCHEMA[schema], c.put(c.atoms, V.atom_utf8(f"peer/{name}")), payload, slots=slots, **kw)
+
+        def push(cells, who, ctx):
+            tip = c.repo.build_candidate_commit(SCOPE, c.atoms, cells, [V.Seal.sign(c.sk[who], x.id, ctx) for x in cells],
+                                                parent_commit=c.tip)
+            c.repo.admit_and_advance(SCOPE, tip, expected_old=c.tip)
+            c.tip, c.atoms = tip, {}
+        pol = c.pol(c.atoms, 1, ["dee"])
+        theirs = foreign("scope", "SCOPE", c.put(c.atoms, V.atom_utf8("peer")), (pol, pol, V.H_LENS_KERNEL))
+        push([theirs], "dee", theirs.id)
+        c.atoms[V.H_VERDICT_INVALID] = V.atom_utf8("INVALID")
+        rows = [foreign("verdict", f"no/{i}", g.id, (V.H_EMPTY, V.H_VERDICT_INVALID, c.put(c.atoms, V.atom_utf8("dee"))),
+                        h_attests=c.put(c.atoms, V.atom_hvec([g.id])),
+                        h_relies=c.put(c.atoms, V.atom_hvec([gK.id if g is not gK else gL.id])))
+                for i, g in enumerate((gO, gK, gL))]
+        push(rows, "dee", theirs.id)
+        self.assertEqual(told(prof), before)
+        self.assertEqual(told(resolved)["tensions"], [])
+        yes = V.Cell(V.H_SCHEMA["acceptance"], c.put(c.atoms, V.atom_utf8(f"{SCOPE}/accept/no-2")), rows[2].id,
+                     slots=(c.put(c.atoms, V.atom_utf8("peer")), theirs.id))
+        c.commit((yes, "ana"))
+        self.assertNotEqual(told(prof), before)
 
 
 if __name__ == "__main__":

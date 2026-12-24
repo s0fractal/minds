@@ -95,17 +95,19 @@ def named_slot(V, c) -> Optional[bytes]:
     return None
 
 
-def frame(T: Tip, d: bytes, grounded: bool = False) -> Dict[str, object]:
-    """The frame of `d`'s Settled at the tip, or of its Grounded."""
+def frame(T: Tip, d: bytes, grounded: bool = False, without: Iterable[bytes] = ()) -> Dict[str, object]:
+    """The frame of `d`'s Settled at the tip, or of its Grounded. `without`: cells read as judging nothing (a view for a
+    person, `profile.py`; what a certificate or a comparison reads keeps every judge)."""
     V, cells = T.V, T.cells
     attesters: Dict[bytes, Set[bytes]] = {}
     on_payload: Dict[bytes, Set[bytes]] = {}
     on_named: Dict[bytes, Set[bytes]] = {}
     into: Dict[bytes, Set[bytes]] = {}
     for cid, c in cells.items():
-        for t in T.hv(c.h_attests):
+        judges_nothing = cid in without
+        for t in [] if judges_nothing else T.hv(c.h_attests):
             attesters.setdefault(t, set()).add(cid)
-        if c.h_schema == V.H_SCHEMA["verdict"]:
+        if c.h_schema == V.H_SCHEMA["verdict"] and not judges_nothing:
             on_payload.setdefault(c.h_payload, set()).add(cid)
             if named_slot(V, c) is not None:
                 on_named.setdefault(c.slots[0], set()).add(cid)

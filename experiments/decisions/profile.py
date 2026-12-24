@@ -19,7 +19,8 @@ thousands of open points. A decision profile (`minds.decisions.profile@1`) names
 kinds of tension:
 
 - INCOMPLETENESS: a live goal short of its quorum (`deficit` keys of its policy), or Settled and not Grounded (the
-  cells it rests on that are not founded, `prove_unfounded`). Its `competing_trajectories` are the sets of missing
+  cells it rests on that are not founded, `prove_unfounded`, but for what other scopes' cells nobody here accepted
+  add: a key outside the scope changes no tension, `test_profile.py` 07). Its `competing_trajectories` are the sets of missing
   keys that would close it: one is a missing fact (will that key attest?), several a missing criterion (which way?);
 - CONTRADICTION: a goal or obligation that is not live, or a goal with a live ATTESTED and a live INVALID verdict;
 - FRAGILITY: a Grounded goal whose quorum fewer than `min_cut_threshold` withdrawals undo (its margin plus one: the
@@ -164,7 +165,9 @@ def filter_tensions(repo: "V.GitVarsRepo", scope: str, profile: Dict[str, object
     absent = [x.hex() for x in goals + obligations if x not in T.cells or T.cells[x].h_schema not in EVALUATED]
     goals = [x for x in goals if x.hex() not in absent]
     obligations = [x for x in obligations if x.hex() not in absent]
-    frames = {g: set(FR.frame(T, g, grounded=True)["read"]) for g in goals}
+    # another scope's cell that nobody here accepted judges nothing: what it says of a goal is no evidence about the goal
+    idle = {x for x in T.cells if not T.is_local(x) and not T.lens["accepted"].get(x)}
+    frames = {g: set(FR.frame(T, g, grounded=True, without=idle)["read"]) for g in goals}
     radius = lambda g: sum(1 for o in goals if g in frames[o])  # noqa: E731
     before = FR.Tip(V, repo, scope, since) if since else None
     mct = profile["preferences"]["min_cut_threshold"]
@@ -187,7 +190,7 @@ def filter_tensions(repo: "V.GitVarsRepo", scope: str, profile: Dict[str, object
 
     for g in obligations:
         if not _state(T, g)["live"] and g not in goals:
-            dead = [x.hex() for x in sorted(set(FR.frame(T, g)["read"])) if not T.lens["active"].get(x)
+            dead = [x.hex() for x in sorted(set(FR.frame(T, g, without=idle)["read"])) if not T.lens["active"].get(x)
                     or T.lens["stale"].get(x)]
             add("CONTRADICTION", g, dead, f"obligation {_short(g)} is not live ({len(dead)} cells it rests on are "
                 "not): was that meant?", reason="obligation not live")
@@ -225,7 +228,7 @@ def filter_tensions(repo: "V.GitVarsRepo", scope: str, profile: Dict[str, object
                     f"{len(missing)} keys: which of {count} ways should close it? (a missing criterion)",
                     trajectories, deficit=st["deficit"], trajectories=count)
         elif not st["grounded"]:
-            loose = sorted(set(PR.prove_unfounded(repo, scope, g, T.tip)["unfounded"]) - {g.hex()})
+            loose = sorted(set(PR.prove_unfounded(repo, scope, g, T.tip)["unfounded"]) & {x.hex() for x in frames[g]} - {g.hex()})
             add("INCOMPLETENESS", g, loose, f"goal {_short(g)} is Settled and not Grounded: {len(loose)} cells it "
                 "rests on are not founded; which should be?", reason="support not founded")
         else:

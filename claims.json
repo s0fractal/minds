@@ -2916,9 +2916,15 @@
     "decision:test_04_a_resolution_holds_only_under_its_conditions",
     "decision:test_05_trajectories_cost_what_is_shown",
     "decision:test_06_monoculture_separates_plurality_from_slack",
+    "decision:test_07_another_scopes_word_is_no_evidence",
     "lean:silence_outside_reads"
    ],
    "mutants": [
+    "m-prof-idle-frames",
+    "m-prof-idle-loose",
+    "m-prof-idle-accepted",
+    "m-prof-idle-attests",
+    "m-prof-idle-payload",
     "m-prof-silence",
     "m-prof-fragility",
     "m-prof-disagree",
