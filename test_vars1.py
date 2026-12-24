@@ -5218,7 +5218,7 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertFalse(absent.exists(), "no key was created")
         # no key at all: the member's seals supposed give the member's consequences, under another mode
         cells_, none, pk2 = mc.what_if_args(self.repo_path, [mine.hex(), "--assume", V.ed25519_pubkey(sk2).hex()])
-        self.assertEqual((cells_, none, pk2), ([mine], None, V.ed25519_pubkey(sk2)))
+        self.assertEqual((cells_, none, pk2), ([mine], None, [V.ed25519_pubkey(sk2)]))
         real = mc.what_if(self.repo_path, sk2, [mine])
         try:
             sup = mc.what_if(self.repo_path, None, [mine], assume=pk2)
@@ -10882,6 +10882,154 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(stand(side({p: (1, [0]), q: (1, [0])}, 0), side({p: (1, [1]), q: (1, [2])}, 0)), ("forked", None))
         self.assertEqual(stand(side({p: (1, [0]), q: (1, [1])}, 0), side({p: (1, [0]), q: (1, [0])}, 0)), ("forked", None))
         self.assertEqual(stand(side({p: (1, [0, 1])}, 0), side({p: (1, [0])}, 0)), ("forked", None))
+
+    def test_157_hypotheses_side_by_side_are_the_same_what_ifs(self) -> None:
+        """`what-if A --versus B` supposes each hypothesis alone: every report is the one a separate `what-if` gives,
+        what all of them take in the same way is `shared`, the rest is `differing` with what becomes of it under each,
+        and the chain does not move."""
+        mc = self._minds_chain()
+        sk, sk2 = b"\x07" * 32, b"\x08" * 32
+        mc.init(self.repo_path, sk)
+        mc.join(self.repo_path, sk, V.ed25519_pubkey(sk2), "second")
+        _, r = mc.release(self.repo_path, sk, "a" * 40, ["lake build OK", "test_vars1 OK"])
+        mc.verify_release(self.repo_path, sk2, r["decision"], "second",
+                          checks=lambda *a, **kw: (["lake build OK", "test_vars1 OK"], True))
+        repo = V.GitVarsRepo(self.repo_path)
+        lens = repo.lens("minds")
+        named = {V.parse_utf8(lens["atoms"][c.h_slot_name]): cid for cid, c in lens["cells"].items()}
+        tag = "minds/release/" + "a" * 12
+        verdict = f"{tag}/second/attested"
+        m0, m1, own = named[f"{verdict}/check/00"], named[f"{verdict}/check/01"], named[f"{tag}/check/01"]
+        refs = lambda: subprocess.check_output(["git", "for-each-ref"], cwd=self.repo_path)  # noqa: E731
+        before = refs()
+
+        def compare(*hyps, signer=sk, **kw):
+            doc = mc.what_if_versus(self.repo_path, signer, [list(h) for h in hyps], **kw)
+            self.assertEqual([h["cells"] for h in doc["hypotheses"]], [[c.hex() for c in h] for h in hyps])
+            for h, x in zip(hyps, doc["hypotheses"]):
+                alone = mc.what_if(self.repo_path, signer, list(h), **kw)
+                for k in ("lost", "held", "digest", "context", "transcript", "hypothesis", "tip", "scope"):
+                    self.assertEqual(x["report"][k], alone[k], k)
+            # nothing any of them takes is left out, and nothing is told twice
+            rows = [x["cell"] for x in doc["shared"] + doc["differing"]]
+            self.assertEqual(sorted(rows), sorted({x["cell"] for h in doc["hypotheses"] for x in h["report"]["lost"]}))
+            return doc, {x["name"]: x for x in doc["shared"]}, {x["name"]: x["under"] for x in doc["differing"]}
+
+        # two checks of one member: either takes its verdict and the release's Settled, each takes itself
+        doc, shared, differing = compare([m0], [m1])
+        self.assertEqual(doc["tip"], repo.ref_commit("minds"))
+        self.assertEqual(set(shared), {verdict, tag})
+        self.assertEqual((shared[tag]["before"], shared[tag]["after"]), ({"settled": True}, {"settled": False}))
+        self.assertEqual(set(differing), {f"{verdict}/check/00", f"{verdict}/check/01"})
+        self.assertEqual([x["outcome"] for x in differing[f"{verdict}/check/00"]], ["lost", "untouched"])
+        self.assertEqual([x["outcome"] for x in differing[f"{verdict}/check/01"]], ["untouched", "lost"])
+
+        # three: the release falls under each, but not in the same way, so it is no shared loss
+        _, shared, differing = compare([m0], [own], [m1, own])
+        self.assertNotIn(tag, shared)
+        self.assertEqual([x["outcome"] for x in differing[tag]], ["lost"] * 3)
+        self.assertEqual(differing[tag][0]["after"], {"settled": False})
+        self.assertEqual([x["after"].get("stale") for x in differing[tag]], [None, True, True])
+        self.assertEqual([x["outcome"] for x in differing[verdict]], ["lost", "untouched", "lost"])
+
+        # the member runs its check again: the release is held under the first and falls under the second
+        _, shared, differing = compare([m0], [own], signer=sk2, restore=True)
+        self.assertEqual([x["outcome"] for x in differing[tag]], ["held", "lost"])
+        # no key at all: the same comparison, supposed
+        pk2 = V.ed25519_pubkey(sk2)
+        sup, _, _ = compare([m0], [m1], signer=None, assume=[pk2])
+        self.assertEqual((sup["shared"], sup["differing"]), (doc["shared"], doc["differing"]))
+        self.assertEqual({h["report"]["context"]["mode"] for h in sup["hypotheses"]}, {"assumed"})
+
+        with self.assertRaisesRegex(V.VarsError, "at least two"):
+            mc.what_if_versus(self.repo_path, sk, [[m0]])
+        with self.assertRaisesRegex(V.VarsError, "given twice"):
+            mc.what_if_versus(self.repo_path, sk, [[m0, m1], [m1, m0]])
+        # reports of two tips are not compared
+        tips = iter(("1" * 40, "2" * 40))
+        with unittest.mock.patch.object(mc, "what_if", lambda *a, **kw: {"tip": next(tips), "lost": [], "held": []}):
+            with self.assertRaisesRegex(V.VarsError, "the chain moved"):
+                mc.what_if_versus(self.repo_path, sk, [[m0], [m1]])
+
+        # the command line: one signer for every hypothesis, wherever it stands
+        pk = pk2.hex()
+        for args in ([m0.hex(), "--versus", m1.hex(), own.hex(), "--assume", pk],
+                     ["--assume", pk, m0.hex(), "--versus", m1.hex(), own.hex()],
+                     [m0.hex(), "--assume", pk, "--restore", "--versus", m1.hex(), own.hex()]):
+            self.assertEqual(mc.what_if_versus_args(self.repo_path, args), ([[m0], [m1, own]], None, [pk2]))
+        for args in ([m0.hex(), "--versus"], ["--versus", m0.hex()], [m0.hex(), "--versus", "--versus", m1.hex()]):
+            with self.assertRaisesRegex(V.VarsError, "at least one cell"):
+                mc.what_if_versus_args(self.repo_path, [*args, "--assume", pk])
+        with unittest.mock.patch.object(mc, "ROOT", self.repo_path), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(mc._main(["what-if", m0.hex(), "--versus", own.hex(), "--assume", pk, "--restore"]), 0)
+        # a candidate commit carries the time it was built, so the reports are compared by their transcripts
+        said = lambda d: (d["shared"], d["differing"], [h["report"]["transcript"] for h in d["hypotheses"]])  # noqa: E731
+        self.assertEqual(said(json.loads(out.getvalue())),
+                         said(mc.what_if_versus(self.repo_path, None, [[m0], [own]], restore=True, assume=[pk2])))
+        self.assertEqual(refs(), before, "no ref moves")
+
+    def test_158_a_quorum_is_supposed_by_several_keys(self) -> None:
+        """Under admission 2 of 3 one key's hypothesis invalidates nothing; `--assume` given for two keys supposes the
+        quorum, and what-if and `--versus` say what falls. `--restore` gives each key only its own replacements."""
+        mc = self._minds_chain()
+        sks = [b"\x07" * 32, b"\x08" * 32, b"\x09" * 32]
+        pks = [V.ed25519_pubkey(x) for x in sks]
+        mc.init(self.repo_path, sks[0])
+        mc.join(self.repo_path, sks[0], pks[1], "second")
+        mc.join(self.repo_path, sks[0], pks[2], "third")
+        mc.set_threshold(self.repo_path, sks[0], 2)
+        _, r = mc.release(self.repo_path, sks[0], "a" * 40, ["lake build OK"])
+        for sk, who in ((sks[1], "second"), (sks[2], "third")):
+            mc.verify_release(self.repo_path, sk, r["decision"], who, checks=lambda *a, **kw: (["lake build OK"], True))
+        repo = V.GitVarsRepo(self.repo_path)
+        lens = repo.lens("minds")
+        self.assertTrue(lens["settled"][r["decision"]])
+        named = {V.parse_utf8(lens["atoms"][c.h_slot_name]): cid for cid, c in lens["cells"].items()}
+        tag = "minds/release/" + "a" * 12
+        own, second, third = (named[f"{tag}{x}/check/00"] for x in ("", "/second/attested", "/third/attested"))
+        tip = repo.ref_commit("minds")
+        lost = lambda out: {x["name"]: x["after"] for x in out["lost"]}  # noqa: E731
+
+        for pk in pks:
+            self.assertEqual(mc.what_if(self.repo_path, None, [own], assume=[pk])["lost"], [], "one key of the two needed")
+        both = mc.what_if(self.repo_path, None, [own], assume=pks[:2])
+        self.assertEqual(lost(both).get(tag, {}).get("stale"), True, "two keys are the quorum")
+        self.assertEqual(both["context"]["mode"], "assumed")
+        self.assertEqual(sorted(k for _, k in both["context"]["seals"]), sorted(k.hex() for k in pks[:2]))
+        back = mc.what_if(self.repo_path, None, [own], assume=pks[1::-1])
+        self.assertEqual(back["transcript"], both["transcript"], "the order of the keys is no part of the question")
+
+        # one member's check: the release is held by the other two; two members' checks: it loses Settled
+        doc = mc.what_if_versus(self.repo_path, None, [[second], [second, third]], assume=pks[1:])
+        self.assertEqual([x["name"] for x in doc["shared"]].count(f"{tag}/second/attested"), 1)
+        under = {x["name"]: x["under"] for x in doc["differing"]}
+        self.assertEqual([x["outcome"] for x in under[tag]], ["held", "lost"])
+        self.assertEqual(under[tag][0]["endorsements"], {"threshold": 2, "before": 3, "after": 2})
+        self.assertEqual(under[tag][1]["after"], {"settled": False})
+
+        # restored: each supposed key runs its own check again, and lends its seal to no other member's verdict
+        full = mc.what_if(self.repo_path, None, [second, third], restore=True, assume=pks[1:])
+        self.assertIn(tag, {x["name"] for x in full["held"]})
+        self.assertNotIn("endorsements", next(x for x in full["held"] if x["name"] == tag), "three before, three after")
+        part = mc.what_if(self.repo_path, None, [second, third], restore=True, assume=pks[:2])
+        row = next(x for x in part["held"] if x["name"] == tag)
+        self.assertEqual(row["endorsements"], {"threshold": 2, "before": 3, "after": 2}, "the third is not restored")
+        alone = mc.what_if(self.repo_path, None, [second], restore=True, assume=pks[1:])
+        cell = {c: [k for t, k in alone["context"]["seals"] if t == c] for c in alone["hypothesis"]}
+        self.assertEqual(sorted(len(v) for v in cell.values()), [1, 1, 2], "both seal the invalidation, one its own again")
+        self.assertEqual({v[0] for v in cell.values() if len(v) == 1}, {pks[1].hex()})
+
+        a, b = pks[0].hex(), pks[1].hex()
+        self.assertEqual(self._answer(mc.what_if_args, self.repo_path, ["--assume", a, own.hex(), "--assume", b]),
+                         ([own], None, pks[:2]))
+        self.assertEqual(self._answer(mc.what_if_versus_args, self.repo_path,
+                                      [own.hex(), "--assume", a, "--versus", second.hex(), "--assume", b]),
+                         ([[own], [second]], None, pks[:2]))
+        with self.assertRaisesRegex(V.VarsError, "needs a public key"):
+            mc.what_if_args(self.repo_path, [own.hex(), "--assume", a, "--assume"])
+        with self.assertRaisesRegex(V.VarsError, "assumed twice"):
+            mc.what_if(self.repo_path, None, [own], assume=[pks[0], pks[0]])
+        self.assertEqual(repo.ref_commit("minds"), tip, "no ref moves")
 
     @staticmethod
     def _answer(fn, *args):

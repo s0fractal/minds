@@ -65,13 +65,19 @@ with one that has the commit's own installed (`interpreter_for`).
                                               # read only: FRAGILITY, INCOMPLETENESS, CONTRADICTION and
                                               # UNREALIZED_POSSIBILITY over the chain's tip (experiments/decisions/profile.py)
     tools/minds_chain.py profile COMMIT       # the release profile of COMMIT: every file an admission depends on
-    tools/minds_chain.py what-if CELL... [--key FILE | --assume PUBKEY] [--restore]
+    tools/minds_chain.py what-if CELL... [--key FILE | --assume PUBKEY...] [--restore]
                                               # what would follow if CELL... (a release's check, say) were
                                               # invalidated: checked by the gate, sealed by FILE or the maintainer
                                               # key (never created), no ref moves, nothing filed on the chain;
                                               # --assume: no key at all, the seals of roster key PUBKEY supposed
                                               # (zero signatures, `mode: assumed` in the report);
+                                              # given again for another key, the hypothesis is supposed sealed by
+                                              # all of them (one key alone invalidates nothing under a quorum);
                                               # --restore: the signer's own replacement checks and verdicts too
+    tools/minds_chain.py what-if CELL... --versus CELL... [--versus CELL...]... [--key FILE | --assume PUBKEY...] [--restore]
+                                              # two or more hypotheses side by side at one tip, each supposed alone:
+                                              # `shared`, what every one of them takes in the same way, `differing`,
+                                              # what they do not, and under `hypotheses` each one's own report
     tools/minds_chain.py power CELL           # read only: which coalitions of roster keys can change the status of
                                               # CELL by commits of their own (`GitVarsRepo.power`)
     tools/minds_chain.py why CELL [--json]   # read only: CELL's status (a name, 8+ hex of its id, or 7+ hex of a
@@ -2252,20 +2258,42 @@ def cosign(repo_dir: Path, sk: bytes, now: Optional[int] = None) -> List[Dict[st
     return out
 
 
-def what_if_args(repo_dir: Path, args: List[str]) -> Tuple[List[bytes], Optional[bytes], Optional[bytes]]:
-    """`what-if CELL... [--key FILE | --assume PUBKEY] [--restore]`: the cells, the seed that seals the hypothesis
+def what_if_args(repo_dir: Path, args: List[str]) -> Tuple[List[bytes], Optional[bytes], Optional[List[bytes]]]:
+    """`what-if CELL... [--key FILE | --assume PUBKEY...] [--restore]`: the cells, the seed that seals the hypothesis
     (FILE, a member's own key, else the maintainer key if it exists) and, with `--assume`, no seed but the public
-    key whose seals are supposed. Nothing is created: a missing key is a refusal. `--restore` is read by the
+    keys whose seals are supposed, one after each `--assume`. Nothing is created: a missing key is a refusal. `--restore` is read by the
     caller."""
+    args, sk, pks = _signer_args(repo_dir, args)
+    return _cell_args(args), sk, pks
+
+
+def what_if_versus_args(repo_dir: Path, args: List[str]) -> Tuple[List[List[bytes]], Optional[bytes], Optional[List[bytes]]]:
+    """The same with `--versus` between the hypotheses, each a list of cells; the signer is one for all of them,
+    wherever it stands on the line."""
+    args, sk, pks = _signer_args(repo_dir, args)
+    groups: List[List[str]] = [[]]
+    for a in args:
+        if a == "--versus":
+            groups.append([])
+        else:
+            groups[-1].append(a)
+    return [_cell_args(g) for g in groups], sk, pks
+
+
+def _signer_args(repo_dir: Path, args: List[str]) -> Tuple[List[str], Optional[bytes], Optional[List[bytes]]]:
+    """What is left of the line without `--restore` and the signer, and the signer: a seed or public keys."""
     args = [x for x in args if x != "--restore"]
     if "--assume" in args:
-        i = args.index("--assume")
         if "--key" in args:
             raise V.VarsError("--assume and --key exclude each other: an assumed hypothesis is sealed by no key")
-        if i + 1 >= len(args) or not re.fullmatch(r"[0-9a-f]{64}\Z", args[i + 1]):
-            raise V.VarsError("--assume needs a public key (64 lowercase hex digits)")
-        pk, args = bytes.fromhex(args[i + 1]), args[:i] + args[i + 2:]
-        return _cell_args(args), None, pk
+        pks: List[bytes] = []
+        while "--assume" in args:
+            i = args.index("--assume")
+            if i + 1 >= len(args) or not re.fullmatch(r"[0-9a-f]{64}\Z", args[i + 1]):
+                raise V.VarsError("--assume needs a public key (64 lowercase hex digits)")
+            pks.append(bytes.fromhex(args[i + 1]))
+            args = args[:i] + args[i + 2:]
+        return args, None, pks
     if "--key" in args:
         i = args.index("--key")
         if i + 1 >= len(args):
@@ -2275,7 +2303,7 @@ def what_if_args(repo_dir: Path, args: List[str]) -> Tuple[List[bytes], Optional
         key = key_path(repo_dir)
     if not key.is_file():
         raise V.VarsError(f"no key at {key}: pass --key FILE (a member's own seed) or --assume PUBKEY")
-    return _cell_args(args), bytes.fromhex(key.read_text().strip()), None
+    return args, bytes.fromhex(key.read_text().strip()), None
 
 
 def _cell_args(args: List[str]) -> List[bytes]:
@@ -2290,7 +2318,7 @@ def _cell_args(args: List[str]) -> List[bytes]:
 
 
 def what_if(repo_dir: Path, sk: Optional[bytes], cells: List[bytes], name: str = "", restore: bool = False,
-            assume: Optional[bytes] = None) -> Dict[str, object]:
+            assume: Optional[Sequence[bytes]] = None) -> Dict[str, object]:
     """What would follow if `cells` were invalidated now: a hypothesis cell invalidating them, sealed by `sk` (a key
     on the roster), run through `GitVarsRepo.what_if`: checked by the gate, no ref moved, nothing filed on the chain.
     The candidate commit's objects stay in the object store, unreachable, until git's gc removes them.
@@ -2301,8 +2329,12 @@ def what_if(repo_dir: Path, sk: Optional[bytes], cells: List[bytes], name: str =
     verdicts are replaced; that nobody's standing is restored with another's key is Pass 3's, which counts the key
     that seals a verdict, not its name.
 
-    With `assume` (a public key) in place of `sk`, nothing is signed: every seal names `assume` and carries a zero
-    signature, and `GitVarsRepo.what_if` checks the hypothesis as if that key had sealed it (`mode: assumed`)."""
+    With `assume` (public keys) in place of `sk`, nothing is signed: every seal names one of them and carries a zero
+    signature, and `GitVarsRepo.what_if` checks the hypothesis as if those keys had sealed it (`mode: assumed`). All of
+    them seal the invalidation, so a quorum can be supposed where one key alone invalidates nothing; with `restore`
+    each replacement is sealed only by those of them that sealed the verdict it replaces."""
+    if assume is not None and len(set(assume)) != len(assume):
+        raise V.VarsError("the same key is assumed twice")
     repo = V.GitVarsRepo(repo_dir)
     tip = repo.ref_commit(SCOPE)
     t_atoms, t_cells, t_seals = repo.read_cas_tree(tip)
@@ -2312,9 +2344,13 @@ def what_if(repo_dir: Path, sk: Optional[bytes], cells: List[bytes], name: str =
                  h_payload=_put(atoms, V.atom_utf8("suppose these fail")),
                  h_invalidates=_put(atoms, V.atom_hvec(sorted(cells))))
     new = [hyp]
+    signers = list(assume) if assume is not None else [V.ed25519_pubkey(sk)]
+    by: Dict[bytes, set] = {hyp.id: set(signers)}  # which of them seals each new cell
     if restore:
-        pk = assume if assume is not None else V.ed25519_pubkey(sk)
-        mine = {x.h_target for x in t_seals.values() if x.actor_pubkey == pk}
+        mine: Dict[bytes, set] = {}
+        for x in t_seals.values():
+            if x.actor_pubkey in signers:
+                mine.setdefault(x.h_target, set()).add(x.actor_pubkey)
         relies = lambda c: [] if c.h_relies == V.H_EMPTY else V.parse_hvec(t_atoms[c.h_relies], require_sorted=True)
         for vid, v in sorted(t_cells.items()):
             if v.h_schema != V.H_SCHEMA["verdict"] or vid not in mine or not set(relies(v)) & set(cells):
@@ -2328,20 +2364,64 @@ def what_if(repo_dir: Path, sk: Optional[bytes], cells: List[bytes], name: str =
                                h_slot_name=_put(atoms, V.atom_utf8(V.parse_utf8(t_atoms[t_cells[g].h_slot_name]) + "/again")),
                                h_payload=_put(atoms, V.atom_utf8(V.parse_utf8(t_atoms[t_cells[g].h_payload]) + " (run again)")))
                 new.append(again)
+                by.setdefault(again.id, set()).update(mine[vid])
                 grounds.append(again.id)
             new.append(V.Cell(h_schema=V.H_SCHEMA["verdict"],
                               h_slot_name=_put(atoms, V.atom_utf8(V.parse_utf8(t_atoms[v.h_slot_name]) + "/again")),
                               h_payload=v.h_payload, h_attests=v.h_attests,
                               h_relies=_put(atoms, V.atom_hvec(sorted(grounds))), slots=v.slots))
+            by[new[-1].id] = mine[vid]
+    new = list({c.id: c for c in new}.values())  # two verdicts on one check share its replacement
     for c in new:  # the atoms the replacements reuse from the chain travel with them
         for h in (c.h_payload, c.h_attests, *c.slots):
             if h in t_atoms:
                 atoms.setdefault(h, t_atoms[h])
     s = governing_scope(repo)
     if assume is not None:
-        return repo.what_if(SCOPE, atoms, new, [V.Seal(h_target=c.id, h_scope_ctx=s, actor_pubkey=assume,
-                                                       signature=V.ZERO_SIGNATURE) for c in new], assume=True)
+        return repo.what_if(SCOPE, atoms, new, [V.Seal(h_target=c.id, h_scope_ctx=s, actor_pubkey=pk,
+                                                       signature=V.ZERO_SIGNATURE)
+                                                for c in new for pk in sorted(by[c.id])], assume=True)
     return repo.what_if(SCOPE, atoms, new, [V.Seal.sign(sk, c.id, s) for c in new])
+
+
+def what_if_versus(repo_dir: Path, sk: Optional[bytes], hypotheses: List[List[bytes]], restore: bool = False,
+                   assume: Optional[Sequence[bytes]] = None) -> Dict[str, object]:
+    """Two or more hypotheses side by side. Each is supposed alone by `what_if`, never together with another, and its
+    report stands under `hypotheses` as that call gave it. Nothing else is computed from the chain: `shared` and
+    `differing` are read from the reports, which must all be of one tip.
+
+    `shared` is every cell that each hypothesis takes with the same bits before and after. `differing` is every other
+    cell that at least one of them takes, with one entry of `under` per hypothesis, in the order given: `lost` with its
+    bits, `held` (with its endorsements where their count changes), or `untouched`, outside what that hypothesis
+    reaches. Equal bits are not equal reasons: `path` and `needs` stay in each report. What follows if two hypotheses
+    fail together is another question, `what_if` of their cells in one call."""
+    if len(hypotheses) < 2:
+        raise V.VarsError("a comparison needs at least two hypotheses")
+    if len({frozenset(h) for h in hypotheses}) != len(hypotheses):
+        raise V.VarsError("the same hypothesis is given twice")
+    reports = [what_if(repo_dir, sk, h, restore=restore, assume=assume) for h in hypotheses]
+    if len({r["tip"] for r in reports}) != 1:
+        raise V.VarsError("the chain moved between the hypotheses: run the comparison again")
+    lost = [{x["cell"]: x for x in r["lost"]} for r in reports]
+    held = [{x["cell"]: x for x in r["held"]} for r in reports]
+
+    def under(i: int, cid: str) -> Dict[str, object]:
+        if cid in lost[i]:
+            return {"outcome": "lost", "before": lost[i][cid]["before"], "after": lost[i][cid]["after"]}
+        if cid in held[i]:
+            return {"outcome": "held", **{k: v for k, v in held[i][cid].items() if k == "endorsements"}}
+        return {"outcome": "untouched"}
+
+    shared, differing = [], []
+    for cid in sorted(set().union(*lost)):
+        row = {"cell": cid, "name": next(x[cid]["name"] for x in lost if cid in x)}
+        each = [under(i, cid) for i in range(len(reports))]
+        if all(e == each[0] for e in each):
+            shared.append({**row, "before": each[0]["before"], "after": each[0]["after"]})
+        else:
+            differing.append({**row, "under": each})
+    return {"scope": SCOPE, "tip": reports[0]["tip"], "shared": shared, "differing": differing,
+            "hypotheses": [{"cells": [c.hex() for c in h], "report": r} for h, r in zip(hypotheses, reports)]}
 
 
 def _load_decisions_profile():
@@ -2534,9 +2614,13 @@ def _main(argv: List[str]) -> int:
     if cmd == "show":
         print(json.dumps(show(repo_dir), indent=2))
         return 0
+    if cmd == "what-if" and "--versus" in argv:
+        hyps, sk, pks = what_if_versus_args(repo_dir, argv[1:])
+        print(json.dumps(what_if_versus(repo_dir, sk, hyps, restore="--restore" in argv, assume=pks), indent=2))
+        return 0
     if cmd == "what-if" and len(argv) >= 2:
-        cells, sk, pk = what_if_args(repo_dir, argv[1:])
-        print(json.dumps(what_if(repo_dir, sk, cells, restore="--restore" in argv, assume=pk), indent=2))
+        cells, sk, pks = what_if_args(repo_dir, argv[1:])
+        print(json.dumps(what_if(repo_dir, sk, cells, restore="--restore" in argv, assume=pks), indent=2))
         return 0
     if cmd == "power" and len(argv) == 2:
         repo = V.GitVarsRepo(repo_dir)
