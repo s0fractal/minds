@@ -3210,7 +3210,8 @@
     "test:test_107_what_the_admission_quorum_takes_after_the_wait",
     "test:test_118_power_reads_settled_of_a_decision_and_says_where_it_is_not_exact",
     "test:test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it",
-    "prop:I19"
+    "prop:I19",
+    "test:test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
    ],
    "mutants": [
     "m-power-evict",
@@ -3226,7 +3227,12 @@
     "m-power-stranger-verdict",
     "m-power-stranger-sealed",
     "m-power-stranger-accepted",
-    "m-power-stranger-earlier"
+    "m-power-stranger-earlier",
+    "m-power-question",
+    "m-power-fallback",
+    "m-power-owner",
+    "m-power-waiting",
+    "m-power-attested"
    ]
   },
   {

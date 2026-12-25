@@ -11511,6 +11511,73 @@ class TestVars1Conformance(unittest.TestCase):
         self._admit({}, [], [V.Seal.sign(self.sk2, vs["not of the policy"].id, s0.id)], c1)
         self.assertEqual(settled(), {"its own", "not of the policy"})
 
+    def test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits(self) -> None:
+        """`power` asks each ground for its own policy (§4.1): a question's evaluator policy or, without one, the admission
+        quorum; an owner decision's admission quorum and never its author. An edge already filed and short of seals falls to a
+        coalition whose seals complete it, and an ATTESTED verdict's `invalidates` edge never falls to anyone. As in test_106
+        the oracle is a search: every coalition, every move of one commit, through the gate."""
+        names = ("a", "b", "c")
+        def notice(ch, at, name, kind, u):
+            if kind == "supersedes":
+                for h in (u.h_slot_name, u.h_payload, *u.slots):
+                    if ch.has_atom(h):
+                        at[h] = ch.repo_atom(h)
+                return V.Cell(u.h_schema, u.h_slot_name, u.h_payload, h_supersedes=ch.put(at, V.atom_hvec([u.id])),
+                              h_loss=ch.put(at, V.atom_utf8(name)), slots=u.slots)
+            x = ch.axiom(name, at)
+            loss = {} if kind == "invalidates" else {"h_loss": ch.put(at, V.atom_utf8("gone"))}
+            return V.Cell(x.h_schema, x.h_slot_name, x.h_payload, **{f"h_{kind}": ch.put(at, V.atom_hvec([u.id]))}, **loss)
+        # a alone files the ground; c alone files the edge that waits
+        rows = {"question, own policy": ("own", None, "a c"), "question, no policy": ("none", None, "a bc"),
+                "owner decision": ("owner", None, "ab ac bc"), "a waiting edge": ("none", "invalidates", "a b"),
+                "a waiting retirement": ("owner", "retires", "a b"), "an attested verdict's edge": ("none", "attested", "a bc")}
+        for n, (row, (ground, waits, least)) in enumerate(rows.items()):
+            ch = self._small(f"k{n}", adm=2, acc=1)
+            at: dict[bytes, bytes] = {}
+            if ground == "owner":
+                g = ch.decision("g", at, ch.policy(at, 1, names), tier=V.H_OWNER)
+            else:
+                g = V.Cell(V.H_SCHEMA["question"], ch.put(at, V.atom_utf8(f"{ch.scope}/g")), ch.put(at, V.atom_utf8("which?")),
+                           slots=(V.H_SCHEMA["axiom"], ch.policy(at, 1, ["c"]) if ground == "own" else V.H_EMPTY))
+            d = ch.decision("d", at, ch.policy(at, 2, names), relies=[g.id], tier=V.H_OWNER)
+            ch.commit(at, [g, d], [("a", g), ("a", d)])
+            filed = []
+            if waits:
+                at = {}
+                if waits == "attested":
+                    v = ch.verdict("w", at, d.id, V.H_ATTESTED, "w")
+                    w = V.Cell(v.h_schema, v.h_slot_name, v.h_payload, h_attests=v.h_attests, slots=v.slots,
+                               h_invalidates=ch.put(at, V.atom_hvec([g.id])))
+                else:
+                    w = notice(ch, at, "w", waits, g)
+                ch.commit(at, [w], [("c", w)])
+                filed = [w]
+            self.assertTrue(ch.lens()["active"][g.id], row)
+            table, tip, won = ch.repo.power(ch.scope, d.id), ch.tip, []
+            for co in (c for k in (1, 2) for c in combinations(names, k)):
+                hit = False
+                for new in [(kind, u) for kind in ("invalidates", "retires", "supersedes") for u in (g, d)] + filed:
+                    if hit:
+                        break
+                    at = {}
+                    x = new if isinstance(new, V.Cell) else notice(ch, at, "n", *new)
+                    have = {s.actor_pubkey for s in ch.repo.read_cas_tree(tip)[2].values() if s.h_target == x.id}
+                    seals = [V.Seal.sign(SK[m], x.id, ch.s.id) for m in co if PK[m] not in have]
+                    try:
+                        cand = ch.repo.build_candidate_commit(ch.scope, at, [] if x in filed else [x], seals, parent_commit=tip)
+                        ch.repo._check_commit(ch.scope, cand, tip)
+                    except V.VarsError:
+                        continue
+                    now = ch.repo.lens(ch.scope, at=cand)
+                    hit |= not now["active"][d.id] or now["stale"][d.id]
+                if hit:
+                    won.append(co)
+            said = [co for k in (1, 2) for co in combinations(names, k)
+                    if any(set(r) <= {PK[m].hex() for m in co} for r in table["lose_live"])]
+            self.assertEqual((row, said), (row, won))
+            named = {PK[m].hex(): m for m in names}
+            self.assertEqual((row, sorted("".join(sorted(named[k] for k in r)) for r in table["lose_live"])), (row, least.split()))
+
     @staticmethod
     def _answer(fn, *args):
         try:

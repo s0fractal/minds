@@ -6391,5 +6391,45 @@
   "kills": [
    "test_168_a_computation_settles_only_the_decision_it_answers"
   ]
+ },
+ "m-power-question": {
+  "file": "vars1.py",
+  "find": "evalp = lambda c: c.slots[1] if c.h_schema == H_SCHEMA[\"question\"] else c.slots[3]\n\n        def pol(",
+  "replace": "evalp = lambda c: H_EMPTY if c.h_schema == H_SCHEMA[\"question\"] else c.slots[3]\n\n        def pol(",
+  "kills": [
+   "test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
+  ]
+ },
+ "m-power-fallback": {
+  "file": "vars1.py",
+  "find": "return (pol_keys(evalp(c)) if evalp(c) != H_EMPTY else adm), True",
+  "replace": "return (pol_keys(evalp(c)) if evalp(c) != H_EMPTY else acc), True",
+  "kills": [
+   "test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
+  ]
+ },
+ "m-power-owner": {
+  "file": "vars1.py",
+  "find": "if c.h_schema != H_SCHEMA[\"question\"] and c.slots[0] == H_OWNER:\n                    return adm, False",
+  "replace": "if c.h_schema != H_SCHEMA[\"question\"] and c.slots[0] == H_OWNER:\n                    return adm, True",
+  "kills": [
+   "test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
+  ]
+ },
+ "m-power-waiting": {
+  "file": "vars1.py",
+  "find": "if latches(co | backers.get(w, set()), u, kind):",
+  "replace": "if latches(co, u, kind):",
+  "kills": [
+   "test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
+  ]
+ },
+ "m-power-attested": {
+  "file": "vars1.py",
+  "find": "                if kind == \"invalidates\" and cells[w].h_schema == H_SCHEMA[\"verdict\"] \\\n                        and cells[w].slots[1] != H_VERDICT_INVALID:\n                    continue\n                if latches(co |",
+  "replace": "                if latches(co |",
+  "kills": [
+   "test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
+  ]
  }
 }
