@@ -237,7 +237,8 @@
    "section": 1,
    "text": "```\n0..4      \"VAR1\"\n4..7      000000\n7..8      K (arity, 0..64)\n8..40     H_schema       schema cell id (H_META_SCHEMA for a schema cell)\n40..72    H_slot_name    id(UTF8 \"<scope>/<name>\")\n72..104   H_payload\n104..136  H_relies       id(HVEC of cell ids) or H_EMPTY\n136..168  H_attests      \"\n168..200  H_supersedes   \"\n200..232  H_retires      \"\n232..264  H_invalidates  \"\n264..296  H_loss         id(UTF8, 1..4096 bytes) or H_EMPTY\n296..     slots[0..K]\n```",
    "carries": [
-    "cells.layout"
+    "cells.layout",
+    "cells.loss-size"
    ]
   },
   {
@@ -259,7 +260,8 @@
    "text": "2. **Edges.** Every element of the five edge vectors is a cell id, never the cell itself, and never a projection. `supersedes` joins\n   cells of the same schema. `attests` targets a contract, decision or question. A scope cell appears only in\n   `supersedes` of a scope cell of the same origin.",
    "carries": [
     "cells.edges.projection",
-    "cells.edges.supersedes-schema"
+    "cells.edges.supersedes-schema",
+    "cells.edges.targets"
    ]
   },
   {
@@ -267,6 +269,7 @@
    "section": 1,
    "text": "3. **Names.** `<scope>/<name>`, at most 128 bytes, segments `[A-Za-z0-9][A-Za-z0-9_.-]*` (scope:\n   `[A-Za-z0-9][A-Za-z0-9_-]{0,31}`), no `..`, no segment ending in `.` or `.lock`. `core/schema.*` is reserved\n   for the standard schemas. A name is `<origin>/SCOPE` iff the cell is a scope cell.",
    "carries": [
+    "cells.name-shape",
     "cells.names"
    ]
   },
@@ -275,7 +278,8 @@
    "section": 1,
    "text": "4. **Schemas.** A schema cell has `H_payload = H_EMPTY`, all edges and loss `H_EMPTY`, and `slots` = ids of\n   `UTF8 \"field:type\"` descriptors. Any other cell's `H_schema` is a schema cell with the same arity.",
    "carries": [
-    "cells.schemas"
+    "cells.schemas",
+    "cells.arity"
    ]
   },
   {
@@ -283,7 +287,8 @@
    "section": 1,
    "text": "5. **Dependencies.** A contract or decision with `required_comp ≠ H_EMPTY` relies on a computation cell whose\n   payload is that `computation_id`. A verdict with `ckpt_or_witness ≠ H_EMPTY` relies on that cell.",
    "carries": [
-    "cells.dependencies"
+    "cells.dependencies",
+    "cells.verdict-ground"
    ]
   },
   {
@@ -376,6 +381,7 @@
    "section": 2,
    "text": "**Types.** `utf8`: a UTF8 atom or intrinsic UTF8 constant. `u64`: a U64 atom or `H_ZERO`. `pol1`: a POL1 atom\nwhose key vector is present. `root`: a ComputationRoot whose Environment is present. `wasm`: a wasm atom.\n`kin1`: a KIN1 atom.\n`cell`: a cell. `hash`: anything present or intrinsic. `digest`: any 32 bytes, not required to be stored. These\nare all the types: a schema cell whose descriptor is not `name:type` of one of them is refused. `H_EMPTY` is\nallowed only in `required_comp`,\n`expected_outcome`, `evaluator_policy` and `ckpt_or_witness`.",
    "carries": [
+    "schemas.types",
     "types.closed",
     "types.kin1"
    ]
@@ -398,7 +404,9 @@
     "payloads.attested-empty",
     "payloads.witness-kind",
     "payloads.cycle-witness",
-    "payloads.projection"
+    "payloads.projection",
+    "payloads.checkpoint-chain",
+    "payloads.acceptance"
    ]
   },
   {
@@ -475,6 +483,7 @@
    "section": 3,
    "text": "1. **Chain.** Genesis has no parent and exactly one local scope cell `S_0`, with empty edges, self-sealed to its\n   admission quorum. Any later commit has exactly the parent `T_old` and at most one new local scope cell, which\n   supersedes exactly the governing scope and is sealed by its admission quorum. That quorum alone may set the\n   new roster, removing keys as well as adding them; no key has a veto over its own removal (see §4.4 for the\n   reader's pin; under `H_LENS_KERNEL_V2` a removal without consent waits, §4.1 latch 4a).",
    "carries": [
+    "gate.genesis",
     "gate.chain",
     "gate.roster-rotation"
    ]
@@ -1231,7 +1240,8 @@
    "section": 4,
    "text": "**Bundle.** A client receives a projection as JSON `{\"format\": \"vars-1.projection-bundle@1\", \"cell\", \"atoms\",\n\"seals\", \"input\"?, \"output\"?}` (hex strings): the cell, the atoms of its `tip` and `witness_policy` (with the key\nvector), every seal on it, and optionally the kernel's input and output at `tip`. It checks, with no repository:\nevery seal is a valid Ed25519 seal on this cell; distinct keys of `witness_policy` meet its threshold; and, given\n`input` and `output`, both hash to the projection's digests, after which the status bits are read by cell id (the\noutput indexes cells in the input's order). Any inconsistency is a refusal; too few witnesses is a negative answer,\nnot an error. A projection's `witness_policy` is its own, chosen by whoever made it, so it is no trust anchor:\na reader trusts a projection only if keys it pinned beforehand are among its witnesses.\n`vars1.py verify-projection BUNDLE.json --require PUBKEY...` exits 0 only then, with `input` and `output` present\nand matching, and known rules; `inspect-projection` checks the bundle against its own policy and claims no trust.\n`export_projection` builds a bundle from a chain.",
    "carries": [
-    "proj.bundle"
+    "proj.bundle",
+    "proj.export"
    ]
   },
   {
@@ -1261,7 +1271,8 @@
     "att.later",
     "att.scope-epoch",
     "att.inspect-word",
-    "att.grounded"
+    "att.grounded",
+    "att.export"
    ]
   },
   {
