@@ -36,8 +36,9 @@ cost of a mistake, not the size of the diff.
 A pull request that gets a strong review carries its review as Warrant 3 records in `.warrant/records.jsonl`, as
 s0fractal/warrant does (its docs/REPOSITORY.md, "Reviews as records"). `.warrant/v3.json` names the
 model families (`antigravity`, `claude`, `codex`) `pr/acceptor` and `roadmap/owner`. The owner is a witness
-(2026-12-24) and holds neither: they release no obligation, `pr/owner` names them and gives no veto, and what they say
-is a hypothesis to test; their key is the one s0fractal/warrant trusts. `.warrant/merge.json` names the base, the required checks, the owner paths and the tiers below.
+(2026-12-24) and holds no role: they release no obligation and have no veto, and what they say is a hypothesis to test;
+their key is the one s0fractal/warrant trusts. `.warrant/merge.json` names the base, the required checks, the owner
+paths and the tiers below.
 
 - The author pushes the change (commit X), then files the review's root and a head version naming X, from a checkout
   of the branch: `python3 -m warrant.review open --pr N --title T` and `python3 -m warrant.review head --pr N`, each
