@@ -11166,6 +11166,80 @@ class TestVars1Conformance(unittest.TestCase):
                 go([over], [("p", over, s)])
                 self.assertFalse(ch.lens()["settled"][d.id])
 
+    def test_162_a_state_is_read_as_book_one_reads_it(self) -> None:
+        """`vars1.sgs1_term_hash` and sigma-glyph's `sigma_resume.decode_state` read the same bytes: what either refuses the
+        other does, by a refusal of its own and no other error, and what both read has one computation and one term. No case
+        had ever given the parser a state cut short or running on (2026-12-25)."""
+        cid, t = b"c" * 32, b"t" * 32
+        leaf = b"L" + t
+        head = b"SGS1" + cid
+        bad = {"": "not an SGS1 state", "SGS1": "not an SGS1 state", head + leaf[:-1]: "not an SGS1 state",
+               b"SGS2" + cid + leaf: "not an SGS1 state", head + b"A" * 33: "truncated SGS1 state",
+               head + b"A" + leaf: "truncated SGS1 state", head + b"A" + leaf + leaf[:-1]: "truncated SGS1 leaf",
+               head + b"X" + t: "unknown SGS1 tag", head + leaf + b"A": "trailing bytes", head + leaf + leaf: "trailing bytes"}
+        for raw, why in bad.items():
+            with self.subTest(raw=raw), self.assertRaisesRegex(V.VarsError, why):
+                V.sgs1_term_hash(raw.encode() if isinstance(raw, str) else raw)
+
+        def read(fn, *args):
+            """What `fn` answers, "refused", or the error it had no business to end in."""
+            try:
+                return fn(*args)
+            except V.VarsError:
+                return "refused"
+            except Exception as e:  # noqa: BLE001
+                return repr(e)
+        self.assertEqual({read(V.sgs1_term_hash, x.encode() if isinstance(x, str) else x) for x in bad}, {"refused"})
+        self.assertEqual(read(V.sgs1_term_hash, head + leaf), (cid, V.sha256(b"\0\1" + t)))
+        for raw, why in ((head, "state size"), (head + leaf + leaf, "trailing bytes")):
+            with self.subTest(atom=raw), self.assertRaisesRegex(V.VarsError, why):
+                V.validate_atom(raw)
+        with unittest.mock.patch.object(V, "MAX_STATE_BYTES", 69):
+            self.assertIsNone(read(V.validate_atom, head + leaf))
+            with self.assertRaisesRegex(V.VarsError, "state size"):
+                V.validate_atom(head + b"A" + leaf + leaf)
+
+        def folded(node):
+            """The Book I hash of a term sigma_resume decoded."""
+            kind, *rest = node
+            if kind == "app":
+                return V.sha256(b"\x02\x06" + folded(rest[0]) + folded(rest[1]))
+            return rest[0] if kind == "thunk" else V.sha256(bytes([{"lit": 0, "ref": 1, "dis": 0xFF}[kind], 1]) + rest[0])
+
+        rnd = random.Random(162)
+
+        def term(depth):
+            if depth == 0 or rnd.random() < 0.3:
+                return bytes([rnd.choice(b"LRDT")]) + rnd.randbytes(32)
+            return b"A" + term(depth - 1) + term(depth - 1)
+        both = 0
+        for _ in range(4000):
+            raw = b"SGS1" + rnd.randbytes(32) + term(rnd.randrange(4))
+            for _ in range(rnd.randrange(3)):
+                i = rnd.randrange(len(raw) + 1)
+                raw = rnd.choice((raw[:i], raw + rnd.randbytes(rnd.choice((1, 33))), raw[:i] + raw[i + 1:], raw[:36] + b"A" + raw[36:],
+                                  raw[:i] + bytes([rnd.choice(b"ALRDTX\0")]) + raw[i + 1:]))
+            try:
+                theirs = SR.decode_state(raw)
+            except SR.InvalidEncoding:
+                self.assertEqual(read(V.sgs1_term_hash, raw), "refused", raw.hex())
+                continue
+            both += 1
+            self.assertEqual(read(V.sgs1_term_hash, raw), (bytes.fromhex(theirs[0]), folded(theirs[1])), raw.hex())
+        self.assertGreater(both, 1000)
+        self.assertLess(both, 3000)
+
+    def test_163_an_environment_holds_no_more_hashes_than_a_vector(self) -> None:
+        """65535 hashes make an environment, one more is refused, and one named twice is one (`atom_environment`)."""
+        some = [i.to_bytes(32, "big") for i in range(V.MAX_HVEC_LEN + 1)]
+        try:
+            held = len(json.loads(V.atom_environment([*some[1:], some[1]]))["hashes"])
+        except V.VarsError as e:
+            held = str(e)
+        self.assertEqual(held, V.MAX_HVEC_LEN)
+        with self.assertRaisesRegex(V.VarsError, "exceeds 65535"):
+            V.atom_environment(some)
+
     @staticmethod
     def _answer(fn, *args):
         try:
