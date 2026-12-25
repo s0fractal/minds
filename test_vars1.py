@@ -5927,6 +5927,45 @@ class TestVars1Conformance(unittest.TestCase):
             built.close()
             real.close()
 
+    def _nobody_wrote_a_standard_schema(self, rules: bytes, variable: str) -> None:
+        """In the scope named `core` a standard schema is a local cell, and a roster key may seal it in genesis. That
+        makes the key nobody's author: under a quorum of two its retirement of the schema alone is not authorized, by
+        the gate's kernel (or the build `variable` names), by the twin, and by the model's own fold, which until
+        2026-12-25 read §4.1 by the letter and gave such a schema InitialEndorsers."""
+        import test_vars1_props as PROPS
+        schema = V.H_SCHEMA["checkpoint"]
+        a = dict(V.STD_SCHEMA_ATOMS)
+        a[rules] = V.RULES_ATOMS[rules]
+        pol = self._pol(a, 2, [self.pk1, self.pk2])
+        s0 = V.Cell(h_schema=V.H_SCHEMA["scope"], h_slot_name=self._put_atom(a, V.atom_utf8("core/SCOPE")),
+                    h_payload=self._put_atom(a, V.atom_utf8("core")), slots=(pol, pol, rules))
+        c0 = self.repo.build_candidate_commit("core", a, [*V.STD_SCHEMAS.values(), s0],
+                                              [V.Seal.sign(self.sk1, s0.id, s0.id), V.Seal.sign(self.sk2, s0.id, s0.id),
+                                               V.Seal.sign(self.sk1, schema, s0.id)], parent_commit=None)
+        self.repo.admit_and_advance("core", c0, expected_old=None)
+        module = os.environ.get(variable)
+        built = V.KernelRunner(rules, Path(module) if module else None)
+        self.addCleanup(built.close)
+        b: dict[bytes, bytes] = {}
+        r = self._axiom(b, "core/retire", "retires a standard schema", retires=[schema])
+        tip = c0
+        for atoms, cells, key, retired in ((b, [r], self.sk1, False), ({}, [], self.sk2, True)):
+            tip = self._admit(atoms, cells, [V.Seal.sign(key, r.id, s0.id)], tip)
+            lens = self.repo.lens("core", at=tip)
+            self.assertEqual(lens["retired"][schema], retired, "the lens")
+            self.assertEqual(built.statuses(lens)[schema]["retired"], retired, "the build")
+            self.assertNotIn(schema, lens["initial_endorsers"])
+            if not (PROPS.FOLD_BIN.exists() and PROPS.EXEC_BIN.exists()):
+                self.assertNotEqual(os.environ.get("MINDS_REQUIRE_LEAN"), "1", "vars1fold and vars1exec are not built")
+                continue
+            self.assertEqual(PROPS.lean_checks(lens["kernel_input"], built.run(lens["kernel_input"]), lens), [])
+
+    def test_160_nobody_is_the_author_of_a_standard_schema_under_v1(self) -> None:
+        self._nobody_wrote_a_standard_schema(V.H_LENS_KERNEL, "MINDS_KERNEL_WASM")
+
+    def test_161_nobody_is_the_author_of_a_standard_schema_under_v2(self) -> None:
+        self._nobody_wrote_a_standard_schema(V.H_LENS_KERNEL_V2, "MINDS_KERNEL2_WASM")
+
     def _hash_decides_an_endorsement(self, scope: str, rules: bytes) -> dict:
         """A genesis of `scope` under `rules`, then a local decision `d` (evaluator policy 2-of-{A, B}) and a foreign
         ATTESTED verdict `w` on it of origin peerF, sealed by A under the peerF scope SF1 and by B under SF2. One

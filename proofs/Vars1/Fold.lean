@@ -84,11 +84,17 @@ def authCond (cm : Commit C K) (S a : C) : Bool :=
 def authLatch (st : St C K) (cm : Commit C K) (a : C) : Bool :=
   st.authorized a || (decide (a ∈ st.present ++ cm.newCells) && authCond W cm st.scope a)
 
-/-- InitialEndorsers after commit `cm`: fixed at birth, local cells only. -/
+/-- InitialEndorsers after commit `cm`: fixed at birth, local cells only, and never a standard schema, which no key of
+the scope wrote. -/
 def initAfter (st : St C K) (cm : Commit C K) : C → List K := fun v =>
-  if v ∈ cm.newCells ∧ v ∉ st.present ∧ (W.info v).isLocal = true then
+  if v ∈ cm.newCells ∧ v ∉ st.present ∧ (W.info v).isLocal = true ∧ (W.info v).isStd = false then
     endorsers W cm st.scope v (roster W st.scope v)
   else st.initEnd v
+
+/-- A standard schema gets no InitialEndorsers at its birth, whoever sealed it: no key can evict it as its author. -/
+theorem initAfter_std (st : St C K) (cm : Commit C K) {v : C} (hs : (W.info v).isStd = true)
+    (h0 : st.initEnd v = []) : initAfter W st cm v = [] := by
+  simp [initAfter, hs, h0]
 
 /-- One commit of the fold. All latching uses `S_i = st.scope`; the scope moves
 only at the end (step 4). -/

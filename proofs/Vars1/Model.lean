@@ -34,6 +34,8 @@ references (all five morphism fields, payload, cell-valued slots). -/
 structure CellInfo (C P : Type) where
   schema : Schema
   isLocal : Bool
+  /-- One of the standard schemas (§2). -/
+  isStd : Bool := false
   origin : Nat
   slotName : Nat
   relies : List C

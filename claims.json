@@ -617,17 +617,26 @@
     "prop:I3",
     "prop:I10"
    ],
-   "mutants": []
+   "mutants": [
+    "m-walk-f-acc-quorum"
+   ]
   },
   {
    "id": "fold.initial",
-   "quote": "`InitialEndorsers(v)`: `Endorsers_birth(v)(v)` for a local `v`; fixed at birth.",
+   "quote": "`InitialEndorsers(v)`: `Endorsers_birth(v)(v)` for a local `v`, none for a standard schema; fixed at birth.",
    "status": "proved",
    "witnesses": [
     "lean:stateAt_mono",
-    "prop:I3"
+    "prop:I3",
+    "lean:initAfter_std",
+    "test:test_160_nobody_is_the_author_of_a_standard_schema_under_v1",
+    "test:test_161_nobody_is_the_author_of_a_standard_schema_under_v2"
    ],
-   "mutants": []
+   "mutants": [
+    "m-kernel-author-std",
+    "m-kernel2-author-std",
+    "m-twin-author-std"
+   ]
   },
   {
    "id": "fold.cumulative",
@@ -690,7 +699,15 @@
     "prop:I10"
    ],
    "mutants": [
-    "m-twin-edge-quorum"
+    "m-twin-edge-quorum",
+    "m-walk-f-accept-pol",
+    "m-walk-f-owner",
+    "m-walk-f-prov-pol",
+    "m-walk-f-question",
+    "m-walk-f-inv-author",
+    "m-walk2-f-owner",
+    "m-walk2-f-question",
+    "m-walk2-f-inv-author"
    ]
   },
   {
@@ -902,7 +919,12 @@
     "prop:I9",
     "kani:two_cells_foreign_scope"
    ],
-   "mutants": []
+   "mutants": [
+    "m-walk-acc-active",
+    "m-walk-hered",
+    "m-walk-hered-origin",
+    "m-walk2-hered-origin"
+   ]
   },
   {
    "id": "lens.invalidated",
@@ -913,7 +935,12 @@
     "prop:I9",
     "kani:two_cells_acceptance"
    ],
-   "mutants": []
+   "mutants": [
+    "m-walk-src-eff",
+    "m-walk-src-acc",
+    "m-walk-verdict-ok",
+    "m-walk2-src-acc"
+   ]
   },
   {
    "id": "lens.retired",
@@ -923,7 +950,9 @@
     "lean:pass1_correct",
     "prop:I9"
    ],
-   "mutants": []
+   "mutants": [
+    "m-walk-ret"
+   ]
   },
   {
    "id": "lens.superseded",
@@ -934,7 +963,9 @@
     "lean:superseded_of_path",
     "prop:I9"
    ],
-   "mutants": []
+   "mutants": [
+    "m-walk-sup-chain"
+   ]
   },
   {
    "id": "lens.active",
@@ -945,7 +976,9 @@
     "prop:I9",
     "kani:two_cells_foreign_scope"
    ],
-   "mutants": []
+   "mutants": [
+    "m-walk-act-supauth"
+   ]
   },
   {
    "id": "lens.live",
@@ -956,7 +989,13 @@
     "prop:I2",
     "prop:I9"
    ],
-   "mutants": []
+   "mutants": [
+    "m-walk-live-stale",
+    "m-walk-live-hered",
+    "m-walk-stale-live",
+    "m-walk-stale-active",
+    "m-walk2-live-hered"
+   ]
   },
   {
    "id": "lens.stale-lfp",
@@ -4035,6 +4074,47 @@
    ]
   },
   {
+   "id": "assurance.kernel-lens",
+   "source": "ASSURANCE.md",
+   "quote": "`kernel/lens.wasm` Passes 1–2 equal that executable",
+   "status": "differential",
+   "witnesses": [
+    "prop:I9"
+   ],
+   "mutants": [
+    "m-walk-acc-active",
+    "m-walk-hered",
+    "m-walk-hered-origin",
+    "m-walk-src-eff",
+    "m-walk-src-acc",
+    "m-walk-verdict-ok",
+    "m-walk-ret",
+    "m-walk-sup-chain",
+    "m-walk-act-supauth",
+    "m-walk-live-stale",
+    "m-walk-live-hered",
+    "m-walk-stale-live",
+    "m-walk-stale-active"
+   ]
+  },
+  {
+   "id": "assurance.kernel-fold",
+   "source": "ASSURANCE.md",
+   "quote": "`kernel/lens.wasm` fold equals the model's own compiled fold",
+   "status": "differential",
+   "witnesses": [
+    "prop:I10"
+   ],
+   "mutants": [
+    "m-walk-f-acc-quorum",
+    "m-walk-f-accept-pol",
+    "m-walk-f-owner",
+    "m-walk-f-prov-pol",
+    "m-walk-f-question",
+    "m-walk-f-inv-author"
+   ]
+  },
+  {
    "id": "assurance.offline-pass3",
    "source": "ASSURANCE.md",
    "quote": "An offline client's Pass 3 equals the lens's Settled",
@@ -4092,8 +4172,6 @@
   "**Not Pass 3, not the statuses themselves.**"
  ],
  "unheld": [
-  "`kernel/lens.wasm` Passes 1–2 equal that executable",
-  "`kernel/lens.wasm` fold equals the model's own compiled fold",
   "The kernel does not panic, overflow or return an unknown code",
   "A rules change whose point is a controlled refusal (a resource"
  ]
