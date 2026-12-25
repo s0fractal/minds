@@ -11466,6 +11466,221 @@ class TestVars1Conformance(unittest.TestCase):
                 else:
                     self._gate_refuses(why, "core", cand, c0)
 
+    def test_168_a_computation_settles_only_the_decision_it_answers(self) -> None:
+        """Pass 3 (§4.2): a decision that requires a computation is settled by a REPLAYED verdict on a checkpoint of that very
+        computation, ended in a normal form, whose term is the expected one. The same verdict on another computation's
+        checkpoint, on one that paused at the very term expected, on one that ended elsewhere than the decision expects, or one that says it assessed
+        nothing settles none; nor does the true one before a key of the policy endorses it. No case had shown the lens any of
+        these but the first (2026-12-25)."""
+        c0, s0, _ = self._bootstrap_genesis("core", adm_threshold=1, acc_threshold=1)
+        a: dict[bytes, bytes] = {}
+
+        def put(raw):
+            return self._put_atom(a, raw)
+        node = SG.ser(SG.APPLY, SG.F_LEFT | SG.F_RIGHT, left=V.H_I, right=V.H_K)
+        term = put(node)
+        env = SR.Environment([term], {term: node})
+        envs = put(V.atom_environment([term]))
+        long, short = put(V.atom_computation_root(term, envs)), put(V.atom_computation_root(V.H_K, envs))
+        outcomes = {"NORMAL_FORM": V.H_NORMAL_FORM, "PAUSED": V.H_PAUSED}
+
+        def checkpoint(name, root, start, credit):
+            r = SR.advance(*SR.start(root.hex(), start), env, additional_credit=credit)
+            k = r.checkpoint
+            return V.Cell(V.H_SCHEMA["checkpoint"], put(V.atom_utf8(name)), put(r.state_bytes), slots=(
+                root, *(put(V.atom_u64(n)) for n in (credit, k["spent_total"], k["peak_semantic_size"])), outcomes[r.outcome],
+                put(V.atom_u64(k["transition_claim"]["actions"]))))
+        ended, paused = checkpoint("core/ended", long, term, 9), checkpoint("core/paused", long, term, 0)
+        other = checkpoint("core/other", short, V.H_K, 0)
+        self.assertEqual([c.slots[4] for c in (ended, paused, other)], [V.H_NORMAL_FORM, V.H_PAUSED, V.H_NORMAL_FORM])
+        self.assertEqual({V.sgs1_term_hash(a[c.h_payload])[1] for c in (ended, other)}, {V.H_K}, "both end in K")
+        comp = V.Cell(V.H_SCHEMA["computation"], put(V.atom_utf8("core/comp")), long)
+        by = {"its own": (ended, V.H_K, V.H_REPLAYED), "another's": (other, V.H_K, V.H_REPLAYED), "paused": (paused, term, V.H_REPLAYED),
+              "ended elsewhere": (ended, V.H_S, V.H_REPLAYED), "nothing assessed": (ended, V.H_K, V.H_NOT_ASSESSED),
+              "not of the policy": (ended, V.H_K, V.H_REPLAYED)}
+        ds, vs, only_bob = {}, {}, put(V.atom_pol1(1, self._hv(a, [self.pk2])))
+        for n, (name, (ground, expected, code)) in enumerate(by.items()):
+            ds[name] = V.Cell(V.H_SCHEMA["decision"], put(V.atom_utf8(f"core/d{n}")), put(V.atom_utf8(name)), h_relies=self._hv(a, [comp.id]),
+                              slots=(V.H_OWNER, long, expected, only_bob if name == "not of the policy" else V.H_EMPTY))
+            vs[name] = V.Cell(V.H_SCHEMA["verdict"], put(V.atom_utf8(f"core/v{n}")), ds[name].id, h_attests=self._hv(a, [ds[name].id]),
+                              h_relies=self._hv(a, [ground.id]), slots=(ground.id, code, put(V.atom_utf8("replayer"))))
+        cells = [comp, ended, paused, other, *ds.values(), *vs.values()]
+        c1 = self._admit(a, cells, [V.Seal.sign(self.sk1, c.id, s0.id) for c in cells], c0)
+        settled = lambda: {name for name, d in ds.items() if self.repo.lens("core")["settled"][d.id]}  # noqa: E731
+        self.assertEqual(settled(), {"its own"})
+        self._admit({}, [], [V.Seal.sign(self.sk2, vs["not of the policy"].id, s0.id)], c1)
+        self.assertEqual(settled(), {"its own", "not of the policy"})
+
+    def test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits(self) -> None:
+        """`power` asks each ground for its own policy (§4.1): a question's evaluator policy or, without one, the admission
+        quorum; an owner decision's admission quorum and never its author. An edge already filed and short of seals falls to a
+        coalition whose seals complete it, and an ATTESTED verdict's `invalidates` edge never falls to anyone. As in test_106
+        the oracle is a search: every coalition, every move of one commit, through the gate."""
+        names = ("a", "b", "c")
+        def notice(ch, at, name, kind, u):
+            if kind == "supersedes":
+                for h in (u.h_slot_name, u.h_payload, *u.slots):
+                    if ch.has_atom(h):
+                        at[h] = ch.repo_atom(h)
+                return V.Cell(u.h_schema, u.h_slot_name, u.h_payload, h_supersedes=ch.put(at, V.atom_hvec([u.id])),
+                              h_loss=ch.put(at, V.atom_utf8(name)), slots=u.slots)
+            x = ch.axiom(name, at)
+            loss = {} if kind == "invalidates" else {"h_loss": ch.put(at, V.atom_utf8("gone"))}
+            return V.Cell(x.h_schema, x.h_slot_name, x.h_payload, **{f"h_{kind}": ch.put(at, V.atom_hvec([u.id]))}, **loss)
+        # a alone files the ground; c alone files the edge that waits
+        rows = {"question, own policy": ("own", None, "a c"), "question, no policy": ("none", None, "a bc"),
+                "owner decision": ("owner", None, "ab ac bc"), "a waiting edge": ("none", "invalidates", "a b"),
+                "a waiting retirement": ("owner", "retires", "a b"), "an attested verdict's edge": ("none", "attested", "a bc")}
+        for n, (row, (ground, waits, least)) in enumerate(rows.items()):
+            ch = self._small(f"k{n}", adm=2, acc=1)
+            at: dict[bytes, bytes] = {}
+            if ground == "owner":
+                g = ch.decision("g", at, ch.policy(at, 1, names), tier=V.H_OWNER)
+            else:
+                g = V.Cell(V.H_SCHEMA["question"], ch.put(at, V.atom_utf8(f"{ch.scope}/g")), ch.put(at, V.atom_utf8("which?")),
+                           slots=(V.H_SCHEMA["axiom"], ch.policy(at, 1, ["c"]) if ground == "own" else V.H_EMPTY))
+            d = ch.decision("d", at, ch.policy(at, 2, names), relies=[g.id], tier=V.H_OWNER)
+            ch.commit(at, [g, d], [("a", g), ("a", d)])
+            filed = []
+            if waits:
+                at = {}
+                if waits == "attested":
+                    v = ch.verdict("w", at, d.id, V.H_ATTESTED, "w")
+                    w = V.Cell(v.h_schema, v.h_slot_name, v.h_payload, h_attests=v.h_attests, slots=v.slots,
+                               h_invalidates=ch.put(at, V.atom_hvec([g.id])))
+                else:
+                    w = notice(ch, at, "w", waits, g)
+                ch.commit(at, [w], [("c", w)])
+                filed = [w]
+            self.assertTrue(ch.lens()["active"][g.id], row)
+            table, tip, won = ch.repo.power(ch.scope, d.id), ch.tip, []
+            for co in (c for k in (1, 2) for c in combinations(names, k)):
+                hit = False
+                for new in [(kind, u) for kind in ("invalidates", "retires", "supersedes") for u in (g, d)] + filed:
+                    if hit:
+                        break
+                    at = {}
+                    x = new if isinstance(new, V.Cell) else notice(ch, at, "n", *new)
+                    have = {s.actor_pubkey for s in ch.repo.read_cas_tree(tip)[2].values() if s.h_target == x.id}
+                    seals = [V.Seal.sign(SK[m], x.id, ch.s.id) for m in co if PK[m] not in have]
+                    try:
+                        cand = ch.repo.build_candidate_commit(ch.scope, at, [] if x in filed else [x], seals, parent_commit=tip)
+                        ch.repo._check_commit(ch.scope, cand, tip)
+                    except V.VarsError:
+                        continue
+                    now = ch.repo.lens(ch.scope, at=cand)
+                    hit |= not now["active"][d.id] or now["stale"][d.id]
+                if hit:
+                    won.append(co)
+            said = [co for k in (1, 2) for co in combinations(names, k)
+                    if any(set(r) <= {PK[m].hex() for m in co} for r in table["lose_live"])]
+            self.assertEqual((row, said), (row, won))
+            named = {PK[m].hex(): m for m in names}
+            self.assertEqual((row, sorted("".join(sorted(named[k] for k in r)) for r in table["lose_live"])), (row, least.split()))
+
+    def test_170_a_reader_names_what_it_cannot_read(self) -> None:
+        """A scope with no chain, a history that is no single line, an object Git does not hold or that is no blob, an export of
+        a cell of another kind, and a roster past what `power` enumerates: each is a VarsError that says which, never a crash
+        or an empty answer."""
+        ch = self._small("rd")
+        at: dict[bytes, bytes] = {}
+        ax = ch.axiom("ax", at)
+        d = ch.decision("d", at, ch.policy(at, 1, ["a"]))
+        ch.commit(at, [ax, d], [("a", ax), ("a", d)])
+        none = "0" * 40
+        no_ref = "no ref refs/vars/heads/nowhere"
+        tree = self.repo._git("rev-parse", f"{ch.tip}^{{tree}}").decode().strip()
+        root = self.repo.commit_chain(ch.tip)[0]
+
+        def commit(*parents):
+            return self.repo._git("-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree, "-m", "x",
+                                  *(f for p in parents for f in ("-p", p))).decode().strip()
+        merge, shortcut = commit(ch.tip, commit(root)), commit(ch.tip, root)
+        rows = [
+            (lambda: self.repo.lens("nowhere"), no_ref),
+            (lambda: self.repo.what_if("nowhere", {}, [], []), no_ref),
+            (lambda: V.lag(self.repo, "nowhere", self.repo, ch.scope), "two chains that exist"),
+            (lambda: V.lag(self.repo, ch.scope, self.repo, "nowhere"), "two chains that exist"),
+            (lambda: self.repo.commit_chain(merge), "does not continue a single-parent chain"),
+            (lambda: self.repo.commit_chain(shortcut), "does not continue a single-parent chain"),
+            (lambda: self.repo._read_blobs([none]), f"git object {none} is missing or not a blob"),
+            (lambda: self.repo._read_blobs([tree]), f"git object {tree} is missing or not a blob"),
+            (lambda: V.export_projection(self.repo, ch.scope, ax.id), "not a projection cell of this scope"),
+            (lambda: V.export_projection(self.repo, ch.scope, b"\x01" * 32), "not a projection cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, ax.id), "not a contract or decision cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, b"\x01" * 32), "not a contract or decision cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, d.id, ax.id), "not a projection cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, d.id, b"\x01" * 32), "not a projection cell of this scope")]
+        # thirteen keys, any one of which admits: `power` would enumerate 8191 coalitions
+        keys = [bytes([n]) * 32 for n in range(101, 114)]
+        pks = [V.ed25519_pubkey(k) for k in keys]
+        for n, size in (("big", 13), ("fits", 12)):
+            _, s = self._genesis(pks[:size], 1, pks[:size], 1, [keys[0]], scope=n)
+            a2: dict[bytes, bytes] = {}
+            for text in ("provisional", "d", f"{n}/d"):
+                self._put_atom(a2, V.atom_utf8(text))
+            e = V.Cell(V.H_SCHEMA["decision"], V.sha256(V.atom_utf8(f"{n}/d")), V.sha256(V.atom_utf8("d")),
+                       slots=(V.H_PROVISIONAL, V.H_EMPTY, V.H_EMPTY, self._pol(a2, 1, pks[:1])))
+            tip = self.repo.ref_commit(n)
+            c = self.repo.build_candidate_commit(n, a2, [e], [V.Seal.sign(keys[0], e.id, s.id)], parent_commit=tip)
+            self.repo.admit_and_advance(n, c, expected_old=tip)
+            if size == 13:
+                rows.append((lambda e=e: self.repo.power("big", e.id), "a roster of at most 12 keys"))
+            else:
+                self.assertEqual(self._answer(lambda: self.repo.power("fits", e.id)["lose_live"]), [[pks[0].hex()]])
+        for i, (fn, want) in enumerate(rows):
+            with self.subTest(i):
+                try:
+                    said = repr(fn())
+                except Exception as e:                                                          # noqa: BLE001
+                    said = f"{type(e).__name__}: {e}"
+                self.assertRegex(said, f"^VarsError: .*{re.escape(want)}")
+
+    def test_171_both_readers_refuse_the_same_first_commits(self) -> None:
+        """A chain begins with exactly one scope cell of its own, with empty eviction slots, sealed by its admission quorum,
+        under policies whose keys are keys and reach their thresholds. Each broken first commit is put to the gate and to the
+        fold alone, whose answer names its own reason beside the rules kernel's code."""
+        weak = b"\x01" + b"\x00" * 31                    # the identity: a point of small order
+        three = [self.pk1, self.pk2]
+
+        def first(name, scopes=1, seals=(self.sk1, self.sk2), adm=(2, three), acc=(1, three), ctx=None, **slots):
+            atoms = dict(V.STD_SCHEMA_ATOMS)
+            loss = {"h_loss": self._put_atom(atoms, V.atom_utf8("lost"))} if slots and "h_invalidates" not in slots else {}
+            edges = {k: self._hv(atoms, [V.H_SCHEMA["axiom"]]) for k in slots if k != "h_loss"}
+            made = [V.Cell(V.H_SCHEMA["scope"], self._put_atom(atoms, V.atom_utf8(f"{name}/{'SCOPE' if n == 0 else 'OTHER'}")),
+                           self._put_atom(atoms, V.atom_utf8(name)),
+                           slots=(self._pol(atoms, *adm), self._pol(atoms, *acc), V.H_LENS_KERNEL), **edges, **loss) for n in range(scopes)]
+            cells = made or [V.Cell(V.H_SCHEMA["axiom"], self._put_atom(atoms, V.atom_utf8(f"{name}/ax")), self._put_atom(atoms, V.atom_utf8("ax")))]
+            signed = [V.Seal.sign(k, c.id, ctx or c.id) for c in cells for k in seals]
+            return self.repo.build_candidate_commit(name, atoms, [*V.STD_SCHEMAS.values(), *cells], signed, parent_commit=None)
+        one, empty, quorum = "exactly one local schema.scope cell", "empty eviction slots", "lacks admission quorum seals"
+        rows = [("ok", {}, None), ("none", {"scopes": 0}, one), ("two", {"scopes": 2}, one),
+                ("sup", {"h_supersedes": 1}, empty), ("ret", {"h_retires": 1}, empty), ("inv", {"h_invalidates": 1}, empty),
+                ("loss", {"h_loss": 1}, empty), ("short", {"seals": (self.sk1,)}, quorum), ("unsealed", {"seals": ()}, quorum),
+                ("stranger", {"seals": (self.sk1, SK["c"])}, quorum), ("ctx", {"ctx": V.H_SCHEMA["scope"]}, quorum),
+                ("high", {"adm": (3, three)}, "threshold exceeds pubkey count"), ("high-acc", {"acc": (3, three)}, "threshold exceeds pubkey count"),
+                ("weak", {"adm": (1, [self.pk1, weak])}, "weak or non-canonical"), ("weak-acc", {"acc": (1, [self.pk1, weak])}, "weak or non-canonical")]
+        for name, kw, want in rows:
+            with self.subTest(name):
+                try:
+                    c = first(name, **kw)
+                except V.VarsError as e:
+                    self.fail(f"the commit could not even be built: {e}")
+                gate, host = (self._refusal(fn) for fn in (lambda: self.repo.admit_and_advance(name, c, expected_old=None),
+                                                           lambda: self.repo._evaluate_commit_chain(name, [c])))
+                self.assertEqual((gate is None, host is None), (want is None, want is None))
+                if want:
+                    self.assertRegex(host, rf"^VarsError: .*{want}.*\[rules kernel E-")
+
+    @staticmethod
+    def _refusal(fn):
+        """None, or the exception `fn` raises as text: a crash is told from a refusal by its name."""
+        try:
+            fn()
+        except Exception as e:                                                                    # noqa: BLE001
+            return f"{type(e).__name__}: {e}"
+        return None
+
     @staticmethod
     def _answer(fn, *args):
         try:

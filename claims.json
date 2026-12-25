@@ -599,17 +599,39 @@
    ]
   },
   {
+   "id": "gate.genesis",
+   "quote": "Genesis has no parent and exactly one local scope cell `S_0`, with empty edges, self-sealed to its\n   admission quorum.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_171_both_readers_refuse_the_same_first_commits"
+   ],
+   "mutants": [
+    "m-first-one",
+    "m-first-two",
+    "m-first-invalidates",
+    "m-first-loss",
+    "m-first-quorum",
+    "m-first-roster",
+    "m-first-context",
+    "m-first-threshold"
+   ]
+  },
+  {
    "id": "gate.chain",
    "quote": "Any later commit has exactly the parent `T_old` and at most one new local scope cell",
    "status": "tested",
    "witnesses": [
     "test:test_35_parents_come_from_the_commit_header",
-    "test:test_12_quorum_refusals_at_genesis_and_rotation"
+    "test:test_12_quorum_refusals_at_genesis_and_rotation",
+    "test:test_170_a_reader_names_what_it_cannot_read"
    ],
    "mutants": [
     "m-parents-header",
     "m-refuse-scope-multi",
-    "m-refuse2-scope-multi"
+    "m-refuse2-scope-multi",
+    "m-unread-line",
+    "m-unread-blob",
+    "m-unread-missing"
    ]
   },
   {
@@ -1209,9 +1231,16 @@
    "status": "proved",
    "witnesses": [
     "lean:settled_full_replay",
-    "prop:I4"
+    "prop:I4",
+    "test:test_168_a_computation_settles_only_the_decision_it_answers"
    ],
-   "mutants": []
+   "mutants": [
+    "m-settles-comp",
+    "m-settles-ended",
+    "m-settles-term",
+    "m-settles-replayed",
+    "m-settles-policy"
+   ]
   },
   {
    "id": "lens.pass3-cycle",
@@ -1492,6 +1521,17 @@
    ]
   },
   {
+   "id": "proj.export",
+   "quote": "`export_projection` builds a bundle from a chain.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_170_a_reader_names_what_it_cannot_read"
+   ],
+   "mutants": [
+    "m-unread-projection"
+   ]
+  },
+  {
    "id": "att.complete",
    "quote": "refuses a bundle that omits any verdict on the cell held at `tip`",
    "status": "tested",
@@ -1548,6 +1588,18 @@
    ],
    "mutants": [
     "m-inspect-word"
+   ]
+  },
+  {
+   "id": "att.export",
+   "quote": "`export_attestation`\nbuilds a bundle.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_170_a_reader_names_what_it_cannot_read"
+   ],
+   "mutants": [
+    "m-unread-attestation",
+    "m-unread-beside"
    ]
   },
   {
@@ -3203,7 +3255,9 @@
     "test:test_107_what_the_admission_quorum_takes_after_the_wait",
     "test:test_118_power_reads_settled_of_a_decision_and_says_where_it_is_not_exact",
     "test:test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it",
-    "prop:I19"
+    "prop:I19",
+    "test:test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits",
+    "test:test_170_a_reader_names_what_it_cannot_read"
    ],
    "mutants": [
     "m-power-evict",
@@ -3219,7 +3273,14 @@
     "m-power-stranger-verdict",
     "m-power-stranger-sealed",
     "m-power-stranger-accepted",
-    "m-power-stranger-earlier"
+    "m-power-stranger-earlier",
+    "m-power-question",
+    "m-power-fallback",
+    "m-power-owner",
+    "m-power-waiting",
+    "m-power-attested",
+    "m-unread-roster",
+    "m-unread-roster-low"
    ]
   },
   {
@@ -3528,7 +3589,8 @@
     "lean:lag_outOfReach_no_latch",
     "lean:lag_restsHere_iff_rests",
     "lean:lag_restsHere_not_grounded",
-    "lean:lag_pinnedBy_iff_foreignRtc"
+    "lean:lag_pinnedBy_iff_foreignRtc",
+    "test:test_170_a_reader_names_what_it_cannot_read"
    ],
    "mutants": [
     "m-lag-follow-drop",
@@ -3541,7 +3603,8 @@
     "m-lag-lean-origin",
     "m-lag-lean-owner-pol",
     "m-lag-lean-follow",
-    "m-lag-lean-source-here"
+    "m-lag-lean-source-here",
+    "m-unread-lag"
    ]
   },
   {
