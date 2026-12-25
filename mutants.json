@@ -5719,5 +5719,261 @@
   "kills": [
    "test_160_nobody_is_the_author_of_a_standard_schema_under_v1"
   ]
+ },
+ "m-refuse-genesis-one": {
+  "file": "kernel/src/lib.rs",
+  "find": "                return Err(GENESIS_SCOPE);",
+  "replace": "                let _ = GENESIS_SCOPE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-genesis-slots": {
+  "file": "kernel/src/lib.rs",
+  "find": "    if (SUP..=INV).any(|k| g.edge_count(cur, k) != 0) || g.hash(g.c(cur).loss) != &H_EMPTY {\n        return Err(GENESIS_SCOPE);",
+  "replace": "    if (SUP..=INV).any(|k| g.edge_count(cur, k) != 0) || g.hash(g.c(cur).loss) != &H_EMPTY {\n        let _ = GENESIS_SCOPE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-genesis-quorum": {
+  "file": "kernel/src/lib.rs",
+  "find": "            return Err(GENESIS_QUORUM);",
+  "replace": "            let _ = GENESIS_QUORUM;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-cross-seal": {
+  "file": "kernel/src/lib.rs",
+  "find": "                return Err(CROSS_SEAL);",
+  "replace": "                let _ = CROSS_SEAL;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-seal-context": {
+  "file": "kernel/src/lib.rs",
+  "find": "                    return Err(SEAL_CONTEXT);",
+  "replace": "                    let _ = SEAL_CONTEXT;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-unsealed": {
+  "file": "kernel/src/lib.rs",
+  "find": "                    return Err(UNSEALED);",
+  "replace": "                    let _ = UNSEALED;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-policy-subset": {
+  "file": "kernel/src/lib.rs",
+  "find": "                        return Err(POLICY_NOT_SUBSET);",
+  "replace": "                        let _ = POLICY_NOT_SUBSET;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-foreign": {
+  "file": "kernel/src/lib.rs",
+  "find": "                return Err(FOREIGN_UNSCOPED);",
+  "replace": "                let _ = FOREIGN_UNSCOPED;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-scope-multi": {
+  "file": "kernel/src/lib.rs",
+  "find": "                    return Err(SCOPE_MULTI);",
+  "replace": "                    let _ = SCOPE_MULTI;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-scope-shape": {
+  "file": "kernel/src/lib.rs",
+  "find": "                    return Err(SCOPE_SHAPE);",
+  "replace": "                    let _ = SCOPE_SHAPE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-scope-quorum": {
+  "file": "kernel/src/lib.rs",
+  "find": "                    return Err(SCOPE_QUORUM);",
+  "replace": "                    let _ = SCOPE_QUORUM;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-pin": {
+  "file": "kernel/src/lib.rs",
+  "find": "                    _ => return Err(ACCEPTANCE_PIN),",
+  "replace": "                    _ => {},",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-binding": {
+  "file": "kernel/src/lib.rs",
+  "find": "                return Err(BINDING);",
+  "replace": "                let _ = BINDING;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-edge-newer": {
+  "file": "kernel/src/lib.rs",
+  "find": "                if v >= i || cells[v].birth > cells[i].birth {\n                    return Err(BAD_EDGE);",
+  "replace": "                if v >= i || cells[v].birth > cells[i].birth {\n                    let _ = BAD_EDGE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse-seal-later": {
+  "file": "kernel/src/lib.rs",
+  "find": "            g.endorsers(w, base, at, Some(adm), ends);\n            g.endorsers(w, base, at, Some(acc), ends_acc);",
+  "replace": "            g.endorsers(w, base, commits, Some(adm), ends);\n            g.endorsers(w, base, commits, Some(acc), ends_acc);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-genesis-one": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                return Err(GENESIS_SCOPE);",
+  "replace": "                let _ = GENESIS_SCOPE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-genesis-slots": {
+  "file": "kernel2/src/lib.rs",
+  "find": "    if (SUP..=INV).any(|k| g.edge_count(cur, k) != 0) || g.hash(g.c(cur).loss) != &H_EMPTY {\n        return Err(GENESIS_SCOPE);",
+  "replace": "    if (SUP..=INV).any(|k| g.edge_count(cur, k) != 0) || g.hash(g.c(cur).loss) != &H_EMPTY {\n        let _ = GENESIS_SCOPE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-genesis-quorum": {
+  "file": "kernel2/src/lib.rs",
+  "find": "            return Err(GENESIS_QUORUM);",
+  "replace": "            let _ = GENESIS_QUORUM;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-cross-seal": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                return Err(CROSS_SEAL);",
+  "replace": "                let _ = CROSS_SEAL;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-seal-context": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                    return Err(SEAL_CONTEXT);",
+  "replace": "                    let _ = SEAL_CONTEXT;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-unsealed": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                    return Err(UNSEALED);",
+  "replace": "                    let _ = UNSEALED;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-policy-subset": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                        return Err(POLICY_NOT_SUBSET);",
+  "replace": "                        let _ = POLICY_NOT_SUBSET;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-foreign": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                return Err(FOREIGN_UNSCOPED);",
+  "replace": "                let _ = FOREIGN_UNSCOPED;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-scope-multi": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                    return Err(SCOPE_MULTI);",
+  "replace": "                    let _ = SCOPE_MULTI;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-scope-shape": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                    return Err(SCOPE_SHAPE);",
+  "replace": "                    let _ = SCOPE_SHAPE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-scope-quorum": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                    return Err(SCOPE_QUORUM);",
+  "replace": "                    let _ = SCOPE_QUORUM;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-pin": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                    _ => return Err(ACCEPTANCE_PIN),",
+  "replace": "                    _ => {},",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-binding": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                return Err(BINDING);",
+  "replace": "                let _ = BINDING;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-edge-newer": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                if v >= i || cells[v].birth > cells[i].birth {\n                    return Err(BAD_EDGE);",
+  "replace": "                if v >= i || cells[v].birth > cells[i].birth {\n                    let _ = BAD_EDGE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-downgrade": {
+  "file": "kernel2/src/lib.rs",
+  "find": "                    return Err(RULES_DOWNGRADE);",
+  "replace": "                    let _ = RULES_DOWNGRADE;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-mask-other": {
+  "file": "kernel2/src/lib.rs",
+  "find": "        if g.standard(i) && c.mask != std_mask(id) {\n            return Err(REFS);",
+  "replace": "        if g.standard(i) && c.mask != std_mask(id) {\n            let _ = REFS;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
+ },
+ "m-refuse2-seal-later": {
+  "file": "kernel2/src/lib.rs",
+  "find": "            g.endorsers(w, base, at, Some(adm), ends);\n            g.endorsers(w, base, at, Some(acc), ends_acc);",
+  "replace": "            g.endorsers(w, base, commits, Some(adm), ends);\n            g.endorsers(w, base, commits, Some(acc), ends_acc);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_each_refusal_of_the_kernels_answers_its_own_case"
+  ]
  }
 }

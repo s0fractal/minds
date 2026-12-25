@@ -1998,6 +1998,158 @@ class KernelWords:
         return op
 
 
+def small_world(v2: bool) -> KernelWords:
+    """A kernel input written by hand, in four commits, that both rules admit: genesis; a peer's scope (cell 1) and
+    axiom (3), a local axiom (2) and an acceptance (4) of the peer's; its new version (5), a contract (6) and a custom
+    schema (7); a rotation to the same roster (8). Keys 0 and 1 are the roster, 2 of 2; key 2 is the peer's; key 3
+    nobody's. The kernel reads verified facts, so no signature is needed."""
+    S, word = V.H_SCHEMA, lambda text: V.sha256(b"small world: " + text.encode())
+    k = object.__new__(KernelWords)
+    k.v2, k.commits, k.keys = v2, 4, 4
+    roster, peer = word("roster"), word("peer")
+    k.pols = [{"id": roster, "thr": 2, "keys": [0, 1]}, {"id": peer, "thr": 1, "keys": [2]}]
+    rules = V.H_LENS_KERNEL_V2 if v2 else V.H_LENS_KERNEL
+    k.cells = []
+
+    def cell(schema: bytes, name: str, birth: int, slots: Sequence[bytes] = (), origin: int = 0,
+             payload: Optional[bytes] = None, supersedes: Sequence[int] = (), refs: Sequence[int] = ()) -> bytes:
+        cid = word(f"cell {len(k.cells)}")
+        k.cells.append({"head": [cid, schema, payload or word(f"payload {name}"), word(name),
+                                 word("loss") if supersedes else V.H_EMPTY],
+                        "schema": schema, "origin": origin, "birth": birth, "slots": list(slots),
+                        "mask": [0, 0] if v2 else [], "edges": [[], [], list(supersedes), [], []],
+                        "refs": list(refs) if v2 else None})
+        return cid
+    cell(S["scope"], "SCOPE", 0, (roster, roster, rules))
+    theirs = cell(S["scope"], "peer SCOPE", 1, (peer, peer, rules), origin=1)
+    cell(S["axiom"], "x", 1)
+    fact = cell(S["axiom"], "peer x", 1, origin=1)
+    cell(S["acceptance"], "acc", 1, (word("peer name"), theirs), payload=fact, refs=(0, 3, 2, 1))
+    cell(S["axiom"], "x", 2, supersedes=(2,))
+    cell(S["contract"], "con", 2, (V.H_PROVISIONAL, V.H_EMPTY, V.H_EMPTY, roster))
+    cell(V.H_META_SCHEMA, "schema", 2, (word("descriptor"),), payload=V.H_EMPTY)
+    cell(S["scope"], "SCOPE", 3, (roster, roster, rules), supersedes=(0,))
+    k.seals = [[i, 0, key, c["birth"]] for i, c in enumerate(k.cells) if c["origin"] == 0 for key in (0, 1)]
+    k.seals += [[1, 1, 2, 1], [3, 1, 2, 1]]
+    return k
+
+
+def refusals(v2: bool) -> List[Tuple[str, int, bytes]]:
+    """Inputs one step from `small_world` and the code each is refused with (kernel/src/lib.rs; VARS-1-SPEC.md §3, §4.1,
+    RULES-V2.md §3): what a host or a store may not say, one rule at a time."""
+    S, out = V.H_SCHEMA, []
+    MALFORMED, BAD_EDGE, REFS, HUGE = -1, -2, -6, 0xFFFFFFFF
+
+    def case(name: str, code: int, change) -> None:
+        k = small_world(v2)
+        said = change(k)
+        out.append((name, code, said if isinstance(said, bytes) else k.write()))
+
+    def put(path: Sequence, value):
+        def change(k: KernelWords) -> None:
+            at = getattr(k, path[0])
+            for step in path[1:-1]:
+                at = at[step]
+            at[path[-1]] = value
+        return change
+
+    def drop_seals(target: int, *keys: int):
+        def change(k: KernelWords) -> None:
+            k.seals = [s for s in k.seals if s[0] != target or s[2] not in keys]
+        return change
+
+    def add(what: str, *rows):
+        return lambda k: getattr(k, what).extend(list(r) for r in rows)
+
+    head = 4 if v2 else 0  # the magic word
+    word_at = lambda i, value: lambda k: (lambda b: b[:head + 4 * i] + struct.pack("<I", value) + b[head + 4 * i + 4:])(
+        k.write())
+    case("no commits and no cells", MALFORMED, lambda k: k.write()[:head] + bytes(20))
+    case("more cells than bytes", MALFORMED, word_at(1, HUGE))
+    case("more keys than bytes", MALFORMED, word_at(2, HUGE))
+    case("more policies than bytes", MALFORMED, word_at(3, HUGE))
+    case("a byte after the end", MALFORMED, lambda k: k.write() + b"\0")
+    case("the last word cut", MALFORMED, lambda k: k.write()[:-4])
+    case("more seals than bytes", MALFORMED,
+         lambda k: k.write()[:-4 - 16 * len(k.seals)] + struct.pack("<I", HUGE) + k.write()[-16 * len(k.seals):])
+    case("an edge list longer than the input", MALFORMED,
+         lambda k: (lambda b, at: b[:at] + struct.pack("<I", 1 << 20) + b[at + 4:])(k.write(), k.write().index(
+             k.cells[7]["head"][0]) + 160 + 12 + 32 + (8 if v2 else 0)))
+    case("a policy key no key table holds", MALFORMED, put(("pols", 1, "keys"), [4]))
+    case("a threshold of nought", MALFORMED, put(("pols", 1, "thr"), 0))
+    case("a threshold above the keys", MALFORMED, put(("pols", 0, "thr"), 3))
+    case("a cell born after the last commit", MALFORMED, put(("cells", 8, "birth"), 4))
+    case("sixty-five slots", MALFORMED, put(("cells", 7, "slots"), [V.H_EMPTY] * 65))
+    case("a contract of one slot", MALFORMED, put(("cells", 6, "slots"), [V.H_PROVISIONAL]))
+    case("two cells of one id", MALFORMED, lambda k: k.cells[7]["head"].__setitem__(0, k.cells[6]["head"][0]))
+    case("a seal on no cell", MALFORMED, add("seals", (9, 0, 0, 3)))
+    case("a seal under no cell", MALFORMED, add("seals", (5, 9, 0, 3)))
+    case("a seal of no key", MALFORMED, add("seals", (5, 0, 4, 3)))
+    case("a seal after the last commit", MALFORMED, add("seals", (5, 0, 0, 4)))
+    case("a seal before its cell", MALFORMED, add("seals", (5, 0, 0, 1)))
+    case("a seal before its scope", MALFORMED, add("seals", (0, 8, 0, 2)))
+    case("an edge to the cell itself", BAD_EDGE, put(("cells", 5, "edges", 0), [5]))
+    case("an edge to a cell born later", BAD_EDGE, lambda k: (put(("cells", 4, "edges", 0), [3])(k),
+                                                             put(("cells", 3, "birth"), 2)(k))[-1])
+    if v2:
+        case("another encoding's magic", MALFORMED, lambda k: b"VAR3" + k.write()[4:])
+        case("more commits than bytes", -7, word_at(0, HUGE))
+        case("a mask beyond the slots", REFS, put(("cells", 7, "mask"), [2, 0]))
+        case("a mask on a cell that is no schema", REFS, put(("cells", 6, "mask"), [1, 0]))
+        case("a standard schema with another mask", REFS, lambda k: k.cells.append(dict(
+            k.cells[7], head=[S["acceptance"], *k.cells[7]["head"][1:]], slots=[V.H_EMPTY, V.H_EMPTY], birth=3)))
+        case("a reference twice", REFS, put(("cells", 4, "refs"), [0, 3, 0, 3, 2, 1]))
+        case("a reference beyond the slots", REFS, put(("cells", 4, "refs"), [0, 3, 2, 1, 3, 1]))
+        case("a reference to a cell of another id", REFS, put(("cells", 4, "refs"), [0, 2, 2, 1]))
+        case("a reference left out", REFS, put(("cells", 4, "refs"), [0, 3]))
+        case("a reference its schema does not type", REFS, lambda k: (
+            put(("cells", 6, "head", 2), k.cells[5]["head"][0])(k), put(("cells", 6, "refs"), [0, 5])(k))[-1])
+        case("a reference to a newer cell", BAD_EDGE, lambda k: (
+            put(("cells", 4, "head", 2), k.cells[5]["head"][0])(k), put(("cells", 4, "refs"), [0, 5, 2, 1])(k))[-1])
+        case("a cell of an unknown schema", MALFORMED, put(("cells", 2, "head", 1), b"\1" * 32))
+        case("a rotation back to the v1 rules", -25, put(("cells", 8, "slots", 2), V.H_LENS_KERNEL))
+    else:
+        case("an acceptance of a newer cell", BAD_EDGE,
+             lambda k: put(("cells", 4, "head", 2), k.cells[5]["head"][0])(k))
+        case("a peer's cell naming a newer one", BAD_EDGE,
+             lambda k: put(("cells", 3, "head", 2), k.cells[4]["head"][0])(k))
+    case("two scopes in genesis", -10, lambda k: (put(("cells", 2, "birth"), 0)(k),
+        put(("cells", 2, "schema"), S["scope"])(k), put(("cells", 2, "head", 1), S["scope"])(k),
+        put(("cells", 2, "slots"), list(k.cells[0]["slots"]))(k), add("seals", (2, 2, 0, 0), (2, 2, 1, 0))(k))[-1])
+    case("no scope in genesis", -10, lambda k: (put(("cells", 0, "origin"), 2)(k)))
+    case("a genesis scope with a loss", -10, put(("cells", 0, "head", 4), S["axiom"]))
+    case("a genesis scope one key sealed", -11, drop_seals(0, 1))
+    case("a seal under another scope", -12, add("seals", (5, 1, 0, 2)))
+    case("a seal of a key outside the roster", -13, add("seals", (5, 0, 3, 2)))
+    case("a cross-seal of a key outside the roster", -14, add("seals", (3, 0, 3, 2)))
+    case("a local cell nobody sealed", -15, drop_seals(5, 0, 1))
+    case("an evaluator policy outside the roster", -16, lambda k: put(("cells", 6, "slots", 3), k.pols[1]["id"])(k))
+    case("a peer's cell before its scope is sealed", -17, drop_seals(1, 2))
+    case("two rotations in one commit", -18, lambda k: (k.cells.append(dict(k.cells[8], head=[
+        V.sha256(b"small world: a second rotation"), *k.cells[8]["head"][1:]])),
+        add("seals", (9, 0, 0, 3), (9, 0, 1, 3))(k))[-1])
+    case("a rotation that supersedes nothing", -19, put(("cells", 8, "edges", 2), []))
+    case("a rotation that retires", -19, put(("cells", 8, "edges", 3), [2]))
+    case("a rotation that invalidates", -19, put(("cells", 8, "edges", 4), [2]))
+    case("a rotation one key sealed", -20, drop_seals(8, 1))
+    case("an acceptance pinned to no scope", -21, lambda k: (put(("cells", 4, "slots", 1), S["axiom"])(k),
+                                                          put(("cells", 4, "refs"), [0, 3])(k) if v2 else None)[-1])
+    case("a second binding of a name", -22, put(("cells", 5, "edges", 2), []))
+    case("a policy the store does not hold", -23, put(("cells", 0, "slots", 0), S["axiom"]))
+
+    def bound_later(k: KernelWords) -> None:
+        # x <- y <- z by name; y's edge has one key of two when z is born, and the second in the commit after
+        axiom = dict(k.cells[5], edges=[[], [], [2], [], []])
+        k.cells[8] = dict(axiom, head=[V.sha256(b"small world: z"), *axiom["head"][1:]], birth=2,
+                          edges=[[], [], [5], [], []])
+        k.cells[5]["birth"] = 1
+        k.cells[2]["birth"] = 0
+        k.seals = [s for s in k.seals if s[0] not in (2, 5, 8)]
+        k.seals += [[2, 0, 0, 0], [5, 0, 1, 1], [8, 0, 0, 2], [8, 0, 1, 2], [5, 0, 0, 3]]
+    case("a binding reached by an edge authorized only later", -22, bound_later)
+    return out
+
+
 def quorum_history_input(seed: int, n_commits: int, rules: bytes) -> Optional[bytes]:
     """The kernel input of the last tip of one random history the gate admitted; None when one key is the quorum of
     its first scope: there an author's word and the roster's are the same, and most of latch 3 decides nothing."""
@@ -2887,6 +3039,31 @@ class TestVars1Properties(unittest.TestCase):
             self.assertEqual(kept, set(KernelWords.CHANGES))
             self.assertEqual(bits, 127, "a status no state of the walk has")
             self.assertGreaterEqual(len(refused), 6, refused)
+
+    def test_each_refusal_of_the_kernels_answers_its_own_case(self) -> None:
+        """Every refusal the two rules kernels write down, on an input one step from a world both admit (`refusals`):
+        the code is the one the rules name for that step, not what the pinned module happens to say. The gate and the
+        twin stop most of these before a kernel sees them, so nothing else shows that the kernel would. The kernel is
+        the pinned one or, with MINDS_KERNEL_WASM or MINDS_KERNEL2_WASM, a mutant built by tools/run_mutants.py."""
+        builds = {V.H_LENS_KERNEL: os.environ.get("MINDS_KERNEL_WASM"),
+                  V.H_LENS_KERNEL_V2: os.environ.get("MINDS_KERNEL2_WASM")}
+        for rules, module in builds.items():
+            if any(builds.values()) and not module:
+                continue
+            v2 = rules == V.H_LENS_KERNEL_V2
+            build = V.KernelRunner(rules, Path(module) if module else None)
+            self.addCleanup(build.close)
+            world = small_world(v2).write()
+            self.assertEqual(KernelWords(world).write(), world)
+            self.assertEqual(lean_checks(world, build.run(world)), [], "the world every case starts from")
+            for name, code, ki in refusals(v2):
+                with self.subTest(rules=V.KNOWN_RULES[rules], case=name):
+                    try:
+                        build.run(ki)
+                        got = 0
+                    except V.KernelRefusal as e:
+                        got = e.code
+                    self.assertEqual(got, code)
 
     def test_every_tip_of_the_live_chain(self) -> None:
         """I9 and I10 on every tip of refs/vars/heads/minds, the chain minds governs itself with: its v1 epochs, the
