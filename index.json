@@ -2,17 +2,17 @@
  "format": "minds.published-bundles@1",
  "about": "The latest release of s0fractal/minds and the projection that covers it, as published by tools/publish_site.py. The names and the roster are the publisher's word: pin the keys you trust.",
  "chain": "refs/vars/heads/minds",
- "chain_tip": "d8c55eff606130bbf90fc5872be9132b720bfc00",
- "published": "2026-12-25T00:50:19Z",
+ "chain_tip": "107405d45addc4c9c3fc9fd55aa94b1c2ba66e51",
+ "published": "2026-12-25T04:57:26Z",
  "projection": {
-  "id": "a2a6ef5271c6a2769606de0eaf9c6a7342d2b5e8528d6ca29753b189feb9f73f",
-  "tip": "394f711de698414fe5c9c914ecf3704d46a86007",
+  "id": "7727242876f0118f750179e4329597781948c84cfe6ed5219b69b0cf96890657",
+  "tip": "d8c55eff606130bbf90fc5872be9132b720bfc00",
   "witnesses": [
    "1593c6d191e50a64b5f3982a3053d8703992fa64052395a0c70188cff648d0e4",
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
-  "file": "bundles/projection-a2a6ef5271c6a2769606de0eaf9c6a7342d2b5e8528d6ca29753b189feb9f73f.json",
-  "sha256": "eda9cb1135b89d350f0ff792d4eb2432062baf36fe05a3764c2da9baa48d9385"
+  "file": "bundles/projection-7727242876f0118f750179e4329597781948c84cfe6ed5219b69b0cf96890657.json",
+  "sha256": "58fd9ffab352cbac35ae12c61d03b95517761ca1437b532810524afa2fe34b67"
  },
  "attestation": {
   "decision": "12e0b39d9f2a009d56c47c40435d52395ede586107485a7054d6464fea196831",
@@ -22,16 +22,16 @@
    "dd5dd02da0d9644bcc9e6f6efead92363e8eb45cab3c5efe93f85d7b5ecaa12a"
   ],
   "file": "bundles/attestation-12e0b39d9f2a009d56c47c40435d52395ede586107485a7054d6464fea196831.json",
-  "sha256": "378e5e4e720098ca9d9a8d9c09613b34b1da0a1e8299eb992cde54b022a80d3a"
+  "sha256": "70be0c24a6a529b03b5e1777c6dd0b03e8ae91b42a4691ea0732733877852c38"
  },
  "frame_attestation": {
   "decision": "12e0b39d9f2a009d56c47c40435d52395ede586107485a7054d6464fea196831",
-  "revindex_root": "620aa68f243511538552435dcc3791205cc85023ed9d7c68d32a1c9306164a45",
-  "revindex_size": 1481,
+  "revindex_root": "a912aeb1ffd70eeefb62b9e92bedc09e5590b5b91c48ff8591127926f0bc5c82",
+  "revindex_size": 1482,
   "root_signed": false,
   "bytes": 63193,
   "file": "bundles/frame-12e0b39d9f2a009d56c47c40435d52395ede586107485a7054d6464fea196831.json",
-  "sha256": "8e1c94a9c9e0feddd980d7ce2d89ca4aff7b29c968a5848fbec05e1bb008a3cf"
+  "sha256": "48bc25198276bffbd467eeeaaaad05f8171ee5bd74d130c6291cb6e91b9089c5"
  },
  "roster": [
   {
@@ -65,13 +65,13 @@
   }
  ],
  "verifier": {
-  "main": "881c8edff3beff3f119d8640f4086503141e65da",
+  "main": "400269ef5616ff02b0d200b51d9672495a376199",
   "file": "minds_verify.mjs",
   "sha256": "ef8909f509d21c0e516b8c621f2dea1f17e1f3309fae7fb3cfb460fc5ae59570"
  },
  "living": {
   "frame_reads": {
-   "tip": "394f711de698414fe5c9c914ecf3704d46a86007",
+   "tip": "d8c55eff606130bbf90fc5872be9132b720bfc00",
    "decisions": {
     "00f978cc066a10140f6978b51f71ece9802dbcae506f0ec1023ff3105d0085d2": {
      "statement": "minds release main@86bdad9915d82fa2c4e40fc09908443e45756295 rules@874e714dd14e6d7c144a4c377ae649f4124ea3788b17fa1ff86cf1be8a168ecb; checks: lake build OK; lake build vars1exec OK; lake build vars1fold OK; lake build vars1cycle OK; lake buil",
@@ -2030,12 +2030,60 @@
   },
   "main_drift": {
    "release_commit": "c1403e470cf8b86d302d11242f52dc9451bce188",
-   "main_head": "881c8edff3beff3f119d8640f4086503141e65da",
-   "commits_ahead": 4,
-   "claims_touched": [],
-   "claims_touched_count": 0,
-   "claims_of": 271,
-   "claims_touched_by": {},
+   "main_head": "400269ef5616ff02b0d200b51d9672495a376199",
+   "commits_ahead": 13,
+   "claims_touched": [
+    "assurance.axioms",
+    "assurance.browser-verifier",
+    "assurance.bundle-complete",
+    "assurance.canonical-bytes",
+    "assurance.change-classes",
+    "assurance.changes-kept",
+    "assurance.changes-kept-property",
+    "assurance.checks-recorded-chain",
+    "assurance.claim-rows",
+    "assurance.claims-touched",
+    "assurance.commit-ids",
+    "assurance.cosign",
+    "assurance.cosign-ledger",
+    "assurance.cycle-bound",
+    "assurance.f42-oracle",
+    "assurance.frame-verifier",
+    "assurance.gate-cycle",
+    "assurance.grounded-circuit",
+    "assurance.kernel-fold",
+    "assurance.kernel-lens",
+    "assurance.latches",
+    "assurance.member-bundle",
+    "assurance.mutant-kills",
+    "assurance.mutant-workers",
+    "assurance.named-refusals",
+    "assurance.next",
+    "assurance.next-unreproducible",
+    "assurance.no-downgrade",
+    "assurance.no-v1-reading",
+    "assurance.offline-pass3",
+    "assurance.outside-overlay",
+    "assurance.pinned-keys",
+    "assurance.power-edge",
+    "assurance.power-grounded",
+    "assurance.power-table",
+    "assurance.profile-regular",
+    "assurance.release-cover",
+    "assurance.release-grounds",
+    "assurance.release-majority",
+    "assurance.release-own-pins"
+   ],
+   "claims_touched_count": 244,
+   "claims_of": 273,
+   "claims_touched_by": {
+    "test_vars1.py": 218,
+    "VARS-1-SPEC.md": 166,
+    "spec.json": 166,
+    "test_vars1_props.py": 51,
+    "its entry in claims.json": 20,
+    "proofs/Vars1/Fold.lean": 4
+   },
    "does_not_establish": "Every commit on main since the attested release is read: a claim is touched when one changed its entry, the document that carries it, a file that holds one of its witnesses or one its mutants change. What those files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
   }
  }
