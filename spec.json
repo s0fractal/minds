@@ -267,6 +267,7 @@
    "section": 1,
    "text": "3. **Names.** `<scope>/<name>`, at most 128 bytes, segments `[A-Za-z0-9][A-Za-z0-9_.-]*` (scope:\n   `[A-Za-z0-9][A-Za-z0-9_-]{0,31}`), no `..`, no segment ending in `.` or `.lock`. `core/schema.*` is reserved\n   for the standard schemas. A name is `<origin>/SCOPE` iff the cell is a scope cell.",
    "carries": [
+    "cells.name-shape",
     "cells.names"
    ]
   },
@@ -376,6 +377,7 @@
    "section": 2,
    "text": "**Types.** `utf8`: a UTF8 atom or intrinsic UTF8 constant. `u64`: a U64 atom or `H_ZERO`. `pol1`: a POL1 atom\nwhose key vector is present. `root`: a ComputationRoot whose Environment is present. `wasm`: a wasm atom.\n`kin1`: a KIN1 atom.\n`cell`: a cell. `hash`: anything present or intrinsic. `digest`: any 32 bytes, not required to be stored. These\nare all the types: a schema cell whose descriptor is not `name:type` of one of them is refused. `H_EMPTY` is\nallowed only in `required_comp`,\n`expected_outcome`, `evaluator_policy` and `ckpt_or_witness`.",
    "carries": [
+    "schemas.types",
     "types.closed",
     "types.kin1"
    ]

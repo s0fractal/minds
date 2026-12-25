@@ -11240,6 +11240,144 @@ class TestVars1Conformance(unittest.TestCase):
         with self.assertRaisesRegex(V.VarsError, "exceeds 65535"):
             V.atom_environment(some)
 
+    def test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves(self) -> None:
+        """Every checkpoint one can claim of two short runs, one that ends and one that meets a reference nobody holds: each
+        credit with the state, spending, peak and actions of the run at every other and each of the three outcomes. The replay
+        answers REPLAYED for those the run itself leaves at that credit and refuses the rest, also from a parent checkpoint, whose
+        actions are not counted twice. No case had claimed a false outcome before (2026-12-25)."""
+        base: dict[bytes, bytes] = {}
+
+        def app(left, right):
+            return self._put_atom(base, SG.ser(SG.APPLY, SG.F_LEFT | SG.F_RIGHT, left=left, right=right))
+        outcomes = {"NORMAL_FORM": V.H_NORMAL_FORM, "PAUSED": V.H_PAUSED, "BLOCKED_REFERENCE": V.H_BLOCKED_REF}
+        ends = app(V.H_I, app(V.H_I, app(V.H_I, V.H_K)))
+        stops = app(V.H_I, app(V.sha256(b"held by nobody"), V.H_I))
+
+        def replay(cell, atoms, cells=None, **how):
+            try:
+                return V.verify_checkpoint_replay(cell, atoms, cells or {}, **how)
+            except V.VarsError as e:
+                return "refused: " + str(e)
+            except Exception as e:  # noqa: BLE001
+                self.fail(f"an error that is no refusal: {e!r}")
+        for term, last in ((ends, "NORMAL_FORM"), (stops, "BLOCKED_REFERENCE")):
+            atoms = dict(base)
+            env = SR.Environment(list(base), base)
+            cid = self._put_atom(atoms, V.atom_computation_root(term, self._put_atom(atoms, V.atom_environment(list(base)))))
+            first = SR.start(cid.hex(), term)
+            run = {}
+            for credit in range(15):
+                r = SR.advance(*first, env, additional_credit=credit)
+                k = r.checkpoint
+                run[credit] = (r.outcome, r.state_bytes, k["spent_total"], k["peak_semantic_size"], k["transition_claim"]["actions"])
+            self.assertEqual({x[0] for x in run.values()}, {"PAUSED", last})
+
+            def claim(credit, outcome, state, spent, peak, actions, relies=()):
+                num = [self._put_atom(atoms, V.atom_u64(n)) for n in (credit, spent, peak, actions)]
+                return V.Cell(V.H_SCHEMA["checkpoint"], self._put_atom(atoms, V.atom_utf8("core/ckpt")), self._put_atom(atoms, state),
+                              h_relies=self._hv(atoms, list(relies)) if relies else V.H_EMPTY,
+                              slots=(cid, *num[:3], outcomes[outcome], num[3]))
+            for credit, true in run.items():
+                for said in run.values():
+                    for outcome in outcomes:
+                        got = replay(claim(credit, outcome, *said[1:]), atoms)
+                        self.assertEqual(got == "REPLAYED", (outcome, *said[1:]) == true, (credit, outcome, said[2:], got))
+                outcome, state, *numbers = true
+                for other in {x[1] for x in run.values()}:  # the numbers of this credit beside another state
+                    got = replay(claim(credit, outcome, other, *numbers), atoms)
+                    self.assertEqual(got == "REPLAYED", other == state, (credit, got))
+                for i in range(3):
+                    for by in (-1, 1):
+                        off = [n + by * (i == j) for j, n in enumerate(numbers)]
+                        if min(off) >= 0:
+                            self.assertTrue(replay(claim(credit, outcome, state, *off), atoms).startswith("refused"), (credit, i, by))
+                for parent in run.values():
+                    before = claim(parent[2], "PAUSED" if parent[0] == "PAUSED" else last, *parent[1:])
+                    if replay(before, atoms) != "REPLAYED":  # with the credit it spent, a blocked run still reads PAUSED
+                        before = claim(parent[2], "PAUSED", *parent[1:])
+                    cells = {before.id: before}
+                    spent, peak, actions = numbers
+                    whole = replay(claim(credit, outcome, state, spent, peak, actions, [before.id]), atoms, cells)
+                    since = replay(claim(credit, outcome, state, spent, peak, max(actions - parent[4], 0), [before.id]), atoms, cells)
+                    self.assertEqual(since == "REPLAYED", spent >= parent[2], (credit, parent[2:], since))
+                    self.assertEqual(whole == "REPLAYED", parent[2] == 0, (credit, parent[2:], whole))
+            # the verifier's own ceiling: at it the replay runs, one below it is not assessed at the gate and refused elsewhere
+            spent = run[14][2]
+            top = claim(14, last, *run[14][1:])
+            self.assertEqual(replay(top, atoms, max_atp=spent), "REPLAYED")
+            self.assertEqual(replay(top, atoms, max_atp=spent - 1, gate_mode=True), "NOT_ASSESSED")
+            self.assertTrue(replay(top, atoms, max_atp=spent - 1).startswith("refused"))
+
+    def test_165_an_atom_nested_too_deep_is_refused_not_crashed_on(self) -> None:
+        """Between the depth an interpreter can write JSON back from and the depth it can read lies a band where an atom was
+        read and the comparison with its canonical bytes ended in an error that is no refusal: RecursionError at the gate, which
+        promises none, and exit 3 instead of 2 of both offline readers (found 2026-12-25; the JavaScript one needed 20 KB)."""
+        depths = [int(500 * 1.12 ** i) for i in range(56)]  # 500 to 250 000: the band lies elsewhere on every host
+        def nested(n):
+            return b'{"schema":' + b"[" * n + b"]" * n + b"}", b'{"a":' * n + b"1" + b"}" * n
+        ended = set()
+        for n in depths:
+            for raw in nested(n):
+                try:
+                    V.validate_atom(raw)
+                    ended.add("accepted")
+                except Exception as e:  # noqa: BLE001
+                    ended.add(type(e).__name__)
+        self.assertEqual(ended, {"VarsError"})
+        c0, s0, _ = self._bootstrap_genesis("core", adm_threshold=1, acc_threshold=1)
+        atoms: dict[bytes, bytes] = {}
+        proj = self._projection(atoms, "core/projection.c0", c0, [self.pk1], 1)
+        self._admit(atoms, [proj], [V.Seal.sign(self.sk1, proj.id, s0.id)], c0)
+        bundle = json.loads(json.dumps(V.export_projection(self.repo, "core", proj.id)))
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("no node on this host")
+        js = ("const m = await import(process.argv[1]), { readFile } = await import('node:fs/promises');"
+              "const said = []; for (const f of process.argv.slice(2)) said.push((await m.runCommand(['inspect-projection', f], "
+              "async (p) => new Uint8Array(await readFile(p)))).code); process.stdout.write(JSON.stringify(said))")
+        files = []
+        for n in [0, *(d for d in depths if d < 20000)]:
+            for raw in nested(n) if n else (None,):
+                path = Path(self.tmp.name) / f"deep-{len(files)}.json"
+                path.write_text(json.dumps(dict(bundle, atoms=bundle["atoms"] + ([raw.hex()] if raw else []))))
+                files.append(str(path))
+        said = subprocess.run([node, "--input-type=module", "-e", js, (ROOT_DIR / "verify" / "minds_verify.mjs").as_uri(), *files],
+                              check=True, capture_output=True, text=True).stdout
+        self.assertEqual(json.loads(said), [0] + [2] * (len(files) - 1))
+
+    def test_166_names_and_typed_slots_at_their_bounds(self) -> None:
+        """A slot name of 128 characters is one and of 129 is none, a segment may not end in a dot; a u64 or root slot holds
+        such an atom, and a policy slot a policy whose keys are held, strong, on the curve and enough for its threshold."""
+        def said(fn, *args):
+            try:
+                return fn(*args)
+            except V.VarsError:
+                return "refused"
+            except Exception as e:  # noqa: BLE001
+                return repr(e)
+        long = "core/" + "a" * 63 + "/" + "b" * 59
+        for name, want in (("core/a", None), (long, None), (long + "b", "refused"), ("core/a.", "refused"), ("core/a./b", "refused"),
+                           ("core", "refused"), ("", "refused"), ("core/a b", "refused"), ("core/a.b", None), ("core/a..b", "refused")):
+            self.assertEqual(said(V.validate_slot_name, name), want, name)
+        atoms: dict[bytes, bytes] = {}
+
+        def put(raw):
+            return self._put_atom(atoms, raw)
+
+        def policy(threshold, keys):
+            return put(V.atom_pol1(threshold, put(V.atom_hvec(keys))))
+        two = [self.pk1, self.pk_peer]
+        off_curve = next(k for k in (bytes([i]) + bytes(30) + b"\x01" for i in range(2, 60)) if not V.weak_public_key(k)
+                         and said(V._ed_dec, k) != V._ed_dec(self.pk1) and "Error" in str(said(V._ed_dec, k)))
+        text = put(V.atom_utf8("text"))
+        root = put(V.atom_computation_root(V.H_I, put(V.atom_environment([]))))
+        for typ, h, want in (("u64", V.H_ZERO, None), ("u64", put(V.atom_u64(7)), None), ("u64", text, "refused"),
+                             ("root", root, None), ("root", text, "refused"), ("root", put(V.atom_computation_root(V.H_I, V.H_K)), "refused"),
+                             ("pol1", policy(2, two), None), ("pol1", policy(1, two), None), ("pol1", policy(3, two), "refused"),
+                             ("pol1", put(V.atom_pol1(1, V.sha256(b"nowhere"))), "refused"), ("pol1", text, "refused"),
+                             ("pol1", policy(1, [*two, b"\x01" + bytes(31)]), "refused"), ("pol1", policy(1, [*two, off_curve]), "refused")):
+            self.assertEqual(said(V.check_slot_type, h, typ, atoms, {}), want, (typ, h.hex()[:12]))
+
     @staticmethod
     def _answer(fn, *args):
         try:

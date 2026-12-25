@@ -6047,5 +6047,205 @@
   "kills": [
    "test_163_an_environment_holds_no_more_hashes_than_a_vector"
   ]
+ },
+ "m-ckpt-credit": {
+  "file": "vars1.py",
+  "find": "    if credit_total < spent_total:\n",
+  "replace": "    if False:\n",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-credit-equal": {
+  "file": "vars1.py",
+  "find": "    if credit_total < spent_total:\n",
+  "replace": "    if credit_total <= spent_total:\n",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-parent-equal": {
+  "file": "vars1.py",
+  "find": "        if spent_total < parent_spent:\n",
+  "replace": "        if spent_total <= parent_spent:\n",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-from-parent": {
+  "file": "vars1.py",
+  "find": "    parent = _parent_checkpoint(c, atoms, cells)\n    if parent is not None:",
+  "replace": "    parent = _parent_checkpoint(c, atoms, cells)\n    if False:",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-ceiling": {
+  "file": "vars1.py",
+  "find": "    if delta_spent > eff_max_atp:",
+  "replace": "    if delta_spent >= eff_max_atp:",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-state": {
+  "file": "vars1.py",
+  "find": "        replay.state_bytes != atoms[c.h_payload]\n        or replay",
+  "replace": "        replay",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-spent": {
+  "file": "vars1.py",
+  "find": "        or replay.checkpoint[\"spent_total\"] != spent_total\n",
+  "replace": "",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-peak": {
+  "file": "vars1.py",
+  "find": "        or replay.checkpoint[\"peak_semantic_size\"] != peak_size\n",
+  "replace": "",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-normal-form": {
+  "file": "vars1.py",
+  "find": "        if not (probe.outcome == \"NORMAL_FORM\" and probe.checkpoint[\"transition_claim\"][\"actions\"] == 0):",
+  "replace": "        if False:",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-normal-form-any": {
+  "file": "vars1.py",
+  "find": "probe.outcome == \"NORMAL_FORM\" and probe",
+  "replace": "probe",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-paused": {
+  "file": "vars1.py",
+  "find": "        if probe.outcome != \"PAUSED\":",
+  "replace": "        if False:",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-blocked": {
+  "file": "vars1.py",
+  "find": "        if not (probe.outcome == \"BLOCKED_REFERENCE\" and probe.checkpoint[\"transition_claim\"][\"actions\"] == 0):",
+  "replace": "        if False:",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-ckpt-blocked-any": {
+  "file": "vars1.py",
+  "find": "probe.outcome == \"BLOCKED_REFERENCE\" and probe",
+  "replace": "probe",
+  "kills": [
+   "test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
+  ]
+ },
+ "m-atom-deep": {
+  "file": "verify/minds_verify.py",
+  "find": "            again = json.dumps(doc, sort_keys=True, separators=(\",\", \":\")).encode(\"utf-8\")\n        except Exception as e:  # nested deeper than this interpreter reads, or reads but does not write, is refused too\n            raise VarsError(f\"invalid JSON atom: {e}\") from None\n",
+  "replace": "        except Exception as e:\n            raise VarsError(f\"invalid JSON atom: {e}\") from None\n        again = json.dumps(doc, sort_keys=True, separators=(\",\", \":\")).encode(\"utf-8\")\n",
+  "kills": [
+   "test_165_an_atom_nested_too_deep_is_refused_not_crashed_on"
+  ]
+ },
+ "m-atom-deep-js": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      again = ENC.encode(pyDumps(doc));\n    } catch (e) {  // nested deeper than this engine reads, or reads but does not write, is refused too\n      throw new VarsError(`invalid JSON atom: ${e.message}`);\n    }\n",
+  "replace": "    } catch (e) {\n      throw new VarsError(`invalid JSON atom: ${e.message}`);\n    }\n    again = ENC.encode(pyDumps(doc));\n",
+  "kills": [
+   "test_165_an_atom_nested_too_deep_is_refused_not_crashed_on"
+  ]
+ },
+ "m-name-long": {
+  "file": "vars1.py",
+  "find": "(1 <= len(slot_str) <= 128)",
+  "replace": "(1 <= len(slot_str))",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-name-128": {
+  "file": "vars1.py",
+  "find": "(1 <= len(slot_str) <= 128)",
+  "replace": "(1 <= len(slot_str) < 128)",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-name-shape": {
+  "file": "vars1.py",
+  "find": " or not SLOT_NAME_RE.match(slot_str):",
+  "replace": ":",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-name-dot": {
+  "file": "vars1.py",
+  "find": " or seg.endswith(\".\"):",
+  "replace": ":",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-slot-u64": {
+  "file": "vars1.py",
+  "find": "            parse_u64(atom(b\"U64\\x00\"))",
+  "replace": "            pass",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-slot-root": {
+  "file": "vars1.py",
+  "find": "    elif typ == \"root\":\n        _load_root_and_env(h, atoms)",
+  "replace": "    elif typ == \"root\":\n        pass",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-slot-weak": {
+  "file": "vars1.py",
+  "find": "            if weak_public_key(pk):\n                raise VarsError(\"weak or non-canonical Ed25519 public key in POL1\")\n            try:",
+  "replace": "            try:",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-slot-curve": {
+  "file": "vars1.py",
+  "find": "                _ed_dec(pk)\n            except ValueError as e:\n                raise VarsError(f\"invalid Ed25519 curve point in POL1: {e}\") from None\n        if",
+  "replace": "                pass\n            except ValueError as e:\n                raise VarsError(f\"invalid Ed25519 curve point in POL1: {e}\") from None\n        if",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-slot-threshold": {
+  "file": "vars1.py",
+  "find": "        if not 1 <= thr <= len(pks):\n            raise VarsError(\"slot type:",
+  "replace": "        if False:\n            raise VarsError(\"slot type:",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-slot-threshold-all": {
+  "file": "vars1.py",
+  "find": "        if not 1 <= thr <= len(pks):\n            raise VarsError(\"slot type:",
+  "replace": "        if not 1 <= thr < len(pks):\n            raise VarsError(\"slot type:",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
  }
 }
