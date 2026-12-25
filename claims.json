@@ -604,12 +604,16 @@
    "status": "tested",
    "witnesses": [
     "test:test_35_parents_come_from_the_commit_header",
-    "test:test_12_quorum_refusals_at_genesis_and_rotation"
+    "test:test_12_quorum_refusals_at_genesis_and_rotation",
+    "test:test_170_a_reader_names_what_it_cannot_read"
    ],
    "mutants": [
     "m-parents-header",
     "m-refuse-scope-multi",
-    "m-refuse2-scope-multi"
+    "m-refuse2-scope-multi",
+    "m-unread-line",
+    "m-unread-blob",
+    "m-unread-missing"
    ]
   },
   {
@@ -1504,10 +1508,14 @@
    "status": "tested",
    "witnesses": [
     "test:test_17_attestation_evidence_is_complete_at_the_projection_tip",
-    "test:test_21_attestation_counts_what_the_lens_counts"
+    "test:test_21_attestation_counts_what_the_lens_counts",
+    "test:test_170_a_reader_names_what_it_cannot_read"
    ],
    "mutants": [
-    "m-bundle-omits"
+    "m-bundle-omits",
+    "m-unread-projection",
+    "m-unread-attestation",
+    "m-unread-beside"
    ]
   },
   {
@@ -3211,7 +3219,8 @@
     "test:test_118_power_reads_settled_of_a_decision_and_says_where_it_is_not_exact",
     "test:test_159_power_names_a_key_that_only_accepts_and_no_stranger_moves_it",
     "prop:I19",
-    "test:test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
+    "test:test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits",
+    "test:test_170_a_reader_names_what_it_cannot_read"
    ],
    "mutants": [
     "m-power-evict",
@@ -3232,7 +3241,9 @@
     "m-power-fallback",
     "m-power-owner",
     "m-power-waiting",
-    "m-power-attested"
+    "m-power-attested",
+    "m-unread-roster",
+    "m-unread-roster-low"
    ]
   },
   {
@@ -3541,7 +3552,8 @@
     "lean:lag_outOfReach_no_latch",
     "lean:lag_restsHere_iff_rests",
     "lean:lag_restsHere_not_grounded",
-    "lean:lag_pinnedBy_iff_foreignRtc"
+    "lean:lag_pinnedBy_iff_foreignRtc",
+    "test:test_170_a_reader_names_what_it_cannot_read"
    ],
    "mutants": [
     "m-lag-follow-drop",
@@ -3554,7 +3566,8 @@
     "m-lag-lean-origin",
     "m-lag-lean-owner-pol",
     "m-lag-lean-follow",
-    "m-lag-lean-source-here"
+    "m-lag-lean-source-here",
+    "m-unread-lag"
    ]
   },
   {

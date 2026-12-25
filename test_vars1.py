@@ -11578,6 +11578,64 @@ class TestVars1Conformance(unittest.TestCase):
             named = {PK[m].hex(): m for m in names}
             self.assertEqual((row, sorted("".join(sorted(named[k] for k in r)) for r in table["lose_live"])), (row, least.split()))
 
+    def test_170_a_reader_names_what_it_cannot_read(self) -> None:
+        """A scope with no chain, a history that is no single line, an object Git does not hold or that is no blob, an export of
+        a cell of another kind, and a roster past what `power` enumerates: each is a VarsError that says which, never a crash
+        or an empty answer."""
+        ch = self._small("rd")
+        at: dict[bytes, bytes] = {}
+        ax = ch.axiom("ax", at)
+        d = ch.decision("d", at, ch.policy(at, 1, ["a"]))
+        ch.commit(at, [ax, d], [("a", ax), ("a", d)])
+        none = "0" * 40
+        no_ref = "no ref refs/vars/heads/nowhere"
+        tree = self.repo._git("rev-parse", f"{ch.tip}^{{tree}}").decode().strip()
+        root = self.repo.commit_chain(ch.tip)[0]
+
+        def commit(*parents):
+            return self.repo._git("-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree, "-m", "x",
+                                  *(f for p in parents for f in ("-p", p))).decode().strip()
+        merge, shortcut = commit(ch.tip, commit(root)), commit(ch.tip, root)
+        rows = [
+            (lambda: self.repo.lens("nowhere"), no_ref),
+            (lambda: self.repo.what_if("nowhere", {}, [], []), no_ref),
+            (lambda: V.lag(self.repo, "nowhere", self.repo, ch.scope), "two chains that exist"),
+            (lambda: V.lag(self.repo, ch.scope, self.repo, "nowhere"), "two chains that exist"),
+            (lambda: self.repo.commit_chain(merge), "does not continue a single-parent chain"),
+            (lambda: self.repo.commit_chain(shortcut), "does not continue a single-parent chain"),
+            (lambda: self.repo._read_blobs([none]), f"git object {none} is missing or not a blob"),
+            (lambda: self.repo._read_blobs([tree]), f"git object {tree} is missing or not a blob"),
+            (lambda: V.export_projection(self.repo, ch.scope, ax.id), "not a projection cell of this scope"),
+            (lambda: V.export_projection(self.repo, ch.scope, b"\x01" * 32), "not a projection cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, ax.id), "not a contract or decision cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, b"\x01" * 32), "not a contract or decision cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, d.id, ax.id), "not a projection cell of this scope"),
+            (lambda: V.export_attestation(self.repo, ch.scope, d.id, b"\x01" * 32), "not a projection cell of this scope")]
+        # thirteen keys, any one of which admits: `power` would enumerate 8191 coalitions
+        keys = [bytes([n]) * 32 for n in range(101, 114)]
+        pks = [V.ed25519_pubkey(k) for k in keys]
+        for n, size in (("big", 13), ("fits", 12)):
+            _, s = self._genesis(pks[:size], 1, pks[:size], 1, [keys[0]], scope=n)
+            a2: dict[bytes, bytes] = {}
+            for text in ("provisional", "d", f"{n}/d"):
+                self._put_atom(a2, V.atom_utf8(text))
+            e = V.Cell(V.H_SCHEMA["decision"], V.sha256(V.atom_utf8(f"{n}/d")), V.sha256(V.atom_utf8("d")),
+                       slots=(V.H_PROVISIONAL, V.H_EMPTY, V.H_EMPTY, self._pol(a2, 1, pks[:1])))
+            tip = self.repo.ref_commit(n)
+            c = self.repo.build_candidate_commit(n, a2, [e], [V.Seal.sign(keys[0], e.id, s.id)], parent_commit=tip)
+            self.repo.admit_and_advance(n, c, expected_old=tip)
+            if size == 13:
+                rows.append((lambda e=e: self.repo.power("big", e.id), "a roster of at most 12 keys"))
+            else:
+                self.assertEqual(self._answer(lambda: self.repo.power("fits", e.id)["lose_live"]), [[pks[0].hex()]])
+        for i, (fn, want) in enumerate(rows):
+            with self.subTest(i):
+                try:
+                    said = repr(fn())
+                except Exception as e:                                                          # noqa: BLE001
+                    said = f"{type(e).__name__}: {e}"
+                self.assertRegex(said, f"^VarsError: .*{re.escape(want)}")
+
     @staticmethod
     def _answer(fn, *args):
         try:

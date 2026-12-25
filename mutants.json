@@ -6431,5 +6431,77 @@
   "kills": [
    "test_169_the_power_table_reads_every_kind_of_ground_and_an_edge_that_waits"
   ]
+ },
+ "m-unread-line": {
+  "file": "vars1.py",
+  "find": "            if parents != chain[-1:]:",
+  "replace": "            if not set(chain[-1:]) <= set(parents):",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-blob": {
+  "file": "vars1.py",
+  "find": "if len(header) != 3 or header[0] != oid or header[1] != \"blob\":",
+  "replace": "if len(header) != 3 or header[0] != oid:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-missing": {
+  "file": "vars1.py",
+  "find": "if len(header) != 3 or header[0] != oid or header[1] != \"blob\":",
+  "replace": "if header[1:2] == [\"tree\"]:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-lag": {
+  "file": "vars1.py",
+  "find": "    if tip_h is None or tip_t is None:",
+  "replace": "    if tip_h is None:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-projection": {
+  "file": "vars1.py",
+  "find": "    if cell is None or cell.h_schema != H_SCHEMA[\"projection\"]:",
+  "replace": "    if cell is None:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-attestation": {
+  "file": "vars1.py",
+  "find": "    if d is None or d.h_schema not in (H_SCHEMA[\"contract\"], H_SCHEMA[\"decision\"]):",
+  "replace": "    if d is None:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-beside": {
+  "file": "vars1.py",
+  "find": "        if pc is None or pc.h_schema != H_SCHEMA[\"projection\"]:",
+  "replace": "        if pc is None:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-roster": {
+  "file": "vars1.py",
+  "find": "        if len(roster) > 12:",
+  "replace": "        if len(roster) > 13:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
+ },
+ "m-unread-roster-low": {
+  "file": "vars1.py",
+  "find": "        if len(roster) > 12:",
+  "replace": "        if len(roster) >= 12:",
+  "kills": [
+   "test_170_a_reader_names_what_it_cannot_read"
+  ]
  }
 }
