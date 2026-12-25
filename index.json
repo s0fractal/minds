@@ -65,9 +65,9 @@
   }
  ],
  "verifier": {
-  "main": "65d2722af7f77a86e1533589ccea4eec871b61ca",
+  "main": "7c803a91801b6699f8c58e8ea361be620d9911eb",
   "file": "minds_verify.mjs",
-  "sha256": "ef8909f509d21c0e516b8c621f2dea1f17e1f3309fae7fb3cfb460fc5ae59570"
+  "sha256": "6df882814882fe5b118ebce8a772d0f3e4b8d2da6e70c7258aa94df0bb9bc4a1"
  },
  "living": {
   "frame_reads": {
@@ -2068,12 +2068,59 @@
   },
   "main_drift": {
    "release_commit": "400269ef5616ff02b0d200b51d9672495a376199",
-   "main_head": "65d2722af7f77a86e1533589ccea4eec871b61ca",
-   "commits_ahead": 4,
-   "claims_touched": [],
-   "claims_touched_count": 0,
-   "claims_of": 273,
-   "claims_touched_by": {},
+   "main_head": "7c803a91801b6699f8c58e8ea361be620d9911eb",
+   "commits_ahead": 19,
+   "claims_touched": [
+    "assurance.axioms",
+    "assurance.browser-verifier",
+    "assurance.bundle-complete",
+    "assurance.canonical-bytes",
+    "assurance.change-classes",
+    "assurance.changes-kept",
+    "assurance.changes-kept-property",
+    "assurance.checks-recorded-chain",
+    "assurance.claim-rows",
+    "assurance.claims-touched",
+    "assurance.commit-ids",
+    "assurance.cosign",
+    "assurance.cosign-ledger",
+    "assurance.cycle-bound",
+    "assurance.f42-oracle",
+    "assurance.frame-verifier",
+    "assurance.gate-cycle",
+    "assurance.grounded-circuit",
+    "assurance.kernel-rebuild",
+    "assurance.member-bundle",
+    "assurance.mutant-kills",
+    "assurance.mutant-workers",
+    "assurance.named-refusals",
+    "assurance.next",
+    "assurance.next-unreproducible",
+    "assurance.no-downgrade",
+    "assurance.no-v1-reading",
+    "assurance.offline-pass3",
+    "assurance.outside-overlay",
+    "assurance.pinned-keys",
+    "assurance.power-edge",
+    "assurance.power-grounded",
+    "assurance.power-table",
+    "assurance.profile-regular",
+    "assurance.release-cover",
+    "assurance.release-grounds",
+    "assurance.release-majority",
+    "assurance.release-own-pins",
+    "assurance.release-profile",
+    "assurance.release-publish"
+   ],
+   "claims_touched_count": 252,
+   "claims_of": 284,
+   "claims_touched_by": {
+    "test_vars1.py": 230,
+    "spec.json": 177,
+    "verify/minds_verify.py": 46,
+    "its entry in claims.json": 20,
+    "verify/minds_verify.mjs": 6
+   },
    "does_not_establish": "Every commit on main since the attested release is read: a claim is touched when one changed its entry, the document that carries it, a file that holds one of its witnesses or one its mutants change. What those files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
   }
  }

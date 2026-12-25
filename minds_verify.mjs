@@ -526,13 +526,14 @@ function validateAtom(raw) {
   else if (startsWith(raw, "SGS1") || (!eq(raw.subarray(0, 8), WASM_MAGIC) && [0x00, 0x01, 0x02, 0xff].includes(raw[0]))) {
     throw new VarsError("an SGS1 state or SigmaNodeV2 node needs Book I to check: not checkable offline");
   } else if (raw[0] === 0x7b) {
-    let doc;
+    let doc, again;
     try {
       doc = pyLoads(decodeUtf8(raw));
-    } catch (e) {
+      again = ENC.encode(pyDumps(doc));
+    } catch (e) {  // nested deeper than this engine reads, or reads but does not write, is refused too
       throw new VarsError(`invalid JSON atom: ${e.message}`);
     }
-    if (!eq(ENC.encode(pyDumps(doc)), raw)) throw new VarsError("non-canonical JSON atom");
+    if (!eq(again, raw)) throw new VarsError("non-canonical JSON atom");
     const schema = isDict(doc) && has(doc, "schema") ? doc.schema : undefined;
     const keysAre = (ks) => Object.keys(doc).length === ks.length && ks.every((k) => has(doc, k));
     if (schema === "sigma-resume.root@draft-1") {
