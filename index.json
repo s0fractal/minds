@@ -65,7 +65,7 @@
   }
  ],
  "verifier": {
-  "main": "7c803a91801b6699f8c58e8ea361be620d9911eb",
+  "main": "3f95b7099bd96db6e2afafb79850f5425a56495b",
   "file": "minds_verify.mjs",
   "sha256": "6df882814882fe5b118ebce8a772d0f3e4b8d2da6e70c7258aa94df0bb9bc4a1"
  },
@@ -2068,8 +2068,8 @@
   },
   "main_drift": {
    "release_commit": "400269ef5616ff02b0d200b51d9672495a376199",
-   "main_head": "7c803a91801b6699f8c58e8ea361be620d9911eb",
-   "commits_ahead": 19,
+   "main_head": "3f95b7099bd96db6e2afafb79850f5425a56495b",
+   "commits_ahead": 25,
    "claims_touched": [
     "assurance.axioms",
     "assurance.browser-verifier",
