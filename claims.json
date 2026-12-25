@@ -1503,19 +1503,26 @@
    ]
   },
   {
+   "id": "proj.export",
+   "quote": "`export_projection` builds a bundle from a chain.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_170_a_reader_names_what_it_cannot_read"
+   ],
+   "mutants": [
+    "m-unread-projection"
+   ]
+  },
+  {
    "id": "att.complete",
    "quote": "refuses a bundle that omits any verdict on the cell held at `tip`",
    "status": "tested",
    "witnesses": [
     "test:test_17_attestation_evidence_is_complete_at_the_projection_tip",
-    "test:test_21_attestation_counts_what_the_lens_counts",
-    "test:test_170_a_reader_names_what_it_cannot_read"
+    "test:test_21_attestation_counts_what_the_lens_counts"
    ],
    "mutants": [
-    "m-bundle-omits",
-    "m-unread-projection",
-    "m-unread-attestation",
-    "m-unread-beside"
+    "m-bundle-omits"
    ]
   },
   {
@@ -1563,6 +1570,18 @@
    ],
    "mutants": [
     "m-inspect-word"
+   ]
+  },
+  {
+   "id": "att.export",
+   "quote": "`export_attestation`\nbuilds a bundle.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_170_a_reader_names_what_it_cannot_read"
+   ],
+   "mutants": [
+    "m-unread-attestation",
+    "m-unread-beside"
    ]
   },
   {

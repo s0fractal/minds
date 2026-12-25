@@ -1239,7 +1239,8 @@
    "section": 4,
    "text": "**Bundle.** A client receives a projection as JSON `{\"format\": \"vars-1.projection-bundle@1\", \"cell\", \"atoms\",\n\"seals\", \"input\"?, \"output\"?}` (hex strings): the cell, the atoms of its `tip` and `witness_policy` (with the key\nvector), every seal on it, and optionally the kernel's input and output at `tip`. It checks, with no repository:\nevery seal is a valid Ed25519 seal on this cell; distinct keys of `witness_policy` meet its threshold; and, given\n`input` and `output`, both hash to the projection's digests, after which the status bits are read by cell id (the\noutput indexes cells in the input's order). Any inconsistency is a refusal; too few witnesses is a negative answer,\nnot an error. A projection's `witness_policy` is its own, chosen by whoever made it, so it is no trust anchor:\na reader trusts a projection only if keys it pinned beforehand are among its witnesses.\n`vars1.py verify-projection BUNDLE.json --require PUBKEY...` exits 0 only then, with `input` and `output` present\nand matching, and known rules; `inspect-projection` checks the bundle against its own policy and claims no trust.\n`export_projection` builds a bundle from a chain.",
    "carries": [
-    "proj.bundle"
+    "proj.bundle",
+    "proj.export"
    ]
   },
   {
@@ -1269,7 +1270,8 @@
     "att.later",
     "att.scope-epoch",
     "att.inspect-word",
-    "att.grounded"
+    "att.grounded",
+    "att.export"
    ]
   },
   {
