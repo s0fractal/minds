@@ -252,7 +252,9 @@
     "test:test_07_slot_rebinding_requires_authorized_supersedes_chain"
    ],
    "mutants": [
-    "m-binding"
+    "m-binding",
+    "m-refuse-binding",
+    "m-refuse2-binding"
    ]
   },
   {
@@ -474,7 +476,9 @@
     "test:test_12_quorum_refusals_at_genesis_and_rotation"
    ],
    "mutants": [
-    "m-parents-header"
+    "m-parents-header",
+    "m-refuse-scope-multi",
+    "m-refuse2-scope-multi"
    ]
   },
   {
@@ -487,7 +491,9 @@
    ],
    "mutants": [
     "m-roster-veto-twin",
-    "m-roster-veto-kernel"
+    "m-roster-veto-kernel",
+    "m-refuse-scope-quorum",
+    "m-refuse2-scope-quorum"
    ]
   },
   {
@@ -526,7 +532,15 @@
    ],
    "mutants": [
     "m-seal-signer-twin",
-    "m-seal-key-kernel"
+    "m-seal-key-kernel",
+    "m-refuse-cross-seal",
+    "m-refuse-seal-context",
+    "m-refuse-unsealed",
+    "m-refuse-policy-subset",
+    "m-refuse2-cross-seal",
+    "m-refuse2-seal-context",
+    "m-refuse2-unsealed",
+    "m-refuse2-policy-subset"
    ]
   },
   {
@@ -564,7 +578,9 @@
     "test:test_78_each_structural_refusal_has_its_own_input"
    ],
    "mutants": [
-    "m-foreign-scope"
+    "m-foreign-scope",
+    "m-refuse-foreign",
+    "m-refuse2-foreign"
    ]
   },
   {
@@ -604,7 +620,15 @@
     "test:test_83_a_kernel_build_answers_what_the_rules_answer"
    ],
    "mutants": [
-    "m-kernel-latch"
+    "m-kernel-latch",
+    "m-refuse-genesis-one",
+    "m-refuse-genesis-slots",
+    "m-refuse-genesis-quorum",
+    "m-refuse-scope-shape",
+    "m-refuse2-genesis-one",
+    "m-refuse2-genesis-slots",
+    "m-refuse2-genesis-quorum",
+    "m-refuse2-scope-shape"
    ]
   },
   {
@@ -618,7 +642,9 @@
     "prop:I10"
    ],
    "mutants": [
-    "m-walk-f-acc-quorum"
+    "m-walk-f-acc-quorum",
+    "m-refuse-seal-later",
+    "m-refuse2-seal-later"
    ]
   },
   {
@@ -673,7 +699,9 @@
    ],
    "mutants": [
     "m-twin-acc-pin",
-    "m-twin-acc-latch"
+    "m-twin-acc-latch",
+    "m-refuse-pin",
+    "m-refuse2-pin"
    ]
   },
   {
@@ -1195,7 +1223,10 @@
     "test:test_83_a_kernel_build_answers_what_the_rules_answer"
    ],
    "mutants": [
-    "m-kernel-header"
+    "m-kernel-header",
+    "m-refuse-edge-newer",
+    "m-refuse2-edge-newer",
+    "m-refuse2-mask-other"
    ]
   },
   {
@@ -1774,7 +1805,8 @@
    ],
    "mutants": [
     "m-v2-downgrade",
-    "m-f40-join"
+    "m-f40-join",
+    "m-refuse2-downgrade"
    ]
   },
   {

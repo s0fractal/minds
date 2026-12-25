@@ -246,7 +246,8 @@ about, not trusted. A mutant of the model that changes a verdict but not soundne
   admits (`test_vars1_props.py`, `test_kernel_builds_agree_with_the_model_on_changed_inputs`). On 2026-12-25, of 59
   one-line changes of the two kernels, 80 random histories (1053 tips) let 11 pass and the walk 4: two changes, each in
   both kernels. One keeps the rule (InitialEndorsers are empty for a foreign cell); the other counts seals of later
-  commits, which could show only in what the fold refuses. The walk keeps the shapes the host sends: the kernel latches no edge written by a schema
+  commits, which shows only in what the fold refuses: the case `a binding reached by an edge authorized only later` of
+  `test_each_refusal_of_the_kernels_answers_its_own_case` catches it. The walk keeps the shapes the host sends: the kernel latches no edge written by a schema
   cell and the model has no such exception, but §1.2 rule 4 lets no schema cell have one.
   A longer walk (30 histories, 2500 steps each) found the model wrong: by §4.1's letter a standard schema sealed in the
   genesis of the scope `core` had InitialEndorsers, so one key could retire it; both kernels and the twin give it none.
