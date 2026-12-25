@@ -11636,6 +11636,51 @@ class TestVars1Conformance(unittest.TestCase):
                     said = f"{type(e).__name__}: {e}"
                 self.assertRegex(said, f"^VarsError: .*{re.escape(want)}")
 
+    def test_171_both_readers_refuse_the_same_first_commits(self) -> None:
+        """A chain begins with exactly one scope cell of its own, with empty eviction slots, sealed by its admission quorum,
+        under policies whose keys are keys and reach their thresholds. Each broken first commit is put to the gate and to the
+        fold alone, whose answer names its own reason beside the rules kernel's code."""
+        weak = b"\x01" + b"\x00" * 31                    # the identity: a point of small order
+        three = [self.pk1, self.pk2]
+
+        def first(name, scopes=1, seals=(self.sk1, self.sk2), adm=(2, three), acc=(1, three), ctx=None, **slots):
+            atoms = dict(V.STD_SCHEMA_ATOMS)
+            loss = {"h_loss": self._put_atom(atoms, V.atom_utf8("lost"))} if slots and "h_invalidates" not in slots else {}
+            edges = {k: self._hv(atoms, [V.H_SCHEMA["axiom"]]) for k in slots if k != "h_loss"}
+            made = [V.Cell(V.H_SCHEMA["scope"], self._put_atom(atoms, V.atom_utf8(f"{name}/{'SCOPE' if n == 0 else 'OTHER'}")),
+                           self._put_atom(atoms, V.atom_utf8(name)),
+                           slots=(self._pol(atoms, *adm), self._pol(atoms, *acc), V.H_LENS_KERNEL), **edges, **loss) for n in range(scopes)]
+            cells = made or [V.Cell(V.H_SCHEMA["axiom"], self._put_atom(atoms, V.atom_utf8(f"{name}/ax")), self._put_atom(atoms, V.atom_utf8("ax")))]
+            signed = [V.Seal.sign(k, c.id, ctx or c.id) for c in cells for k in seals]
+            return self.repo.build_candidate_commit(name, atoms, [*V.STD_SCHEMAS.values(), *cells], signed, parent_commit=None)
+        one, empty, quorum = "exactly one local schema.scope cell", "empty eviction slots", "lacks admission quorum seals"
+        rows = [("ok", {}, None), ("none", {"scopes": 0}, one), ("two", {"scopes": 2}, one),
+                ("sup", {"h_supersedes": 1}, empty), ("ret", {"h_retires": 1}, empty), ("inv", {"h_invalidates": 1}, empty),
+                ("loss", {"h_loss": 1}, empty), ("short", {"seals": (self.sk1,)}, quorum), ("unsealed", {"seals": ()}, quorum),
+                ("stranger", {"seals": (self.sk1, SK["c"])}, quorum), ("ctx", {"ctx": V.H_SCHEMA["scope"]}, quorum),
+                ("high", {"adm": (3, three)}, "threshold exceeds pubkey count"), ("high-acc", {"acc": (3, three)}, "threshold exceeds pubkey count"),
+                ("weak", {"adm": (1, [self.pk1, weak])}, "weak or non-canonical"), ("weak-acc", {"acc": (1, [self.pk1, weak])}, "weak or non-canonical")]
+        for name, kw, want in rows:
+            with self.subTest(name):
+                try:
+                    c = first(name, **kw)
+                except V.VarsError as e:
+                    self.fail(f"the commit could not even be built: {e}")
+                gate, host = (self._refusal(fn) for fn in (lambda: self.repo.admit_and_advance(name, c, expected_old=None),
+                                                           lambda: self.repo._evaluate_commit_chain(name, [c])))
+                self.assertEqual((gate is None, host is None), (want is None, want is None))
+                if want:
+                    self.assertRegex(host, rf"^VarsError: .*{want}.*\[rules kernel E-")
+
+    @staticmethod
+    def _refusal(fn):
+        """None, or the exception `fn` raises as text: a crash is told from a refusal by its name."""
+        try:
+            fn()
+        except Exception as e:                                                                    # noqa: BLE001
+            return f"{type(e).__name__}: {e}"
+        return None
+
     @staticmethod
     def _answer(fn, *args):
         try:

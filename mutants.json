@@ -6503,5 +6503,69 @@
   "kills": [
    "test_170_a_reader_names_what_it_cannot_read"
   ]
+ },
+ "m-first-one": {
+  "file": "vars1.py",
+  "find": "                if len(local_scopes) != 1:",
+  "replace": "                if len(local_scopes) > 1:",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
+ },
+ "m-first-two": {
+  "file": "vars1.py",
+  "find": "                if len(local_scopes) != 1:",
+  "replace": "                if len(local_scopes) < 1:",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
+ },
+ "m-first-invalidates": {
+  "file": "vars1.py",
+  "find": "                    s0.h_supersedes != H_EMPTY\n                    or s0.h_retires != H_EMPTY\n                    or s0.h_invalidates != H_EMPTY\n                    or s0.h_loss != H_EMPTY\n",
+  "replace": "                    s0.h_supersedes != H_EMPTY\n                    or s0.h_retires != H_EMPTY\n                    or s0.h_loss != H_EMPTY\n",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
+ },
+ "m-first-loss": {
+  "file": "vars1.py",
+  "find": "                    s0.h_supersedes != H_EMPTY\n                    or s0.h_retires != H_EMPTY\n                    or s0.h_invalidates != H_EMPTY\n                    or s0.h_loss != H_EMPTY\n",
+  "replace": "                    s0.h_supersedes != H_EMPTY\n                    or s0.h_retires != H_EMPTY\n                    or s0.h_invalidates != H_EMPTY\n",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
+ },
+ "m-first-quorum": {
+  "file": "vars1.py",
+  "find": "                if len(s0_signers) < thr0:",
+  "replace": "                if not s0_signers:",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
+ },
+ "m-first-roster": {
+  "file": "vars1.py",
+  "find": "                    and seals[sid].actor_pubkey in pks0\n",
+  "replace": "",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
+ },
+ "m-first-context": {
+  "file": "vars1.py",
+  "find": "                    and seals[sid].h_scope_ctx == active_scope_id\n",
+  "replace": "",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
+ },
+ "m-first-threshold": {
+  "file": "vars1.py",
+  "find": "            if len(pks) < thr:\n                raise VarsError(\"POL1 threshold exceeds pubkey count\")\n",
+  "replace": "",
+  "kills": [
+   "test_171_both_readers_refuse_the_same_first_commits"
+  ]
  }
 }

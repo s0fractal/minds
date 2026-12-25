@@ -599,6 +599,24 @@
    ]
   },
   {
+   "id": "gate.genesis",
+   "quote": "Genesis has no parent and exactly one local scope cell `S_0`, with empty edges, self-sealed to its\n   admission quorum.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_171_both_readers_refuse_the_same_first_commits"
+   ],
+   "mutants": [
+    "m-first-one",
+    "m-first-two",
+    "m-first-invalidates",
+    "m-first-loss",
+    "m-first-quorum",
+    "m-first-roster",
+    "m-first-context",
+    "m-first-threshold"
+   ]
+  },
+  {
    "id": "gate.chain",
    "quote": "Any later commit has exactly the parent `T_old` and at most one new local scope cell",
    "status": "tested",
