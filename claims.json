@@ -1209,9 +1209,16 @@
    "status": "proved",
    "witnesses": [
     "lean:settled_full_replay",
-    "prop:I4"
+    "prop:I4",
+    "test:test_168_a_computation_settles_only_the_decision_it_answers"
    ],
-   "mutants": []
+   "mutants": [
+    "m-settles-comp",
+    "m-settles-ended",
+    "m-settles-term",
+    "m-settles-replayed",
+    "m-settles-policy"
+   ]
   },
   {
    "id": "lens.pass3-cycle",

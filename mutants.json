@@ -6351,5 +6351,45 @@
   "kills": [
    "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
   ]
+ },
+ "m-settles-comp": {
+  "file": "vars1.py",
+  "find": "                            if cw.slots[0] != req_comp or cw.slots[4] != H_NORMAL_FORM:",
+  "replace": "                            if cw.slots[4] != H_NORMAL_FORM:",
+  "kills": [
+   "test_168_a_computation_settles_only_the_decision_it_answers"
+  ]
+ },
+ "m-settles-ended": {
+  "file": "vars1.py",
+  "find": "                            if cw.slots[0] != req_comp or cw.slots[4] != H_NORMAL_FORM:",
+  "replace": "                            if cw.slots[0] != req_comp:",
+  "kills": [
+   "test_168_a_computation_settles_only_the_decision_it_answers"
+  ]
+ },
+ "m-settles-term": {
+  "file": "vars1.py",
+  "find": "                            if th != exp_out:",
+  "replace": "                            if False:",
+  "kills": [
+   "test_168_a_computation_settles_only_the_decision_it_answers"
+  ]
+ },
+ "m-settles-replayed": {
+  "file": "vars1.py",
+  "find": "if w.slots[1] != H_REPLAYED or w.slots[0] not in cells:",
+  "replace": "if w.slots[0] not in cells:",
+  "kills": [
+   "test_168_a_computation_settles_only_the_decision_it_answers"
+  ]
+ },
+ "m-settles-policy": {
+  "file": "vars1.py",
+  "find": "                counted_keys = witness_endorsers(wid) & p_pks\n",
+  "replace": "                counted_keys = witness_endorsers(wid)\n",
+  "kills": [
+   "test_168_a_computation_settles_only_the_decision_it_answers"
+  ]
  }
 }

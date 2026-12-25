@@ -11466,6 +11466,51 @@ class TestVars1Conformance(unittest.TestCase):
                 else:
                     self._gate_refuses(why, "core", cand, c0)
 
+    def test_168_a_computation_settles_only_the_decision_it_answers(self) -> None:
+        """Pass 3 (§4.2): a decision that requires a computation is settled by a REPLAYED verdict on a checkpoint of that very
+        computation, ended in a normal form, whose term is the expected one. The same verdict on another computation's
+        checkpoint, on one that paused at the very term expected, on one that ended elsewhere than the decision expects, or one that says it assessed
+        nothing settles none; nor does the true one before a key of the policy endorses it. No case had shown the lens any of
+        these but the first (2026-12-25)."""
+        c0, s0, _ = self._bootstrap_genesis("core", adm_threshold=1, acc_threshold=1)
+        a: dict[bytes, bytes] = {}
+
+        def put(raw):
+            return self._put_atom(a, raw)
+        node = SG.ser(SG.APPLY, SG.F_LEFT | SG.F_RIGHT, left=V.H_I, right=V.H_K)
+        term = put(node)
+        env = SR.Environment([term], {term: node})
+        envs = put(V.atom_environment([term]))
+        long, short = put(V.atom_computation_root(term, envs)), put(V.atom_computation_root(V.H_K, envs))
+        outcomes = {"NORMAL_FORM": V.H_NORMAL_FORM, "PAUSED": V.H_PAUSED}
+
+        def checkpoint(name, root, start, credit):
+            r = SR.advance(*SR.start(root.hex(), start), env, additional_credit=credit)
+            k = r.checkpoint
+            return V.Cell(V.H_SCHEMA["checkpoint"], put(V.atom_utf8(name)), put(r.state_bytes), slots=(
+                root, *(put(V.atom_u64(n)) for n in (credit, k["spent_total"], k["peak_semantic_size"])), outcomes[r.outcome],
+                put(V.atom_u64(k["transition_claim"]["actions"]))))
+        ended, paused = checkpoint("core/ended", long, term, 9), checkpoint("core/paused", long, term, 0)
+        other = checkpoint("core/other", short, V.H_K, 0)
+        self.assertEqual([c.slots[4] for c in (ended, paused, other)], [V.H_NORMAL_FORM, V.H_PAUSED, V.H_NORMAL_FORM])
+        self.assertEqual({V.sgs1_term_hash(a[c.h_payload])[1] for c in (ended, other)}, {V.H_K}, "both end in K")
+        comp = V.Cell(V.H_SCHEMA["computation"], put(V.atom_utf8("core/comp")), long)
+        by = {"its own": (ended, V.H_K, V.H_REPLAYED), "another's": (other, V.H_K, V.H_REPLAYED), "paused": (paused, term, V.H_REPLAYED),
+              "ended elsewhere": (ended, V.H_S, V.H_REPLAYED), "nothing assessed": (ended, V.H_K, V.H_NOT_ASSESSED),
+              "not of the policy": (ended, V.H_K, V.H_REPLAYED)}
+        ds, vs, only_bob = {}, {}, put(V.atom_pol1(1, self._hv(a, [self.pk2])))
+        for n, (name, (ground, expected, code)) in enumerate(by.items()):
+            ds[name] = V.Cell(V.H_SCHEMA["decision"], put(V.atom_utf8(f"core/d{n}")), put(V.atom_utf8(name)), h_relies=self._hv(a, [comp.id]),
+                              slots=(V.H_OWNER, long, expected, only_bob if name == "not of the policy" else V.H_EMPTY))
+            vs[name] = V.Cell(V.H_SCHEMA["verdict"], put(V.atom_utf8(f"core/v{n}")), ds[name].id, h_attests=self._hv(a, [ds[name].id]),
+                              h_relies=self._hv(a, [ground.id]), slots=(ground.id, code, put(V.atom_utf8("replayer"))))
+        cells = [comp, ended, paused, other, *ds.values(), *vs.values()]
+        c1 = self._admit(a, cells, [V.Seal.sign(self.sk1, c.id, s0.id) for c in cells], c0)
+        settled = lambda: {name for name, d in ds.items() if self.repo.lens("core")["settled"][d.id]}  # noqa: E731
+        self.assertEqual(settled(), {"its own"})
+        self._admit({}, [], [V.Seal.sign(self.sk2, vs["not of the policy"].id, s0.id)], c1)
+        self.assertEqual(settled(), {"its own", "not of the policy"})
+
     @staticmethod
     def _answer(fn, *args):
         try:
