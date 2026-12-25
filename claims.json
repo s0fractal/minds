@@ -52,10 +52,13 @@
    "quote": "| Environment | `{\"schema\":\"sigma-resume.environment@draft-1\",…}` | canonical JSON of `sigma_resume.py` |",
    "status": "tested",
    "witnesses": [
-    "test:test_32_gate_validates_whole_objects"
+    "test:test_32_gate_validates_whole_objects",
+    "test:test_163_an_environment_holds_no_more_hashes_than_a_vector"
    ],
    "mutants": [
-    "m-env"
+    "m-env",
+    "m-environment-bound",
+    "m-environment-large"
    ]
   },
   {
@@ -63,10 +66,18 @@
    "quote": "| MachineState | `SGS1` | `SGS1 ‖ computation_id ‖ preorder tree`, at most 64 MiB |",
    "status": "tested",
    "witnesses": [
-    "test:test_32_gate_validates_whole_objects"
+    "test:test_32_gate_validates_whole_objects",
+    "test:test_162_a_state_is_read_as_book_one_reads_it"
    ],
    "mutants": [
-    "m-state"
+    "m-state",
+    "m-state-magic",
+    "m-state-short-by-one",
+    "m-state-end",
+    "m-state-leaf-last",
+    "m-state-trailing",
+    "m-state-atom-large",
+    "m-state-atom-at-bound"
    ]
   },
   {
@@ -208,6 +219,20 @@
    ]
   },
   {
+   "id": "cells.name-shape",
+   "quote": "3. **Names.** `<scope>/<name>`, at most 128 bytes, segments `[A-Za-z0-9][A-Za-z0-9_.-]*`",
+   "status": "tested",
+   "witnesses": [
+    "test:test_166_names_and_typed_slots_at_their_bounds"
+   ],
+   "mutants": [
+    "m-name-128",
+    "m-name-long",
+    "m-name-shape",
+    "m-name-dot"
+   ]
+  },
+  {
    "id": "cells.names",
    "quote": "A name is `<origin>/SCOPE` iff the cell is a scope cell.",
    "status": "tested",
@@ -258,6 +283,56 @@
    ]
   },
   {
+   "id": "cells.edges.targets",
+   "quote": "`attests` targets a contract, decision or question. A scope cell appears only in `supersedes` of a scope cell of the same origin.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-attests",
+    "m-form-scope-edge"
+   ]
+  },
+  {
+   "id": "cells.arity",
+   "quote": "Any other cell's `H_schema` is a schema cell with the same arity.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-schema",
+    "m-form-arity",
+    "m-form-arity-more"
+   ]
+  },
+  {
+   "id": "cells.loss-size",
+   "quote": "id(UTF8, 1..4096 bytes) or H_EMPTY",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-loss-bounds",
+    "m-form-loss-empty",
+    "m-form-loss-one",
+    "m-form-loss-most"
+   ]
+  },
+  {
+   "id": "cells.verdict-ground",
+   "quote": "A verdict with `ckpt_or_witness ≠ H_EMPTY` relies on that cell.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-ground-relied"
+   ]
+  },
+  {
    "id": "seals.layout",
    "quote": "164 bytes: `\"SEAL\" ‖ H_target ‖ H_scope_ctx ‖ actor_pubkey ‖ signature`",
    "status": "tested",
@@ -292,6 +367,22 @@
    ]
   },
   {
+   "id": "schemas.types",
+   "quote": "`pol1`: a POL1 atom whose key vector is present. `root`: a ComputationRoot whose Environment is present.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_166_names_and_typed_slots_at_their_bounds"
+   ],
+   "mutants": [
+    "m-slot-u64",
+    "m-slot-root",
+    "m-slot-weak",
+    "m-slot-curve",
+    "m-slot-threshold",
+    "m-slot-threshold-all"
+   ]
+  },
+  {
    "id": "types.closed",
    "quote": "These are all the types: a schema cell whose descriptor is not `name:type` of one of them is refused.",
    "status": "tested",
@@ -318,10 +409,24 @@
    "quote": "checkpoint `actions`: the number of actions of the transition from its parent checkpoint (or from the root), which replay must reproduce.",
    "status": "tested",
    "witnesses": [
-    "test:test_30_checkpoint_actions_are_replayed"
+    "test:test_30_checkpoint_actions_are_replayed",
+    "test:test_164_a_checkpoint_replays_exactly_where_it_is_what_the_run_leaves"
    ],
    "mutants": [
-    "m-actions"
+    "m-actions",
+    "m-ckpt-credit",
+    "m-ckpt-credit-equal",
+    "m-ckpt-parent-equal",
+    "m-ckpt-from-parent",
+    "m-ckpt-ceiling",
+    "m-ckpt-state",
+    "m-ckpt-spent",
+    "m-ckpt-peak",
+    "m-ckpt-normal-form",
+    "m-ckpt-normal-form-any",
+    "m-ckpt-paused",
+    "m-ckpt-blocked",
+    "m-ckpt-blocked-any"
    ]
   },
   {
@@ -405,6 +510,29 @@
    ]
   },
   {
+   "id": "payloads.checkpoint-chain",
+   "quote": "a checkpoint chains to its parent through `relies`, never `supersedes`.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-ckpt-chain"
+   ]
+  },
+  {
+   "id": "payloads.acceptance",
+   "quote": "acceptance: the foreign cell it admits; `source_scope = origin(target)`, and `foreign_scope_cell` is a self-sealed scope cell of that origin.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-taken-from",
+    "m-form-taken-origin"
+   ]
+  },
+  {
    "id": "store.paths",
    "quote": "every entry a regular file (`100644`) whose bytes hash to its path.",
    "status": "tested",
@@ -460,11 +588,14 @@
    "status": "tested",
    "witnesses": [
     "prop:I0",
-    "test:test_87_each_layer_of_a_layered_refusal_refuses_on_its_own"
+    "test:test_87_each_layer_of_a_layered_refusal_refuses_on_its_own",
+    "test:test_165_an_atom_nested_too_deep_is_refused_not_crashed_on"
    ],
    "mutants": [
     "m-net-admit",
-    "m-net-chain"
+    "m-net-chain",
+    "m-atom-deep",
+    "m-atom-deep-js"
    ]
   },
   {

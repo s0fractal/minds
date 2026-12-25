@@ -331,9 +331,10 @@ def validate_atom(raw: bytes, extended: Optional[Callable[[bytes], None]] = None
     elif raw[:1] == b"{":
         try:
             doc = json.loads(raw.decode("utf-8"))
-        except Exception as e:
+            again = json.dumps(doc, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        except Exception as e:  # nested deeper than this interpreter reads, or reads but does not write, is refused too
             raise VarsError(f"invalid JSON atom: {e}") from None
-        if json.dumps(doc, sort_keys=True, separators=(",", ":")).encode("utf-8") != raw:
+        if again != raw:
             raise VarsError("non-canonical JSON atom")
         hex64 = lambda v: isinstance(v, str) and len(v) == 64 and all(ch in "0123456789abcdef" for ch in v)
         if doc.get("schema") == "sigma-resume.root@draft-1":
