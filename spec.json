@@ -597,7 +597,7 @@
   {
    "kind": "block",
    "section": 4,
-   "text": "- `InitialEndorsers(v)`: `Endorsers_birth(v)(v)` for a local `v`; fixed at birth.",
+   "text": "- `InitialEndorsers(v)`: `Endorsers_birth(v)(v)` for a local `v`, none for a standard schema; fixed at birth.",
    "carries": [
     "fold.initial"
    ]

@@ -241,6 +241,18 @@ about, not trusted. A mutant of the model that changes a verdict but not soundne
   under v2). A `DELAY` of 15 in the model fails I10. `Fold2.lean`'s theorems about the wait assume the chain as the
   gate admits it (`Fresh`, and `RotationAdmitted` for `run2_v1`); the model makes no refusal (E-24, E-25, −6, −7).
 
+- Both comparisons also run on kernel inputs no generated history reaches. A walk of small changes (a seal, an edge, a
+  slot, a threshold, a schema) starts from a few random histories and keeps each input the pinned kernel's fold
+  admits (`test_vars1_props.py`, `test_kernel_builds_agree_with_the_model_on_changed_inputs`). On 2026-12-25, of 59
+  one-line changes of the two kernels, 80 random histories (1053 tips) let 11 pass and the walk 4: two changes, each in
+  both kernels. One keeps the rule (InitialEndorsers are empty for a foreign cell); the other counts seals of later
+  commits, which could show only in what the fold refuses. The walk keeps the shapes the host sends: the kernel latches no edge written by a schema
+  cell and the model has no such exception, but §1.2 rule 4 lets no schema cell have one.
+  A longer walk (30 histories, 2500 steps each) found the model wrong: by §4.1's letter a standard schema sealed in the
+  genesis of the scope `core` had InitialEndorsers, so one key could retire it; both kernels and the twin give it none.
+  The sentence and the model now say what the rules do (`initAfter_std`; tests 160, 161), and the kernels did not change. The
+  same walk then found no other difference in its 150 000 changes, refused ones counted.
+
 ## Mutants
 
 Each of these breaks the build: dropping the authorized-supersedes clause of `Active`;

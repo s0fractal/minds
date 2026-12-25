@@ -53,6 +53,9 @@ references and checks Passes 1–3 and Grounded via `vars1exec` against both `ve
 see the governing scope; the Stale oracle reads typed references; and the generator adds v2-only variants (a peer
 contract naming a foreign verdict in a `hash` slot, consent seals, early rotations) that a v1 seed never draws.
 
+A third run walks from a few of those histories through changed kernel inputs, and compares both kernels with the model
+(I9, I10) where the generator seldom or never goes; it is also what tells a mutant of either kernel from the rules.
+
 Failing programs are shrunk greedily (drop commits, ops, signers, edges) and frozen below as named regression
 tests. Run `VARS1_PBT_SEQS=400 python3 test_vars1_props.py` for a longer exploration; the default stays < 2 min.
 """
@@ -70,6 +73,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from itertools import islice
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
@@ -1884,6 +1888,134 @@ def lean_checks(kernel_input: bytes, raw: bytes, lens: Optional[Dict[str, object
     return out
 
 
+class KernelWords:
+    """A kernel input (VARS-1-SPEC.md §4.3; under v2, RULES-V2.md §3) taken apart so that it can be changed and
+    written back, in either encoding."""
+
+    OWN_POLICY = tuple(V.H_SCHEMA[name] for name in ("contract", "decision", "question", "acceptance"))
+    CHANGES = ("seal", "unseal", "edge", "unedge", "slot", "threshold", "schema")
+
+    def __init__(self, data: bytes) -> None:
+        at = 0
+
+        def words(k: int) -> List[int]:
+            nonlocal at
+            at += 4 * k
+            return list(struct.unpack_from(f"<{k}I", data, at - 4 * k))
+
+        def ids(k: int) -> List[bytes]:
+            nonlocal at
+            at += 32 * k
+            return [data[at - 32 * (k - j): at - 32 * (k - j - 1)] for j in range(k)]
+
+        self.v2 = struct.unpack_from("<I", data)[0] == V.KERNEL2_MAGIC
+        words(int(self.v2))
+        self.commits, n, self.keys, n_pols = words(4)
+        self.pols: List[Dict] = []
+        for _ in range(n_pols):
+            (pid,), (thr, m) = ids(1), words(2)
+            self.pols.append({"id": pid, "thr": thr, "keys": words(m)})
+        self.cells: List[Dict] = []
+        for _ in range(n):
+            head, (origin, birth, k) = ids(5), words(3)  # id, schema, payload, name, loss
+            c: Dict = {"head": head, "schema": head[1], "origin": origin, "birth": birth, "slots": ids(k)}
+            c["mask"] = words(2 if self.v2 else 0)
+            c["edges"] = [words(words(1)[0]) for _ in range(5)]
+            c["refs"] = words(2 * words(1)[0]) if self.v2 else None
+            self.cells.append(c)
+        self.seals = [words(4) for _ in range(words(1)[0])]
+        assert at == len(data), "the input is not read to its end"
+
+    def write(self) -> bytes:
+        w = lambda *x: struct.pack(f"<{len(x)}I", *x)
+        out = [w(V.KERNEL2_MAGIC)] if self.v2 else []
+        out.append(w(self.commits, len(self.cells), self.keys, len(self.pols)))
+        for p in self.pols:
+            out += [p["id"], w(p["thr"], len(p["keys"]), *p["keys"])]
+        for c in self.cells:
+            out += [*c["head"], w(c["origin"], c["birth"], len(c["slots"])), *c["slots"], w(*c["mask"])]
+            out += [w(len(e), *e) for e in c["edges"]]
+            if self.v2:
+                out.append(w(len(c["refs"]) // 2, *c["refs"]))
+        return b"".join([*out, w(len(self.seals)), *(w(*s) for s in self.seals)])
+
+    def change(self, rng: random.Random) -> str:
+        """One small change, and its name: a seal more or less, an edge more or less, another word in a slot that
+        decides who may evict or what a verdict says, another threshold, another schema of a like cell (a contract and
+        a decision; an axiom made a question or a custom schema). The input stays of the shapes the host sends (a
+        schema cell has no edges, payload or loss, §1.2 rule 4; an edge names an older cell born no later). Whether
+        the fold admits it is the kernel's to say."""
+        n, op = len(self.cells), rng.choice(self.CHANGES)
+        if op == "seal":
+            target = rng.randrange(n)
+            ctx = rng.choice([i for i, c in enumerate(self.cells) if c["schema"] == V.H_SCHEMA["scope"]])
+            first = max(self.cells[target]["birth"], self.cells[ctx]["birth"])
+            self.seals.append([target, ctx, rng.randrange(self.keys), rng.randrange(first, self.commits)])
+        elif op == "unseal" and self.seals:
+            self.seals.pop(rng.randrange(len(self.seals)))
+        elif op == "edge":
+            w = rng.randrange(1, n)
+            v, edges = rng.randrange(w), self.cells[w]["edges"][rng.choice((0, 2, 3, 4))]
+            asked = [i for i in range(w) if self.cells[i]["schema"] in self.OWN_POLICY]
+            if asked and rng.random() < 0.5:
+                v = rng.choice(asked)  # a cell whose own slots say who may evict it
+            if (self.cells[w]["schema"] != V.H_META_SCHEMA and v not in edges
+                    and self.cells[v]["birth"] <= self.cells[w]["birth"]):
+                edges.append(v)
+                edges.sort()
+        elif op == "unedge":
+            lists = [e for c in self.cells for e in c["edges"] if e]
+            if lists:
+                edges = rng.choice(lists)
+                edges.pop(rng.randrange(len(edges)))
+        elif op == "slot":
+            policy = rng.choice([V.H_EMPTY] + [p["id"] for p in self.pols])
+            says = {V.H_SCHEMA["verdict"]: [(1, V.H_ATTESTED), (1, V.H_VERDICT_INVALID)],
+                    V.H_SCHEMA["question"]: [(1, policy)]}
+            for name in ("contract", "decision"):
+                says[V.H_SCHEMA[name]] = [(0, V.H_OWNER), (0, V.H_PROVISIONAL), (3, policy), (3, policy)]
+            cells = [c for c in self.cells if c["schema"] in says]
+            if cells:
+                c = rng.choice(cells)
+                slot, word = rng.choice(says[c["schema"]])
+                c["slots"][slot] = word
+        elif op == "threshold":
+            p = rng.choice(self.pols)
+            p["thr"] = rng.randint(1, len(set(p["keys"])))
+        elif op == "schema":
+            S = V.H_SCHEMA
+            like = {S["contract"]: S["decision"], S["decision"]: S["contract"],
+                    S["axiom"]: rng.choice((S["question"], V.H_META_SCHEMA))}
+            cells = [c for c in self.cells if c["schema"] in like and c["origin"] == 0]
+            if cells:
+                c = rng.choice(cells)
+                c["schema"] = c["head"][1] = like[c["schema"]]
+                if c["schema"] == S["question"]:
+                    c["slots"] = [V.H_EMPTY, V.H_EMPTY]
+                elif c["schema"] == V.H_META_SCHEMA:
+                    c["head"][2] = c["head"][4] = V.H_EMPTY
+                    c["edges"] = [[] for _ in range(5)]
+        return op
+
+
+def quorum_history_input(seed: int, n_commits: int, rules: bytes) -> Optional[bytes]:
+    """The kernel input of the last tip of one random history the gate admitted; None when one key is the quorum of
+    its first scope: there an author's word and the roster's are the same, and most of latch 3 decides nothing."""
+    g = Gen(random.Random(seed), v2=V.KNOWN_RULES[rules] == "v2")
+    with tempfile.TemporaryDirectory() as tmp:
+        it = Interp(Path(tmp), rules)
+        assert it.exec_commit(g.genesis()), f"seed {seed}: generated genesis rejected"
+        first = KernelWords(V.kernel_facts(SCOPE, it.repo.chain_deltas(it.repo.commit_chain(it.tip)))[0])
+        roster = next(c["slots"][0] for c in first.cells if c["schema"] == V.H_SCHEMA["scope"])
+        if next(p["thr"] for p in first.pols if p["id"] == roster) < 2:
+            return None
+        for _ in range(n_commits):
+            ops = g.next_commit(it)
+            if ops:
+                it.exec_commit(ops)
+        return V.kernel_facts(SCOPE, it.repo.chain_deltas(it.repo.commit_chain(it.tip)))[0]
+
+
 _RUNNERS: Dict[bytes, "V.KernelRunner"] = {}
 
 
@@ -2684,6 +2816,9 @@ class TestVars1Properties(unittest.TestCase):
     N_SEQS_V2 = int(os.environ.get("VARS1_PBT_SEQS_V2", "16"))
     N_COMMITS_V2 = int(os.environ.get("VARS1_PBT_COMMITS_V2", "24"))  # long enough for a rotation's 16-commit wait
 
+    N_WALKS = int(os.environ.get("VARS1_PBT_WALKS", "6"))
+    N_STEPS = int(os.environ.get("VARS1_PBT_STEPS", "900"))
+
     def test_random_admission_sequences(self) -> None:
         """I0..I11 on every admitted tip of N seeded random sequences (+ PYTHONHASHSEED check on a sample)."""
         self._explore(V.H_LENS_KERNEL, self.N_SEQS, self.N_COMMITS)
@@ -2701,6 +2836,57 @@ class TestVars1Properties(unittest.TestCase):
         self._explore(V.H_LENS_KERNEL_V2, self.N_SEQS_V2, self.N_COMMITS_V2)
         reached = {k: POWER[k] - before[k] for k in POWER}
         self.assertTrue(all(reached.values()), f"the exploration did not reach every case it is for: {reached}")
+
+    def test_kernel_builds_agree_with_the_model_on_changed_inputs(self) -> None:
+        """I9 and I10 on kernel inputs no generated history reaches: from the last tip of a few random histories (whose
+        first scope asks two keys or more), a walk of small changes (`KernelWords.change`), each kept when the pinned kernel's fold admits it. The gate and
+        the twin take no part, so a step costs milliseconds, and states the generator of histories seldom or never
+        writes are common here (a foreign cell nobody accepted whose eviction the roster signed, an evaluator policy
+        on a question). The kernel is the pinned one or, with MINDS_KERNEL_WASM or MINDS_KERNEL2_WASM, a mutant built
+        by tools/run_mutants.py, of whose rules alone the walk is then made. On an input the pinned kernel refuses the
+        build gives the same code."""
+        builds = {V.H_LENS_KERNEL: os.environ.get("MINDS_KERNEL_WASM"),
+                  V.H_LENS_KERNEL_V2: os.environ.get("MINDS_KERNEL2_WASM")}
+        for rules, module in builds.items():
+            if any(builds.values()) and not module:
+                continue
+            real, build = kernel_runner(rules), V.KernelRunner(rules, Path(module) if module else None)
+            self.addCleanup(build.close)
+            kept: Set[str] = set()
+            bits, refused = 0, set()
+            starts = ((seed, ki) for seed in range(1000) if (ki := quorum_history_input(seed, 12, rules)) is not None)
+            for seed, cur in islice(starts, self.N_WALKS):
+                self.assertEqual(KernelWords(cur).write(), cur, "an input is not written back as it was read")
+                rng = random.Random(f"walk/{seed}")
+                for step in range(self.N_STEPS):
+                    k = KernelWords(cur)
+                    op = k.change(rng)
+                    ki = k.write()
+                    at = f"{V.KNOWN_RULES[rules]} walk {seed} step {step} ({op})"
+                    try:
+                        real.run(ki)
+                        code = 0
+                    except V.KernelRefusal as e:
+                        code = e.code
+                    try:
+                        raw = build.run(ki)
+                        got = 0
+                    except V.KernelRefusal as e:
+                        got = e.code
+                    self.assertEqual(got, code, f"I10: the build and the pinned kernel admit differently at {at}")
+                    if code:
+                        refused.add(code)
+                        continue
+                    self.assertEqual(lean_checks(ki, raw), [], f"at {at}")
+                    if ki != cur:
+                        kept.add(op)
+                    for b in raw[4:4 + len(k.cells)]:
+                        bits |= b
+                    cur = ki
+            # the walk moved by every kind of change, reached every status and was refused for several reasons
+            self.assertEqual(kept, set(KernelWords.CHANGES))
+            self.assertEqual(bits, 127, "a status no state of the walk has")
+            self.assertGreaterEqual(len(refused), 6, refused)
 
     def test_every_tip_of_the_live_chain(self) -> None:
         """I9 and I10 on every tip of refs/vars/heads/minds, the chain minds governs itself with: its v1 epochs, the

@@ -88,7 +88,7 @@ def evalLine (line : String) : String := Id.run do
   let W : World Nat Nat Nat := {
     info := fun i =>
       let c := cell i
-      { schema := c.schema, isLocal := c.isLocal, origin := 0, slotName := 0,
+      { schema := c.schema, isLocal := c.isLocal, isStd := c.isStd, origin := 0, slotName := 0,
         relies := [], attests := [], supersedes := c.sup, retires := c.ret, invalidates := c.inv,
         refs := [], payload := none, ownerPol := c.owner, customPol := c.custom,
         verdictInvalid := false, pol0 := c.pol0, pol1 := c.pol1 }

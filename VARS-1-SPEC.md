@@ -220,7 +220,7 @@ For each commit `T_i` with governing scope `S_i`:
 - `Endorsers_i(u)`: keys of seals on `u` with `H_scope_ctx = id(S_i)` and a key of `S_i` (admission policy;
   acceptance policy for an acceptance cell). For a foreign `u` these are its cross-seals. For an edge `w → v`,
   `Endorsers_i(w)` is counted with `S_i`'s acceptance keys when `v` is an acceptance cell, else its admission keys.
-- `InitialEndorsers(v)`: `Endorsers_birth(v)(v)` for a local `v`; fixed at birth.
+- `InitialEndorsers(v)`: `Endorsers_birth(v)(v)` for a local `v`, none for a standard schema; fixed at birth.
 - `CumulativeEndorsers(v)`: every admitted seal on a local `v`, each checked under its own commit's scope. For a
   foreign `v`, `ForeignEndorsers(v, S_f)` counts seals under a self-sealed scope `S_f` of its origin.
 

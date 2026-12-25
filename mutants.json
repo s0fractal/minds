@@ -1865,8 +1865,8 @@
  },
  "m-4a-twin-pending": {
   "file": "vars1.py",
-  "find": "                    if waiting is not None:\n                        raise VarsError(\"a new scope while a rotation waits (\u00a74.1)\")",
-  "replace": "                    if False:\n                        raise VarsError(\"a new scope while a rotation waits (\u00a74.1)\")",
+  "find": "                    if waiting is not None:\n                        raise VarsError(\"a new scope while a rotation waits (§4.1)\")",
+  "replace": "                    if False:\n                        raise VarsError(\"a new scope while a rotation waits (§4.1)\")",
   "kills": [
    "test_85_a_rotation_that_removes_keys_without_consent_waits"
   ]
@@ -5494,6 +5494,230 @@
   "replace": "        for i in [args.index(\"--assume\")]:\n",
   "kills": [
    "test_158_a_quorum_is_supposed_by_several_keys"
+  ]
+ },
+ "m-walk-acc-active": {
+  "file": "kernel/src/lib.rs",
+  "find": "|| a(acc_l).of(v).iter().any(|&w| has(out, w as usize, active))",
+  "replace": "|| a(acc_l).of(v).iter().any(|&w| has(out, w as usize, accepted))",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-hered": {
+  "file": "kernel/src/lib.rs",
+  "find": "|| a(hered).of(v).iter().any(|&w| has(out, w as usize, accepted));",
+  "replace": "|| false;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-hered-origin": {
+  "file": "kernel/src/lib.rs",
+  "find": "!unconditional(v) && g.c(v).origin == g.c(w).origin;",
+  "replace": "!unconditional(v);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-src-eff": {
+  "file": "kernel/src/lib.rs",
+  "find": "has(out, w as usize, effective) && has(out, w as usize, accepted);",
+  "replace": "has(out, w as usize, accepted);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-src-acc": {
+  "file": "kernel/src/lib.rs",
+  "find": "has(out, w as usize, effective) && has(out, w as usize, accepted);",
+  "replace": "has(out, w as usize, effective);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-verdict-ok": {
+  "file": "kernel/src/lib.rs",
+  "find": "let verdict_ok = !g.is(w, &S_VERDICT) || g.slot(w, 1)? == &H_VERDICT_INVALID;",
+  "replace": "let verdict_ok = true;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-ret": {
+  "file": "kernel/src/lib.rs",
+  "find": "if a(ret_l).of(v).iter().any(|&w| live_src(w)) {",
+  "replace": "if a(ret_l).of(v).iter().any(|&w| has(out, w as usize, active)) {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-sup-chain": {
+  "file": "kernel/src/lib.rs",
+  "find": "|&w| live_src(w) || has(out, w as usize, superseded)",
+  "replace": "|&w| live_src(w)",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-act-supauth": {
+  "file": "kernel/src/lib.rs",
+  "find": "&& acc && flags[v] & 2 != 0 {",
+  "replace": "&& acc {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-live-stale": {
+  "file": "kernel/src/lib.rs",
+  "find": "has(out, w as usize, active) && !has(out, w as usize, stale))\n                ||",
+  "replace": "has(out, w as usize, active))\n                ||",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-live-hered": {
+  "file": "kernel/src/lib.rs",
+  "find": "|| a(hered).of(v).iter().any(|&w| live[w as usize] != 0)) as u32;",
+  "replace": "|| false) as u32;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-stale-live": {
+  "file": "kernel/src/lib.rs",
+  "find": "|| (flags[v] & 1 == 0 && live[v] == 0));",
+  "replace": "|| false);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-stale-active": {
+  "file": "kernel/src/lib.rs",
+  "find": "let now = has(out, v, active)\n",
+  "replace": "let now = has(out, v, accepted)\n",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-f-acc-quorum": {
+  "file": "kernel/src/lib.rs",
+  "find": "if g.sets.count(ends) >= acc_thr {",
+  "replace": "if g.sets.count(ends) >= 1 {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-f-accept-pol": {
+  "file": "kernel/src/lib.rs",
+  "find": "} else if g.is(v, &S_ACCEPTANCE) {\n                        (acc_thr, acc, &*ends_acc, false)",
+  "replace": "} else if g.is(v, &S_ACCEPTANCE) {\n                        (adm_thr, adm, &*ends, false)",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-f-owner": {
+  "file": "kernel/src/lib.rs",
+  "find": "if g.is(v, &S_SCOPE) || (contract && g.slot(v, 0)? == &H_OWNER) {",
+  "replace": "if g.is(v, &S_SCOPE) {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-f-prov-pol": {
+  "file": "kernel/src/lib.rs",
+  "find": "} else if contract && g.slot(v, 0)? == &H_PROVISIONAL {\n                        let p = g.slot(v, 3)?;\n                        let (t, k) = if p != &H_EMPTY {",
+  "replace": "} else if contract && g.slot(v, 0)? == &H_PROVISIONAL {\n                        let p = g.slot(v, 3)?;\n                        let (t, k) = if p != &H_EMPTY && false {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-f-question": {
+  "file": "kernel/src/lib.rs",
+  "find": "} else if g.is(v, &S_QUESTION) {\n                        let p = g.slot(v, 1)?;\n                        let (t, k) = if p != &H_EMPTY {",
+  "replace": "} else if g.is(v, &S_QUESTION) {\n                        let p = g.slot(v, 1)?;\n                        let (t, k) = if p != &H_EMPTY && false {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk-f-inv-author": {
+  "file": "kernel/src/lib.rs",
+  "find": "let by_author = kind != INV\n                        && author",
+  "replace": "let by_author = author",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk2-hered-origin": {
+  "file": "kernel2/src/lib.rs",
+  "find": "!unconditional(v) && g.c(v).origin == g.c(w).origin;",
+  "replace": "!unconditional(v);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk2-src-acc": {
+  "file": "kernel2/src/lib.rs",
+  "find": "has(out, w as usize, effective) && has(out, w as usize, accepted);",
+  "replace": "has(out, w as usize, effective);",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk2-live-hered": {
+  "file": "kernel2/src/lib.rs",
+  "find": "|| a(hered).of(v).iter().any(|&w| live[w as usize] != 0)) as u32;",
+  "replace": "|| false) as u32;",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk2-f-owner": {
+  "file": "kernel2/src/lib.rs",
+  "find": "if g.is(v, &S_SCOPE) || (contract && g.slot(v, 0)? == &H_OWNER) {",
+  "replace": "if g.is(v, &S_SCOPE) {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk2-f-question": {
+  "file": "kernel2/src/lib.rs",
+  "find": "} else if g.is(v, &S_QUESTION) {\n                        let p = g.slot(v, 1)?;\n                        let (t, k) = if p != &H_EMPTY {",
+  "replace": "} else if g.is(v, &S_QUESTION) {\n                        let p = g.slot(v, 1)?;\n                        let (t, k) = if p != &H_EMPTY && false {",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-walk2-f-inv-author": {
+  "file": "kernel2/src/lib.rs",
+  "find": "let by_author = kind != INV\n                        && author",
+  "replace": "let by_author = author",
+  "kills": [
+   "test_vars1_props.TestVars1Properties.test_kernel_builds_agree_with_the_model_on_changed_inputs"
+  ]
+ },
+ "m-kernel-author-std": {
+  "file": "kernel/src/lib.rs",
+  "find": "            if !new(c) || g.standard(c) {\n                continue;\n            }\n            if g.local(c) {",
+  "replace": "            if !new(c) {\n                continue;\n            }\n            if g.standard(c) {\n                if g.local(c) {\n                    g.endorsers(c, base, at, Some(adm), &mut initial[c * kw..c * kw + kw]);\n                }\n                continue;\n            }\n            if g.local(c) {",
+  "kills": [
+   "test_160_nobody_is_the_author_of_a_standard_schema_under_v1"
+  ]
+ },
+ "m-kernel2-author-std": {
+  "file": "kernel2/src/lib.rs",
+  "find": "            if !new(c) || g.standard(c) {\n                continue;\n            }\n            if g.local(c) {",
+  "replace": "            if !new(c) {\n                continue;\n            }\n            if g.standard(c) {\n                if g.local(c) {\n                    g.endorsers(c, base, at, Some(adm), &mut initial[c * kw..c * kw + kw]);\n                }\n                continue;\n            }\n            if g.local(c) {",
+  "kills": [
+   "test_161_nobody_is_the_author_of_a_standard_schema_under_v2"
+  ]
+ },
+ "m-twin-author-std": {
+  "file": "vars1.py",
+  "find": "            for cid in sorted(new_cids):\n                if cid in STD_SCHEMA_IDS:\n                    continue\n                c = cells[cid]\n                c_orig = cell_origin(c)\n                if c_orig == scope:\n                    # writing a cell",
+  "replace": "            for cid in sorted(new_cids):\n                if cid in STD_SCHEMA_IDS:\n                    initial_endorsers[cid] = signers(cid, s_base_id, adm_pks)\n                    continue\n                c = cells[cid]\n                c_orig = cell_origin(c)\n                if c_orig == scope:\n                    # writing a cell",
+  "kills": [
+   "test_160_nobody_is_the_author_of_a_standard_schema_under_v1"
   ]
  }
 }
