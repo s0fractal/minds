@@ -11378,6 +11378,94 @@ class TestVars1Conformance(unittest.TestCase):
                              ("pol1", policy(1, [*two, b"\x01" + bytes(31)]), "refused"), ("pol1", policy(1, [*two, off_curve]), "refused")):
             self.assertEqual(said(V.check_slot_type, h, typ, atoms, {}), want, (typ, h.hex()[:12]))
 
+    def test_167_every_form_the_gate_forbids_beside_the_one_it_takes(self) -> None:
+        """Each row is one commit after genesis: a cell in a form §1.2, §2 or §3 forbids, refused by the check that names it, or
+        its nearest permitted neighbour, admitted. No case had given the gate these forms before (2026-12-25)."""
+        c0, s0, _ = self._bootstrap_genesis("core")
+        a: dict[bytes, bytes] = {}
+
+        def put(raw):
+            return self._put_atom(a, raw)
+
+        def text(words):
+            return put(V.atom_utf8(words))
+        ax = self._axiom(a, "core/ax", "a fact")
+        d = V.Cell(V.H_SCHEMA["decision"], text("core/d"), text("decided"), slots=(V.H_OWNER, V.H_EMPTY, V.H_EMPTY, V.H_EMPTY))
+
+        def scope(origin, keys, **edges):
+            pol = put(V.atom_pol1(1, self._hv(a, sorted(keys))))
+            return V.Cell(V.H_SCHEMA["scope"], text(f"{origin}/SCOPE"), text(origin), slots=(pol, pol, V.H_LENS_KERNEL),
+                          **{f"h_{k}": self._hv(a, sorted(v)) for k, v in edges.items()},
+                          **({"h_loss": text("rotated")} if edges else {}))
+        far, near = scope("peerB", [self.pk_peer]), scope("peerC", [self.pk_peer])
+        fact = self._axiom(a, "peerB/fact", "theirs")
+        root = put(V.atom_computation_root(V.H_K, put(V.atom_environment([]))))
+        other = put(V.atom_computation_root(V.H_S, put(V.atom_environment([]))))
+        one, zero = put(V.atom_u64(1)), put(V.atom_u64(0))
+        _, _, start = SR.start(root.hex(), V.H_K)
+
+        def checkpoint(name, slot0=root, **kw):
+            return V.Cell(V.H_SCHEMA["checkpoint"], text(name), put(start), slots=(slot0, zero, zero, one, V.H_NORMAL_FORM, zero), **kw)
+        ck = checkpoint("core/ck")
+
+        def verdict(payload, ground=V.H_EMPTY, code=V.H_ATTESTED, **kw):
+            return V.Cell(V.H_SCHEMA["verdict"], text("core/v"), payload, slots=(ground, code, text("me")), **kw)
+
+        def accept(origin, scope_cell):
+            return V.Cell(V.H_SCHEMA["acceptance"], text("core/takes"), fact.id, slots=(text(origin), scope_cell))
+
+        def said(words):
+            return dataclasses.replace(self._axiom(a, "core/ax", "a later fact", supersedes=[ax.id]), h_loss=put(b"UTF8" + words))
+        theirs = [(far, self.sk_peer, far.id), (fact, self.sk_peer, far.id)]
+        third = [(near, self.sk_peer, near.id)]
+        rows = [
+            ("an axiom attested", "attests target must be", [ax, self._axiom(a, "core/w", "w", attests=[ax.id])]),
+            ("a decision attested", None, [d, self._axiom(a, "core/w", "w", attests=[d.id])]),
+            ("a scope relied on", "only be superseded by another scope", [self._axiom(a, "core/w", "w", relies=[s0.id])]),
+            ("a scope rotated", None, [scope("core", [self.pk1, self.pk2], supersedes=[s0.id])]),
+            ("a scope over another origin's", "scope cell of the same origin",
+             [*theirs, scope("core", [self.pk1, self.pk2], supersedes=[s0.id, far.id])]),
+            ("a cell for a schema", "not a valid schema cell", [ax, V.Cell(ax.id, text("core/w"), text("w"))]),
+            ("nothing for a schema", "not a valid schema cell", [V.Cell(V.sha256(b"no schema"), text("core/w"), text("w"))]),
+            ("a slot too many", "arity", [V.Cell(V.H_SCHEMA["axiom"], text("core/w"), text("w"), slots=(zero,))]),
+            ("a slot too few", "arity", [dataclasses.replace(d, slots=d.slots[:3])]),
+            ("a verdict on words", "H_payload must be in cas/cells", [d, verdict(text("words"), h_attests=self._hv(a, [d.id]))]),
+            ("a verdict on a decision", None, [d, verdict(d.id, h_attests=self._hv(a, [d.id]))]),
+            ("no words of loss", "H_loss", [ax, said(b"")]),
+            ("one letter of loss", None, [ax, said(b"x")]),
+            ("the longest loss", None, [ax, said(b"x" * V.MAX_LOSS_BYTES)]),
+            ("a longer loss", "H_loss exceeds", [ax, said(b"x" * (V.MAX_LOSS_BYTES + 1))]),
+            ("another computation's state", "SGS1 computation_id", [checkpoint("core/ck", other)]),
+            ("its own state", None, [ck]),
+            ("a checkpoint over a checkpoint", "never H_supersedes",
+             [ck, checkpoint("core/ck", h_supersedes=self._hv(a, [ck.id]), h_loss=text("older"))]),
+            ("a checkpoint after a checkpoint", None, [ck, checkpoint("core/ck2", h_relies=self._hv(a, [ck.id]))]),
+            ("a ground not relied on", "must include it in H_relies",
+             [d, ck, verdict(d.id, ck.id, V.H_REPLAYED, h_attests=self._hv(a, [d.id]))]),
+            ("a ground relied on", None,
+             [d, ck, verdict(d.id, ck.id, V.H_REPLAYED, h_attests=self._hv(a, [d.id]), h_relies=self._hv(a, [ck.id]))]),
+            ("a fact taken from who has it not", "source_scope does not match", [*theirs, *third, accept("peerC", far.id)]),
+            ("a fact taken as another's, under that one's scope", "source_scope does not match",
+             [*theirs, *third, accept("peerC", near.id)]),
+            ("a fact taken under a fact", "must reference a foreign schema.scope", [*theirs, accept("peerB", fact.id)]),
+            ("a fact taken under another's scope", "origin mismatch", [*theirs, *third, accept("peerB", near.id)]),
+            ("a fact taken", None, [*theirs, accept("peerB", far.id)]),
+        ]
+        genesis = self.repo.ref_commit("core")
+        for name, why, cells in rows:
+            with self.subTest(name):
+                full = [x if isinstance(x, tuple) else (x, self.sk1, s0.id) for x in cells]
+                cand = self.repo.build_candidate_commit("core", dict(a), [c for c, _, _ in full],
+                                                        [V.Seal.sign(sk, c.id, ctx) for c, sk, ctx in full], parent_commit=c0)
+                if why is None:
+                    try:
+                        self.repo.admit_and_advance("core", cand, expected_old=c0)
+                    except V.VarsError as e:
+                        self.fail(f"the permitted form was refused: {e}")
+                    self.repo._git("update-ref", "refs/vars/heads/core", genesis)
+                else:
+                    self._gate_refuses(why, "core", cand, c0)
+
     @staticmethod
     def _answer(fn, *args):
         try:

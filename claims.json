@@ -283,6 +283,56 @@
    ]
   },
   {
+   "id": "cells.edges.targets",
+   "quote": "`attests` targets a contract, decision or question. A scope cell appears only in `supersedes` of a scope cell of the same origin.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-attests",
+    "m-form-scope-edge"
+   ]
+  },
+  {
+   "id": "cells.arity",
+   "quote": "Any other cell's `H_schema` is a schema cell with the same arity.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-schema",
+    "m-form-arity",
+    "m-form-arity-more"
+   ]
+  },
+  {
+   "id": "cells.loss-size",
+   "quote": "id(UTF8, 1..4096 bytes) or H_EMPTY",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-loss-bounds",
+    "m-form-loss-empty",
+    "m-form-loss-one",
+    "m-form-loss-most"
+   ]
+  },
+  {
+   "id": "cells.verdict-ground",
+   "quote": "A verdict with `ckpt_or_witness ≠ H_EMPTY` relies on that cell.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-ground-relied"
+   ]
+  },
+  {
    "id": "seals.layout",
    "quote": "164 bytes: `\"SEAL\" ‖ H_target ‖ H_scope_ctx ‖ actor_pubkey ‖ signature`",
    "status": "tested",
@@ -457,6 +507,29 @@
    ],
    "mutants": [
     "m-projection-payload"
+   ]
+  },
+  {
+   "id": "payloads.checkpoint-chain",
+   "quote": "a checkpoint chains to its parent through `relies`, never `supersedes`.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-ckpt-chain"
+   ]
+  },
+  {
+   "id": "payloads.acceptance",
+   "quote": "acceptance: the foreign cell it admits; `source_scope = origin(target)`, and `foreign_scope_cell` is a self-sealed scope cell of that origin.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+   ],
+   "mutants": [
+    "m-form-taken-from",
+    "m-form-taken-origin"
    ]
   },
   {

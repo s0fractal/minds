@@ -237,7 +237,8 @@
    "section": 1,
    "text": "```\n0..4      \"VAR1\"\n4..7      000000\n7..8      K (arity, 0..64)\n8..40     H_schema       schema cell id (H_META_SCHEMA for a schema cell)\n40..72    H_slot_name    id(UTF8 \"<scope>/<name>\")\n72..104   H_payload\n104..136  H_relies       id(HVEC of cell ids) or H_EMPTY\n136..168  H_attests      \"\n168..200  H_supersedes   \"\n200..232  H_retires      \"\n232..264  H_invalidates  \"\n264..296  H_loss         id(UTF8, 1..4096 bytes) or H_EMPTY\n296..     slots[0..K]\n```",
    "carries": [
-    "cells.layout"
+    "cells.layout",
+    "cells.loss-size"
    ]
   },
   {
@@ -259,7 +260,8 @@
    "text": "2. **Edges.** Every element of the five edge vectors is a cell id, never the cell itself, and never a projection. `supersedes` joins\n   cells of the same schema. `attests` targets a contract, decision or question. A scope cell appears only in\n   `supersedes` of a scope cell of the same origin.",
    "carries": [
     "cells.edges.projection",
-    "cells.edges.supersedes-schema"
+    "cells.edges.supersedes-schema",
+    "cells.edges.targets"
    ]
   },
   {
@@ -276,7 +278,8 @@
    "section": 1,
    "text": "4. **Schemas.** A schema cell has `H_payload = H_EMPTY`, all edges and loss `H_EMPTY`, and `slots` = ids of\n   `UTF8 \"field:type\"` descriptors. Any other cell's `H_schema` is a schema cell with the same arity.",
    "carries": [
-    "cells.schemas"
+    "cells.schemas",
+    "cells.arity"
    ]
   },
   {
@@ -284,7 +287,8 @@
    "section": 1,
    "text": "5. **Dependencies.** A contract or decision with `required_comp ≠ H_EMPTY` relies on a computation cell whose\n   payload is that `computation_id`. A verdict with `ckpt_or_witness ≠ H_EMPTY` relies on that cell.",
    "carries": [
-    "cells.dependencies"
+    "cells.dependencies",
+    "cells.verdict-ground"
    ]
   },
   {
@@ -400,7 +404,9 @@
     "payloads.attested-empty",
     "payloads.witness-kind",
     "payloads.cycle-witness",
-    "payloads.projection"
+    "payloads.projection",
+    "payloads.checkpoint-chain",
+    "payloads.acceptance"
    ]
   },
   {

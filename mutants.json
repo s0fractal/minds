@@ -6247,5 +6247,109 @@
   "kills": [
    "test_166_names_and_typed_slots_at_their_bounds"
   ]
+ },
+ "m-form-attests": {
+  "file": "vars1.py",
+  "find": "                if mname == \"attests\" and target_c.h_schema not in (",
+  "replace": "                if False and target_c.h_schema not in (",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-scope-edge": {
+  "file": "vars1.py",
+  "find": "                if target_c.h_schema == H_SCHEMA[\"scope\"] and not (\n",
+  "replace": "                if False and not (\n",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-schema": {
+  "file": "vars1.py",
+  "find": "            if c.h_schema not in cells or cells[c.h_schema].h_schema != H_META_SCHEMA:",
+  "replace": "            if c.h_schema not in cells:",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-arity": {
+  "file": "vars1.py",
+  "find": "            if len(cells[c.h_schema].slots) != len(c.slots):",
+  "replace": "            if False:",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-arity-more": {
+  "file": "vars1.py",
+  "find": "            if len(cells[c.h_schema].slots) != len(c.slots):",
+  "replace": "            if len(cells[c.h_schema].slots) > len(c.slots):",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-loss-bounds": {
+  "file": "vars1.py",
+  "find": "                if not (1 <= len(loss_raw) - 4 <= MAX_LOSS_BYTES):",
+  "replace": "                if False:",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-loss-one": {
+  "file": "vars1.py",
+  "find": "(1 <= len(loss_raw) - 4 <=",
+  "replace": "(1 < len(loss_raw) - 4 <=",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-loss-most": {
+  "file": "vars1.py",
+  "find": "(1 <= len(loss_raw) - 4 <= MAX_LOSS_BYTES)",
+  "replace": "(1 <= len(loss_raw) - 4 < MAX_LOSS_BYTES)",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-loss-empty": {
+  "file": "vars1.py",
+  "find": "(1 <= len(loss_raw) - 4 <= MAX_LOSS_BYTES)",
+  "replace": "(len(loss_raw) - 4 <= MAX_LOSS_BYTES)",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-ckpt-chain": {
+  "file": "vars1.py",
+  "find": "                if c.h_supersedes != H_EMPTY:\n                    raise VarsError(\"CHECKPOINT must",
+  "replace": "                if False:\n                    raise VarsError(\"CHECKPOINT must",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-ground-relied": {
+  "file": "vars1.py",
+  "find": "                if c.slots[0] != H_EMPTY and c.slots[0] not in relies_ids:",
+  "replace": "                if False:",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-taken-from": {
+  "file": "vars1.py",
+  "find": "                if src_scope != target_origin or src_scope == scope:",
+  "replace": "                if src_scope == scope:",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
+ },
+ "m-form-taken-origin": {
+  "file": "vars1.py",
+  "find": "                if sf_origin != src_scope:",
+  "replace": "                if False:",
+  "kills": [
+   "test_167_every_form_the_gate_forbids_beside_the_one_it_takes"
+  ]
  }
 }
