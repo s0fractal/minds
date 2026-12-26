@@ -442,5 +442,8 @@ def identity_certificate(dag: LineageDAG, node_id: str) -> dict:
         "provenance_edges": [_edge_into(dag, a, b) for a, b in zip(chain, chain[1:])],
         "entity_lineage": entity_lineage(dag, node_id),
     }
-    raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    try:  # unescaped, so that a name or a warrant that is no text is refused as a value is
+        raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    except ValueError as exc:
+        raise IdentityError("UNSUPPORTED_VALUE", str(exc)) from exc
     return {"digest": hashlib.sha256(raw).hexdigest(), "certificate": body}

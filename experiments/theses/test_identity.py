@@ -194,6 +194,15 @@ class TestIdentity(unittest.TestCase):
             except ValueError:
                 got.append("bare ValueError")
         self.assertEqual(got, ["UNSUPPORTED_VALUE"] * 4)
+        refused = []
+        for name, atp in ((halves, 0), ("n", 10 ** 5000)):
+            d = ID.LineageDAG()
+            d.genesis(name, atp=atp)
+            try:
+                refused.append(ID.identity_certificate(d, name)["digest"])
+            except ValueError as exc:
+                refused.append(getattr(exc, "code", "bare ValueError"))
+        self.assertEqual(refused, ["UNSUPPORTED_VALUE"] * 2)
         self.assertEqual((whole in ID.TypedSet([whole]), halves in ID.TypedSet([whole])), (True, False))
 
     def test_id13_a_certificate_says_what_is_left_and_what_authorized_the_line(self):
@@ -222,6 +231,7 @@ class TestIdentity(unittest.TestCase):
         orig = src_path.read_text(encoding="utf-8")
         mutants = [
             ("ID-M13-text", '        v.encode("utf-8")  #', "        pass  #", "test_id12_text_that_is_no_text_is_refused"),
+            ("ID-M16-names", ', ensure_ascii=False).encode("utf-8")', ').encode("utf-8")', "test_id12_text_that_is_no_text_is_refused"),
             ("ID-M14-left", '"atp_left": dag.available_atp(node_id),', '"atp_left": n.atp,', "test_id13_a_certificate_says_what_is_left_and_what_authorized_the_line"),
             ("ID-M15-edges", "    return [e.kind, e.enabled_warrant, e.continuation_warrant]", "    return [e.kind]",
              "test_id13_a_certificate_says_what_is_left_and_what_authorized_the_line"),
