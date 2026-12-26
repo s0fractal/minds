@@ -16,10 +16,19 @@ import json
 from typing import NamedTuple
 
 
+def _text(v: str, code: str) -> str:
+    """`v`, refused where it holds half a surrogate pair: that is no text, and escaped two halves read as the one character they spell."""
+    try:
+        v.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise CompatibilityError(code, str(exc)) from exc
+    return v
+
+
 def _require_str(v, code: str, name: str) -> str:
     if type(v) is not str or not v or v != v.strip():
         raise CompatibilityError(code, f"{name} must be a non-empty trimmed string")
-    return v
+    return _text(v, code)
 
 
 def _freeze_and_tag(v, _depth: int = 0):
@@ -34,7 +43,7 @@ def _freeze_and_tag(v, _depth: int = 0):
     if t is int:
         return v, ["int", v]
     if t is str:
-        return v, ["str", v]
+        return _text(v, "UNSUPPORTED_VALUE"), ["str", v]
     if t is tuple:
         pairs = [_freeze_and_tag(x, _depth + 1) for x in v]
         return tuple(p[0] for p in pairs), ["tuple", [p[1] for p in pairs]]

@@ -9,7 +9,8 @@ Executable Python counterpart of `Vars1.Trajectory`, providing:
      replaying an existing `act_id` is idempotent, conflicting `act_id`s fail closed), and
      error-driven revision (`refute()` strictly lowers or preserves mass).
   3. `trajectory_mass_certificate`: emits a deterministic, content-addressed SHA-256
-     `vars1-trajectory-mass@1` certificate verifiable offline by `warrant.witness`.
+     `vars1-trajectory-mass@2` certificate that carries the run it speaks of, so that a reader who has the
+     three functions can go through it again. (`@1` named a flag and a length: any two runs of one length shared it.)
 """
 import hashlib
 import json
@@ -50,6 +51,20 @@ def _snapshot(v, _depth: int = 0):
     if t is dict:
         return {_snapshot(k, _depth + 1): _snapshot(val, _depth + 1) for k, val in v.items()}
     raise TrajectoryError("UNSUPPORTED_STATE", f"unsupported state/input type: {t.__name__}")
+
+
+def _tagged(v):
+    """`v`, a snapshot, as JSON that no other value shares: `True` is not `1`, nor a list a tuple."""
+    t = type(v)
+    if v is None or t is bool or t is int or t is str:
+        return [t.__name__, v]
+    if t is float or t is bytes:
+        return [t.__name__, v.hex()]
+    if t is dict:
+        items = [[_tagged(k), _tagged(x)] for k, x in v.items()]
+    else:
+        items = [_tagged(x) for x in v]
+    return [t.__name__, items if t in (list, tuple) else sorted(items, key=json.dumps)]
 
 
 def _snapshot_step(s: "TrajectoryStep") -> "TrajectoryStep":
@@ -238,11 +253,12 @@ def trajectory_mass_certificate(
     horizon: int,
     label: str = "unnamed",
 ) -> dict:
-    """Emit a deterministic, content-addressed SHA-256 `vars1-trajectory-mass@1` certificate."""
+    """Emit a deterministic, content-addressed SHA-256 `vars1-trajectory-mass@2` certificate."""
     _require_non_empty_str(label, "BAD_LABEL", "label")
     if not (_is_int(horizon) and horizon >= 0):
         raise TrajectoryError("BAD_HORIZON", "horizon must be a non-negative integer")
     safe = trajectory.is_safe()
+    steps = [[_tagged(s.action), _tagged(s.env_move), _tagged(s.next_state)] for s in trajectory.steps]
     verified_acts = []
     non_counting = []
     refuted_ids = []
@@ -261,10 +277,12 @@ def trajectory_mass_certificate(
             })
     vmass = ledger.mass(horizon)
     body = {
-        "schema": "vars1-trajectory-mass@1",
+        "schema": "vars1-trajectory-mass@2",
         "label": label,
         "trajectory_safe": safe,
-        "step_count": len(trajectory.steps),
+        "step_count": len(steps),
+        "initial_state": _tagged(trajectory.initial_state),
+        "steps": steps,
         "horizon": horizon,
         "verified_mass": vmass,
         "total_weight": ledger.total_weight(),
@@ -272,5 +290,8 @@ def trajectory_mass_certificate(
         "refuted_ids": sorted(refuted_ids),
         "non_counting_acts": non_counting,
     }
-    raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    try:  # unescaped: half a surrogate pair is no text, and escaped two halves read as the one character they spell
+        raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise TrajectoryError("UNSUPPORTED_STATE", str(exc)) from exc
     return {"digest": hashlib.sha256(raw).hexdigest(), "certificate": body}

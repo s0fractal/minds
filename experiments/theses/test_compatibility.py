@@ -110,11 +110,25 @@ class TestCompatibility(unittest.TestCase):
             led.register_entity("b", viable_alone=1)
         self.assertEqual(c2.exception.code, "BAD_ENTITY_FLAGS")
 
+    def test_cm07_half_a_character_is_no_text(self):
+        """CM07: two halves of a surrogate pair are not the character they spell, in a name or in a witness."""
+        led = CM.CompatibilityLedger(lambda *_: True)
+        led.register_entity("a")
+        got = []
+        for act in (lambda: led.register_entity("\ud83d\ude00"), lambda: led.file_refusal("a", "c", "x", witness_payload=("\ud83d\ude00",)),
+                    lambda: led.is_refuted("c", "\ud83d")):
+            try:
+                got.append(repr(act()))
+            except CM.CompatibilityError as e:
+                got.append(e.code)
+        self.assertEqual(got, ["BAD_ENTITY_ID", "UNSUPPORTED_VALUE", "BAD_CONTEXT_ID"])
+
     def test_cm06_mutants_all_killed_on_assertion(self):
-        """CM06: 6 surgical mutants of compatibility.py all fail on assertion (zero crashes, zero survivors)."""
+        """CM06: 7 surgical mutants of compatibility.py all fail on assertion (zero crashes, zero survivors)."""
         src_path = Path(__file__).resolve().parent / "compatibility.py"
         orig = src_path.read_text(encoding="utf-8")
         mutants = [
+            ("CM-M0-text", '        v.encode("utf-8")\n', "        pass\n", "test_cm07_half_a_character_is_no_text"),
             ("CM-M1-witness-gate", "        if not bool(self._witness_fn(claim_id, context_id, frozen_payload)):",
              "        if False:", "test_cm02_unwitnessed_refusal_fails_closed"),
             ("CM-M2-capture-gate", "        if not (ea.viable_alone and eb.viable_alone):",

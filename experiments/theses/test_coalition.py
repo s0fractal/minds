@@ -184,6 +184,20 @@ class TestCoalition(unittest.TestCase):
         self.assertNotEqual(c1.get("digest"), c3.get("digest"))
         self.assertTrue(c1.get("certificate", {}).get("policy_verified"))
 
+    def test_cv12_certificate_names_the_game_it_speaks_of(self):
+        """CV12: two games with one answer, or one game under another rule for dead moves, share no certificate."""
+        def game(states=("s",), act="stay", env="env", to="s"):
+            return CO.make_game(states, {s: [act] for s in states}, {s: [env] for s in states}, {(s, act, env): [to] for s in states})
+        two = ("s", "t")
+        certs = [CO.viability_certificate(g, {"s", "t"} & g.states, require_live=live)["digest"] for g, live in (
+            (game(), True), (game(), False), (game(env="other"), True), (game(act="go"), True), (game(two), True), (game(two, to="t"), True))]
+        self.assertEqual(len(set(certs)), len(certs))
+        try:
+            said = CO.viability_certificate(game(env="\ud83d\ude00"), {"s"})
+        except ValueError:
+            said = "refused"
+        self.assertEqual(said, "refused")
+
     def test_cv10_make_game_rejects_malformed_inputs(self):
         """CV10: make_game fails closed on empty states or transitions leaving state space."""
         with self.assertRaises(ValueError):
@@ -192,7 +206,7 @@ class TestCoalition(unittest.TestCase):
             CO.make_game(["a"], {"a": ["go"]}, {"a": ["e"]}, {("a", "go", "e"): ["ghost"]})
 
     def test_cv11_mutants_all_killed_on_assertion(self):
-        """CV11: Surgical mutants of coalition.py (8 guards) all fail on assertion (not crash)."""
+        """CV11: Surgical mutants of coalition.py (11 guards) all fail on assertion (not crash)."""
         src_path = Path(__file__).resolve().parent / "coalition.py"
         orig = src_path.read_text(encoding="utf-8")
         mutants = [
@@ -215,6 +229,9 @@ class TestCoalition(unittest.TestCase):
             ("CV-M8-lost-dyn-ctrl", "    lost_dyn_ctrl = _sorted(s for s in dom if s in cv1 and phi[s] not in cv2)",
              "    lost_dyn_ctrl = []",
              "test_cv06_f5_static_preserving_translation_catches_dynamic_loss"),
+            ("CV-M9-game", '"env_ok": game.env_ok, "step": game.step}', "}", "test_cv12_certificate_names_the_game_it_speaks_of"),
+            ("CV-M10-live-rule", '        "require_live": require_live,\n', "", "test_cv12_certificate_names_the_game_it_speaks_of"),
+            ("CV-M11-text", ", ensure_ascii=False", "", "test_cv12_certificate_names_the_game_it_speaks_of"),
         ]
         for mid, find, repl, test_name in mutants:
             self.assertEqual(orig.count(find), 1, f"{mid}: find must match uniquely")
