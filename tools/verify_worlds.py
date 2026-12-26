@@ -10,6 +10,7 @@ hash and seal real. KINDS names what a seed can be asked for:
     input         parse_kernel_input of an input with one number moved to, or beside, its bound
     frame         verify_frame_attestation of a frame of a small store, with its reverse index
     fraud         judge_portable of a leaf that lies, or does not, about one git object
+    damaged       one of these bundles with a member at any depth dropped, replaced, doubled, cut or turned around
 
     .venv/bin/python tools/verify_worlds.py compare FIRST COUNT   # ask both verifiers; any difference is a defect
 
@@ -17,6 +18,7 @@ hash and seal real. KINDS names what a seed can be asked for:
 otherwise and no other vector does. tools/verify_vectors.py export puts them into verify/vectors.json."""
 from __future__ import annotations
 
+import copy
 import functools
 import hashlib
 import json
@@ -587,11 +589,50 @@ def fraud(seed) -> list:
     return [("judge_portable", (b,), [])]
 
 
-KINDS = {"attestation": attestation, "history": history, "input": moved, "frame": frame, "fraud": fraud}
+def places(x, at=()):
+    """The path of every member at any depth of a JSON value."""
+    for k in x if isinstance(x, dict) else range(len(x)) if isinstance(x, list) else ():
+        yield (*at, k)
+        yield from places(x[k], (*at, k))
+
+
+ODD_MEMBERS = [None, 0, 1, -1, True, False, "", "zz", "0" * 40, "0" * 39, "00" * 32, "00" * 31, "A" * 64, "ff" * 32, " " + "00" * 32, "00" * 32 + "\n", "\u0663",
+               "\ud83d", [], {}, [1], [[]], [None], {"": 0}, 1.5, 1e300, 2**53, 2**64 + 1]
+
+
+def damaged(seed) -> list:
+    """The worlds above spoil what each names; here nobody chose the place."""
+    r = random.Random(f"damaged {seed}")
+    made = {k: f for k, f in KINDS.items() if k not in ("input", "damaged")}
+    out = []
+    for fn, bundles, arg in made[r.choice(sorted(made))](r.randrange(2000)):
+        bundles = copy.deepcopy(list(bundles))
+        doc = r.choice(bundles)
+        for _ in range(r.choice((1, 1, 1, 2))):
+            *above, k = r.choice(list(places(doc)))
+            at = functools.reduce(lambda x, step: x[step], above, doc)
+            how, v = r.choice(("drop", "odd", "odd", "odd", "twice", "cut", "case", "turn")), at[k]
+            if how == "drop":
+                del at[k]
+            elif how == "twice" and isinstance(at, list):
+                at.append(copy.deepcopy(v))
+            elif how == "cut" and isinstance(v, (str, list)):
+                at[k] = v[:-1]
+            elif how == "case" and isinstance(v, str):
+                at[k] = v.upper()
+            elif how == "turn" and isinstance(v, list):
+                at[k] = v[::-1]
+            else:
+                at[k] = r.choice(ODD_MEMBERS)
+        out.append((fn, tuple(bundles), arg))
+    return out
+
+
+KINDS = {"attestation": attestation, "history": history, "input": moved, "frame": frame, "fraud": fraud, "damaged": damaged}
 
 
 def repaired() -> list:
-    """What random worlds showed on 2026-12-23, a case of its own for each: [(name, function, bundles)]. Before the repair the two files
+    """What random worlds showed on 2026-12-23 and since, a case of its own for each: [(name, function, bundles)]. Before the repair the two files
     answered it differently, or the Python file crashed on it. (A fifth difference, of rosters that contradict each
     other, is the world `history 399` of SEEDS.)"""
     def lies(b) -> bool:
@@ -613,6 +654,8 @@ def repaired() -> list:
         spoiled(f"a leaf that is {name}", lambda b: b["fraud"].update(leaf=leaf))
     for name, proofs in (("text", "x"), ("a list of numbers", [1]), ("an object", {})):
         spoiled(f"proofs that are {name}", lambda b: b["fraud"].update(proofs=proofs))
+
+    spoiled("a leaf without its index", lambda b: b["fraud"]["leaf"].pop("index"))     # 2026-12-27: JavaScript judged it, Python refused it
 
     # a frame that lacks every cell its decision's judges are: the refusal names the smallest id. The payload names a
     # smaller one than attests does, so an order of finding is not the order of ids
@@ -669,7 +712,7 @@ def ask(rec) -> dict:
         raise SystemExit(r.stderr[-2000:])
     got = json.loads(r.stdout)
     turned = {"extends": "behind", "behind": "extends"}      # which of two histories is named first changes nothing else
-    told = [(v["source"], json.loads(v["answer"]["result"])) for v in rec.vectors if v.get("function") == "compare_projections" and "result" in v["answer"]]
+    told = [(v["source"], json.loads(v["answer"]["result"])) for v in rec.vectors if v["source"].startswith("worlds: history ") and "result" in v["answer"]]     # of `damaged`, each order is spoiled by itself
     odd = [x[0] for x, y in zip(told[::2], told[1::2]) if (x[1]["relation"], x[1]["first_difference"], x[1]["equivocation"])
            != (turned.get(y[1]["relation"], y[1]["relation"]), y[1]["first_difference"], y[1]["equivocation"])]
     return dict(got, turned=len(odd), odd=odd[:5])
