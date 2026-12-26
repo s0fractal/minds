@@ -6567,5 +6567,45 @@
   "kills": [
    "test_171_both_readers_refuse_the_same_first_commits"
   ]
+ },
+ "m-overlay-atom-hash": {
+  "file": "tools/minds_chain.py",
+  "find": "    if any(hashlib.sha256(v).digest() != k for k, v in atoms.items()):",
+  "replace": "    if False:",
+  "kills": [
+   "test_19d_a_key_outside_the_roster_answers_as_an_overlay"
+  ]
+ },
+ "m-overlay-one-key": {
+  "file": "tools/minds_chain.py",
+  "find": "    if len(keys) != 1:\n        raise V.VarsError(\"an overlay is one key's: its seals name another number of keys\")\n    (pk,) = keys\n",
+  "replace": "    pk = min(keys)\n",
+  "kills": [
+   "test_19d_a_key_outside_the_roster_answers_as_an_overlay"
+  ]
+ },
+ "m-overlay-name-atom": {
+  "file": "tools/minds_chain.py",
+  "find": "        name = V.parse_utf8(have[v.slots[2]])",
+  "replace": "        name = V.parse_utf8(have.get(v.slots[2], b\"UTF8?\"))",
+  "kills": [
+   "test_19d_a_key_outside_the_roster_answers_as_an_overlay"
+  ]
+ },
+ "m-overlay-rests-on": {
+  "file": "tools/minds_chain.py",
+  "find": "    if relies != ids - {v.id}:",
+  "replace": "    if False:",
+  "kills": [
+   "test_19d_a_key_outside_the_roster_answers_as_an_overlay"
+  ]
+ },
+ "m-overlay-outcome": {
+  "file": "tools/minds_chain.py",
+  "find": "    if outcome is None:\n        raise V.VarsError(\"an overlay verdict is",
+  "replace": "    if False:\n        raise V.VarsError(\"an overlay verdict is",
+  "kills": [
+   "test_19d_a_key_outside_the_roster_answers_as_an_overlay"
+  ]
  }
 }

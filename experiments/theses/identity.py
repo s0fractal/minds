@@ -34,6 +34,7 @@ def _tag_val(v):
     if t is int:
         return ["int", v]
     if t is str:
+        v.encode("utf-8")  # half a surrogate pair is no text: escaped, two halves read as the one character they spell
         return ["str", v]
     if t is tuple:
         return ["tuple", [_tag_val(x) for x in v]]
@@ -67,7 +68,7 @@ class TypedSet:
                 k = _sort_key(x)
                 if k not in mapping:
                     mapping[k] = x
-        except (TypeError, RecursionError) as exc:
+        except (TypeError, ValueError, RecursionError) as exc:
             raise IdentityError("UNSUPPORTED_VALUE", str(exc)) from exc
         self = super().__new__(cls)
         object.__setattr__(self, "_items", tuple(sorted(mapping.items(), key=lambda kv: kv[0])))
@@ -92,7 +93,7 @@ class TypedSet:
     def __contains__(self, item):
         try:
             return _sort_key(item) in self._keys
-        except (TypeError, RecursionError):
+        except (TypeError, ValueError, RecursionError):
             return False
 
     def __eq__(self, other):
@@ -415,22 +416,34 @@ def entity_lineage(dag: LineageDAG, node_id: str) -> list[str]:
     return chain
 
 
+def _edge_into(dag: LineageDAG, src: str, dst: str) -> list:
+    """`[kind, enabled_warrant, continuation_warrant]` of the edge from `src` to its child `dst`."""
+    e = next(e for e in dag._out_enabled[src] if e.dst == dst)
+    return [e.kind, e.enabled_warrant, e.continuation_warrant]
+
+
 def identity_certificate(dag: LineageDAG, node_id: str) -> dict:
     """Emit a deterministic, content-addressed SHA-256 identity & provenance certificate for `node_id`."""
     nodes = dag.nodes
     if node_id not in nodes:
         raise IdentityError("UNKNOWN_NODE", f"unknown node {node_id!r}")
     n = nodes[node_id]
+    chain = provenance_chain(dag, node_id)
     body = {
-        "schema": "vars1-identity-lineage@1",
+        "schema": "vars1-identity-lineage@2",
         "node_id": n.node_id,
         "entity_root": n.entity_root,
         "birth_kind": n.birth_kind,
         "invariants": [_tag_val(x) for x in sorted(n.invariants, key=_sort_key)],
         "relations": [_tag_val(x) for x in sorted(n.relations, key=_sort_key)],
-        "atp": n.atp,
-        "provenance_chain": provenance_chain(dag, node_id),
+        "atp": n.atp,  # what it was born with
+        "atp_left": dag.available_atp(node_id),  # what it holds now: over a lineage these never sum to more than its genesis had
+        "provenance_chain": chain,
+        "provenance_edges": [_edge_into(dag, a, b) for a, b in zip(chain, chain[1:])],
         "entity_lineage": entity_lineage(dag, node_id),
     }
-    raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    try:  # unescaped, so that a name or a warrant that is no text is refused as a value is
+        raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    except ValueError as exc:
+        raise IdentityError("UNSUPPORTED_VALUE", str(exc)) from exc
     return {"digest": hashlib.sha256(raw).hexdigest(), "certificate": body}
