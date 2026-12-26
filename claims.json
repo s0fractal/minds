@@ -3896,7 +3896,12 @@
     "m-overlay-scope",
     "m-overlay-agrees",
     "m-outside-roster",
-    "m-outside-chain"
+    "m-outside-chain",
+    "m-overlay-atom-hash",
+    "m-overlay-name-atom",
+    "m-overlay-one-key",
+    "m-overlay-outcome",
+    "m-overlay-rests-on"
    ]
   },
   {

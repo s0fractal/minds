@@ -2004,6 +2004,21 @@ class TestVars1Conformance(unittest.TestCase):
             mc.overlay(self.repo_path, dict(doc, decision=r1["projection"].hex()))
         with self.assertRaisesRegex(V.VarsError, "not a minds.overlay@1"):
             mc.overlay(self.repo_path, dict(doc, format="minds.cells@1"))
+        # documents its key did sign, each saying one thing an overlay may not
+        cells = [V.Cell.decode(bytes.fromhex(x)) for x in doc["cells"]]
+        scope, v = V.Seal.decode(bytes.fromhex(doc["seals"][0])).h_scope_ctx, cells[-1]
+
+        def signed(cs, atoms=doc["atoms"], keys=(out,)):
+            seals = [V.Seal.sign(keys[i % len(keys)], c.id, scope).encode().hex() for i, c in enumerate(cs)]
+            return dict(doc, atoms=atoms, cells=[c.encode().hex() for c in cs], seals=seals)
+        self.assertEqual(mc.overlay(self.repo_path, signed(cells)), got, "signed again as it was, it reads the same")
+        for say, odd in (("not its hash", signed(cells, dict(doc["atoms"], **{"ab" * 32: "00"}))),
+                         ("one key's", signed(cells, keys=(out, b"\x0a" * 32))),
+                         ("missing or malformed", signed([*cells[:-1], dataclasses.replace(v, slots=(*v.slots[:2], b"\xee" * 32))])),
+                         ("exactly the overlay's other cells", signed([v])),
+                         ("ATTESTED or INVALID", signed([*cells[:-1], dataclasses.replace(v, slots=(v.slots[0], V.H_EMPTY, v.slots[2]))]))):
+            with self.assertRaisesRegex(V.VarsError, say):
+                mc.overlay(self.repo_path, odd)
         mc.join(self.repo_path, sk, V.ed25519_pubkey(out), "stranger")   # once a member, its answer belongs on the chain
         with self.assertRaisesRegex(V.VarsError, "on the roster"):
             mc.overlay(self.repo_path, doc)
