@@ -181,11 +181,50 @@ class TestIdentity(unittest.TestCase):
             nested._items = ()
         self.assertEqual(ID.identity_certificate(d_ok, "p")["digest"], before_dig)
 
+    def test_id12_text_that_is_no_text_is_refused(self):
+        """ID12: half a surrogate pair, or an int too long to write out, is refused: escaped, a pair of halves was one member with the character it spells."""
+        whole, halves = "\U0001F600", "\ud83d\ude00"
+        got = []
+        for bad in (halves, "\ud83d", (halves,), 10 ** 5000):
+            try:
+                ID.TypedSet([whole, bad])
+                got.append("admitted")
+            except ID.IdentityError as exc:
+                got.append(exc.code)
+            except ValueError:
+                got.append("bare ValueError")
+        self.assertEqual(got, ["UNSUPPORTED_VALUE"] * 4)
+        self.assertEqual((whole in ID.TypedSet([whole]), halves in ID.TypedSet([whole])), (True, False))
+
+    def test_id13_a_certificate_says_what_is_left_and_what_authorized_the_line(self):
+        """ID13: after a fork gave it all away a node's certificate says 0 left; other warrants, or a fork and a step the other way round, give another digest."""
+        def line(kinds, enabled="w:e", cont="w:c"):
+            d, at = ID.LineageDAG(), "n0"
+            d.genesis("n0", atp=100)
+            for i, kind in enumerate(kinds, 1):
+                if kind == "step":
+                    d.continue_step(at, f"n{i}", enabled_warrant=enabled, continuation_warrant=cont)
+                else:
+                    d.fork(at, f"n{i}", enabled_warrant=enabled, child_atp=100)
+                at = f"n{i}"
+            return d
+        forked = line(["fork"])
+        left = [ID.identity_certificate(forked, n)["certificate"].get("atp_left") for n in ("n0", "n1")]
+        self.assertEqual(left, [0, 100])
+        digests = [ID.identity_certificate(d, "n3")["digest"] for d in (
+            line(["fork", "step", "step"]), line(["step", "fork", "step"]), line(["fork", "step", "step"], enabled="w:other"),
+            line(["fork", "step", "step"], cont="w:other"))]
+        self.assertEqual(len(set(digests)), 4)
+
     def test_id11_mutants_all_killed_on_assertion(self):
         """ID11: 12 surgical mutants of identity.py all fail on assertion (zero crashes, zero survivors)."""
         src_path = Path(__file__).resolve().parent / "identity.py"
         orig = src_path.read_text(encoding="utf-8")
         mutants = [
+            ("ID-M13-text", '        v.encode("utf-8")  #', "        pass  #", "test_id12_text_that_is_no_text_is_refused"),
+            ("ID-M14-left", '"atp_left": dag.available_atp(node_id),', '"atp_left": n.atp,', "test_id13_a_certificate_says_what_is_left_and_what_authorized_the_line"),
+            ("ID-M15-edges", "    return [e.kind, e.enabled_warrant, e.continuation_warrant]", "    return [e.kind]",
+             "test_id13_a_certificate_says_what_is_left_and_what_authorized_the_line"),
             ("ID-M1-split-brain", "        if parent_id in self._out_cont:", "        if False:",
              "test_id03_split_brain_continuation_refused"),
             ("ID-M2-fork-cont", "        if continuation_warrant is not None:", "        if False:",
