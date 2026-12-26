@@ -34,6 +34,8 @@ def _snapshot(v, _depth: int = 0):
     if _depth > 64:
         raise TrajectoryError("UNSUPPORTED_STATE", "state nesting exceeds maximum depth 64")
     t = type(v)
+    if t is int and v.bit_length() > 4096:                 # past what Python writes in decimal
+        raise TrajectoryError("UNSUPPORTED_STATE", "an integer of more than 4096 bits")
     if v is None or t is bool or t is int or t is str or t is bytes:
         return v
     if t is float:
@@ -113,7 +115,7 @@ class SafeTrajectory:
 
     def __init__(self, initial_state, *, inv_fn, safe_act_fn, step_fn):
         init_snap = _snapshot(initial_state)
-        if not bool(inv_fn(_snapshot(init_snap))):
+        if inv_fn(_snapshot(init_snap)) is not True:
             raise TrajectoryError("BASE_INVARIANT_VIOLATED", f"initial state {initial_state!r} fails inv_fn")
         self._inv_fn = inv_fn
         self._safe_act_fn = safe_act_fn
@@ -138,13 +140,13 @@ class SafeTrajectory:
         """Advance one step under `(action, env_move)`, failing closed on guard or invariant violation."""
         act_snap = _snapshot(action)
         env_snap = _snapshot(env_move)
-        if not bool(self._safe_act_fn(_snapshot(self._current), _snapshot(act_snap))):
+        if self._safe_act_fn(_snapshot(self._current), _snapshot(act_snap)) is not True:
             raise TrajectoryError(
                 "UNSAFE_ACTION",
                 f"action {action!r} refused by safe_act_fn at state {self._current!r}",
             )
         next_state = _snapshot(self._step_fn(_snapshot(self._current), _snapshot(act_snap), _snapshot(env_snap)))
-        if not bool(self._inv_fn(_snapshot(next_state))):
+        if self._inv_fn(_snapshot(next_state)) is not True:
             raise TrajectoryError(
                 "STEP_INVARIANT_VIOLATED",
                 f"transition ({self._current!r}, {action!r}, {env_move!r}) -> {next_state!r} violates inv_fn",
@@ -162,18 +164,18 @@ class SafeTrajectory:
 
     def is_safe(self) -> bool:
         """Independently re-verify base invariant, every guarded transition, and every reached state."""
-        if not bool(self._inv_fn(_snapshot(self._initial))):
+        if self._inv_fn(_snapshot(self._initial)) is not True:
             return False
         cur = _snapshot(self._initial)
         for st in self._steps:
             if st.prev_state != cur:
                 return False
-            if not bool(self._safe_act_fn(_snapshot(cur), _snapshot(st.action))):
+            if self._safe_act_fn(_snapshot(cur), _snapshot(st.action)) is not True:
                 return False
             recomputed = self._step_fn(_snapshot(cur), _snapshot(st.action), _snapshot(st.env_move))
             if recomputed != st.next_state:
                 return False
-            if not bool(self._inv_fn(_snapshot(st.next_state))):
+            if self._inv_fn(_snapshot(st.next_state)) is not True:
                 return False
             cur = _snapshot(st.next_state)
         return cur == self._current

@@ -181,6 +181,22 @@ class TestTrajectory(unittest.TestCase):
             TR.SafeTrajectory({"box": box}, inv_fn=lambda _s: True, safe_act_fn=lambda _s, _a: True, step_fn=lambda s, _a, _e: s)
         self.assertEqual(ctx_fn.exception.code, "UNSUPPORTED_STATE")
 
+    def test_tr11_a_verdict_is_a_bool_and_a_number_can_be_written(self):
+        """TR11: `(False, why)` is no yes, from any of the guards; a number too long to write is no state."""
+        no, yes = (lambda *_: (False, "why")), (lambda *_: True)
+        def said(inv, act, start=0):
+            try:
+                t = TR.SafeTrajectory(start, inv_fn=inv, safe_act_fn=act, step_fn=lambda s, _a, e: s + e)
+                t.advance("go", 1)
+                return TR.trajectory_mass_certificate(t, TR.SemanticMassLedger(), horizon=0)["certificate"]["trajectory_safe"]
+            except ValueError as e:
+                return getattr(e, "code", "a bare ValueError")
+        self.assertIs(said(yes, yes), True)
+        self.assertEqual(said(no, yes), "BASE_INVARIANT_VIOLATED")
+        self.assertEqual(said(yes, no), "UNSAFE_ACTION")
+        self.assertEqual(said(lambda s: s == 0 or (False, "why"), yes), "STEP_INVARIANT_VIOLATED")
+        self.assertEqual(said(yes, yes, 10**5000), "UNSUPPORTED_STATE")
+
     def test_tr10_certificate_names_the_run_it_speaks_of(self):
         """TR10: two runs of one length share no certificate, and a reader goes through the run again from it alone."""
         def run(start, *steps):
@@ -210,15 +226,15 @@ class TestTrajectory(unittest.TestCase):
             self.assertEqual(said, "UNSUPPORTED_STATE")
 
     def test_tr09_mutants_all_killed_on_assertion(self):
-        """TR09: 17 surgical mutants of trajectory.py all fail on assertion (zero crashes, zero survivors)."""
+        """TR09: 19 surgical mutants of trajectory.py all fail on assertion (zero crashes, zero survivors)."""
         src_path = Path(__file__).resolve().parent / "trajectory.py"
         orig = src_path.read_text(encoding="utf-8")
         mutants = [
-            ("TR-M1-base-inv", "        if not bool(inv_fn(_snapshot(init_snap))):", "        if False:",
+            ("TR-M1-base-inv", "        if inv_fn(_snapshot(init_snap)) is not True:", "        if False:",
              "test_tr01_base_invariant_and_safe_trajectory_induction"),
-            ("TR-M2-safe-act", "        if not bool(self._safe_act_fn(_snapshot(self._current), _snapshot(act_snap))):", "        if False:",
+            ("TR-M2-safe-act", "        if self._safe_act_fn(_snapshot(self._current), _snapshot(act_snap)) is not True:", "        if False:",
              "test_tr02_unsafe_action_and_step_invariant_violation_refused"),
-            ("TR-M3-step-inv", "        if not bool(self._inv_fn(_snapshot(next_state))):", "        if False:",
+            ("TR-M3-step-inv", "        if self._inv_fn(_snapshot(next_state)) is not True:", "        if False:",
              "test_tr02_unsafe_action_and_step_invariant_violation_refused"),
             ("TR-M4-horizon-cmp", '            if act.origin == "verified" and not act.refuted and act.step_idx <= horizon:\n                total += act.weight',
              '            if act.origin == "verified" and not act.refuted:\n                total += act.weight',
@@ -248,6 +264,9 @@ class TestTrajectory(unittest.TestCase):
              '    raise TrajectoryError("UNSUPPORTED_STATE", f"unsupported state/input type: {t.__name__}")',
              "    return v",
              "test_tr08_mutable_state_isolation_and_failure_atomicity"),
+            ("TR-M18-verdict", "_snapshot(act_snap)) is not True:", "_snapshot(act_snap)) in (False, 0):",
+             "test_tr11_a_verdict_is_a_bool_and_a_number_can_be_written"),
+            ("TR-M19-long", "v.bit_length() > 4096", "v.bit_length() > 40960", "test_tr11_a_verdict_is_a_bool_and_a_number_can_be_written"),
             ("TR-M13-steps", '        "steps": steps,\n', "        \"steps\": [],\n", "test_tr10_certificate_names_the_run_it_speaks_of"),
             ("TR-M14-initial", '        "initial_state": _tagged(trajectory.initial_state),\n', "        \"initial_state\": [\"int\", 0],\n",
              "test_tr10_certificate_names_the_run_it_speaks_of"),
