@@ -11361,7 +11361,8 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(json.loads(said), [0] + [2] * (len(files) - 1))
 
     def test_166_names_and_typed_slots_at_their_bounds(self) -> None:
-        """A slot name of 128 characters is one and of 129 is none, a segment may not end in a dot; a u64 or root slot holds
+        """A slot name of 128 characters is one and of 129 is none, a segment may not end in a dot,
+        nor a name in a line break (a pattern's `$` lets one through); a u64 or root slot holds
         such an atom, and a policy slot a policy whose keys are held, strong, on the curve and enough for its threshold."""
         def said(fn, *args):
             try:
@@ -11372,7 +11373,8 @@ class TestVars1Conformance(unittest.TestCase):
                 return repr(e)
         long = "core/" + "a" * 63 + "/" + "b" * 59
         for name, want in (("core/a", None), (long, None), (long + "b", "refused"), ("core/a.", "refused"), ("core/a./b", "refused"),
-                           ("core", "refused"), ("", "refused"), ("core/a b", "refused"), ("core/a.b", None), ("core/a..b", "refused")):
+                           ("core", "refused"), ("", "refused"), ("core/a b", "refused"), ("core/a.b", None), ("core/a..b", "refused"),
+                           ("core/a\n", "refused"), ("core/a.lock\n", "refused"), ("core/a.\n", "refused"), ("core\n/a", "refused")):
             self.assertEqual(said(V.validate_slot_name, name), want, name)
         atoms: dict[bytes, bytes] = {}
 

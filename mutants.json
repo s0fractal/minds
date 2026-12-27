@@ -6194,8 +6194,16 @@
  },
  "m-name-shape": {
   "file": "vars1.py",
-  "find": " or not SLOT_NAME_RE.match(slot_str):",
+  "find": " or not SLOT_NAME_RE.fullmatch(slot_str):",
   "replace": ":",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-name-whole": {
+  "file": "vars1.py",
+  "find": "SLOT_NAME_RE.fullmatch(slot_str)",
+  "replace": "re.match(f\"(?:{SLOT_NAME_RE.pattern})$\", slot_str)",
   "kills": [
    "test_166_names_and_typed_slots_at_their_bounds"
   ]

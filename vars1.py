@@ -53,13 +53,13 @@ from minds_verify import (  # noqa: E402
 # §1 Intrinsic Constants & Hash Helpers
 # ---------------------------------------------------------------------------
 SLOT_NAME_RE = re.compile(
-    r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}(/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63})*$"
+    r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}(/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63})*"
 )
 
 
 def validate_slot_name(slot_str: str) -> None:
     """Validate `<scope>/<name>`: no `..`, no `.lock`, no leading/trailing `.` or `/`."""
-    if not (1 <= len(slot_str) <= 128) or not SLOT_NAME_RE.match(slot_str):
+    if not (1 <= len(slot_str) <= 128) or not SLOT_NAME_RE.fullmatch(slot_str):
         raise VarsError(f"invalid slot name syntax: {slot_str!r}")
     for seg in slot_str.split("/"):
         if ".." in seg or seg.endswith(".lock") or seg.endswith("."):
