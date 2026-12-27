@@ -1673,8 +1673,9 @@ export async function judgePortable(bundle) {
     }
   }
   let refuted = false;
+  const index = getItem(lf, "index");
   const path = pyIter(getItem(lf, "path")).map((p) => hex32Bytes(p, "fraud leaf path"));
-  if (await verifyRevindexPath(rootBytes, size, lf.index, await revindexLeafHash(keyBytes, entryBytes), path)) {
+  if (await verifyRevindexPath(rootBytes, size, index, await revindexLeafHash(keyBytes, entryBytes), path)) {
     try {
       const shown = new Map();
       for (const p of proofs) {

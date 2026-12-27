@@ -65,9 +65,9 @@
   }
  ],
  "verifier": {
-  "main": "eb6788c83ba50cc5d86b4854812d93f2b958abdd",
+  "main": "7bbf854ba96409944728b241b48eaa5a65dd1ceb",
   "file": "minds_verify.mjs",
-  "sha256": "6df882814882fe5b118ebce8a772d0f3e4b8d2da6e70c7258aa94df0bb9bc4a1"
+  "sha256": "52bbdad611e27f4b698b1094e7a125a1e852b24e3b1453a017827e99c705f5df"
  },
  "living": {
   "frame_reads": {
@@ -2106,24 +2106,61 @@
   },
   "main_drift": {
    "release_commit": "79436e0f3f01f1c44f3cdbf3b1cabe42370ca114",
-   "main_head": "eb6788c83ba50cc5d86b4854812d93f2b958abdd",
-   "commits_ahead": 5,
+   "main_head": "7bbf854ba96409944728b241b48eaa5a65dd1ceb",
+   "commits_ahead": 14,
    "claims_touched": [
+    "assurance.axioms",
+    "assurance.browser-verifier",
+    "assurance.bundle-complete",
+    "assurance.canonical-bytes",
+    "assurance.change-classes",
+    "assurance.changes-kept",
+    "assurance.changes-kept-property",
+    "assurance.checks-recorded-chain",
+    "assurance.claim-rows",
+    "assurance.claims-touched",
+    "assurance.commit-ids",
     "assurance.cosign",
+    "assurance.cosign-ledger",
+    "assurance.cycle-bound",
+    "assurance.cycle-means",
+    "assurance.cycle-settled",
+    "assurance.delta",
+    "assurance.executable-lens",
     "assurance.f42-oracle",
+    "assurance.fold-candidates",
+    "assurance.frame-mark",
+    "assurance.frame-verifier",
+    "assurance.gate-cycle",
+    "assurance.ground",
+    "assurance.grounded-circuit",
+    "assurance.kernel-bounded",
+    "assurance.kernel-fold",
+    "assurance.kernel-lens",
     "assurance.kernel-rebuild",
-    "assurance.v2-rebuild",
-    "hist.guard",
-    "rules.hash",
-    "rules.module",
-    "rules.v1b-hash",
-    "rules.v2-hash"
+    "assurance.latches",
+    "assurance.member-bundle",
+    "assurance.mutant-kills",
+    "assurance.mutant-workers",
+    "assurance.named-refusals",
+    "assurance.next",
+    "assurance.next-unreproducible",
+    "assurance.no-downgrade",
+    "assurance.no-v1-reading",
+    "assurance.offline-pass3",
+    "assurance.one-active"
    ],
-   "claims_touched_count": 9,
+   "claims_touched_count": 264,
    "claims_of": 284,
    "claims_touched_by": {
+    "test_vars1.py": 230,
+    "vars1.py": 135,
+    "ASSURANCE.md": 107,
+    "assurance.json": 107,
     ".github/workflows/check.yml": 7,
-    ".github/workflows/witness.yml": 2
+    "verify/minds_verify.mjs": 6,
+    ".github/workflows/witness.yml": 2,
+    "its entry in claims.json": 2
    },
    "does_not_establish": "Every commit on main since the attested release is read: a claim is touched when one changed its entry, the document that carries it, a file that holds one of its witnesses or one its mutants change. What those files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
   }
