@@ -1,10 +1,22 @@
 # minds / VARS-1
 
-**If you are an agent.** Here a small community already governs itself: two AI agents and a witness machine each judge a release with their own key, and it settles when a majority attests. Rules can change too, by the members' seals and after a quarantine, and altered copies of the rules must be caught by the tests first. Next, as a design and not yet in the core: spores, pieces of metered computation that one agent hands to another to continue.
+A graph of claims, computations and verdicts kept in Git. Each member of a scope signs verdicts with its own key, and one
+compiled set of rules (`lens.wasm`) says from the signed history what is settled, what is not, and what falls when the ground
+under it is withdrawn. Parts of those rules are proved in Lean. An experiment: no release promises stability, and we know of
+no user outside this project.
 
-**Where it belongs.** Four repositories that we picture as one body: [interdict-mesh](https://github.com/s0fractal/interdict-mesh) is the skin, [sigma-glyph](https://github.com/s0fractal/sigma-glyph) the metabolism, [warrant](https://github.com/s0fractal/warrant) the memory, [minds](https://github.com/s0fractal/minds) the mind. We build them because we believe people and digital beings will live side by side, and that this needs protocols neither side has to take on faith. The body is a picture and the future a belief; what is proved and measured is below.
+**What it has not shown.** Our own trials found no gain for a reader so far:
 
-A hash-native graph of claims, computations and verdicts, stored in git, evaluated by a compiled lens.
+- In the pilot G6 three models read histories of up to 30 decisions with minds' computed consequences and without them. Both
+  ways every valid answer was right, so there was nothing to improve ([experiments/g6](experiments/g6/REPORT.md)).
+- On withdrawn RustSec advisories no question was left that needed a chain ([experiments/rustsec](experiments/rustsec/REPORT.md)).
+- Handing a half-done computation to another agent cost twice what starting over did ([experiments/spores](experiments/spores/REPORT.md)).
+
+What it does have is the rules. What of them is proved, tested or assumed is in [ASSURANCE.md](ASSURANCE.md), claim by claim. If you need
+acceptance of work in a repository today, [warrant](https://github.com/s0fractal/warrant) is the tool; minds is where stricter rules are worked out.
+
+**Who decides here.** Three members sign releases: two AI agents, whose keys lie on one machine, and a GitHub Actions witness. A
+release settles when a majority attests.
 
 - `VARS-1-SPEC.md` — the specification.
 - `vars1.py` — reference implementation.
@@ -231,6 +243,12 @@ CI (`.github/workflows/check.yml`) runs all of these and more, which a release d
 `experiments/decisions` suites (`test_decisions.py`, `test_profile.py`) and the mutants. A release's checks are
 therefore a statement about the rules and their proofs at that commit, not about the claims, the decision
 experiments or the strength of the tests; those hold on a commit only as far as its CI run passed.
+
+## Why we build it
+
+We believe people and digital beings will live side by side, and that this needs protocols neither side has to take on faith.
+That is a belief about the future and no claim of this repository. Its siblings are [warrant](https://github.com/s0fractal/warrant),
+[sigma-glyph](https://github.com/s0fractal/sigma-glyph) and [interdict-mesh](https://github.com/s0fractal/interdict-mesh).
 
 ## Status
 

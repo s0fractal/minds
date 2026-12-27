@@ -10,7 +10,7 @@ and **Context** (local conditions) — together with replayable **Witness**es of
   2. **Context-Local Falsifiability without Forced Unification (`refusal_is_context_local`):**
      Refuting `x` under context `c` leaves `x` untouched under every distinct context `c' ≠ c`
      and leaves every distinct claim `x' ≠ x` untouched.
-  3. **Witnessed Soundness (`admitted_refusal_implies_not_holds`):**
+  3. **Witnessed Soundness (`admitted_refusal_records_and_falsifies`):**
      A refusal is admitted only with a replayable witness proving `¬ holds x c` (no ego/status
      refusal without evidence).
   4. **Non-Manipulative Compatibility (`captured_party_not_compatible`):**
@@ -136,9 +136,10 @@ def NonManipulativeCompatible {E X C W : Type} (M : CompatModel E X C W)
 /-- **Capture Excludes Compatibility**: if either party lacks sovereign exit (`¬ M.viableAlone`),
 the interaction cannot be non-manipulatively compatible. -/
 theorem captured_party_not_compatible {E X C W : Type} (M : CompatModel E X C W)
-    (S : CompatState E X C) {a b : E} {x : X} {c : C} (hcap : ¬ M.viableAlone a) :
+    (S : CompatState E X C) {a b : E} {x : X} {c : C}
+    (hcap : ¬ M.viableAlone a ∨ ¬ M.viableAlone b) :
     ¬ NonManipulativeCompatible M S a b x c :=
-  fun h => hcap h.2.2.1
+  fun h => hcap.elim (· h.2.2.1) (· h.2.2.2.1)
 
 /-- **Witnessed Refusal Breaks Local Compatibility Without Harming Standing**:
 a valid witness `M.refutes w x c` breaks compatibility on `(x, c)` while preserving standing

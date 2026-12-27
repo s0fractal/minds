@@ -5376,6 +5376,14 @@
    "test_156_both_offline_verifiers_read_random_worlds_alike"
   ]
  },
+ "m-js-worlds-index": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  const index = getItem(lf, \"index\");\n",
+  "replace": "  const index = lf.index;\n",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
  "m-js-worlds-order": {
   "file": "verify/minds_verify.mjs",
   "find": "of sortedStr(direct)",
@@ -6186,8 +6194,16 @@
  },
  "m-name-shape": {
   "file": "vars1.py",
-  "find": " or not SLOT_NAME_RE.match(slot_str):",
+  "find": " or not SLOT_NAME_RE.fullmatch(slot_str):",
   "replace": ":",
+  "kills": [
+   "test_166_names_and_typed_slots_at_their_bounds"
+  ]
+ },
+ "m-name-whole": {
+  "file": "vars1.py",
+  "find": "SLOT_NAME_RE.fullmatch(slot_str)",
+  "replace": "re.match(f\"(?:{SLOT_NAME_RE.pattern})$\", slot_str)",
   "kills": [
    "test_166_names_and_typed_slots_at_their_bounds"
   ]

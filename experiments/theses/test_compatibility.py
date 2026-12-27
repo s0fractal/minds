@@ -110,12 +110,42 @@ class TestCompatibility(unittest.TestCase):
             led.register_entity("b", viable_alone=1)
         self.assertEqual(c2.exception.code, "BAD_ENTITY_FLAGS")
 
+    def test_cm07_half_a_character_is_no_text(self):
+        """CM07: two halves of a surrogate pair are not the character they spell, in a name or in a witness."""
+        led = CM.CompatibilityLedger(lambda *_: True)
+        led.register_entity("a")
+        got = []
+        for act in (lambda: led.register_entity("\ud83d\ude00"), lambda: led.file_refusal("a", "c", "x", witness_payload=("\ud83d\ude00",)),
+                    lambda: led.is_refuted("c", "\ud83d")):
+            try:
+                got.append(repr(act()))
+            except CM.CompatibilityError as e:
+                got.append(e.code)
+        self.assertEqual(got, ["BAD_ENTITY_ID", "UNSUPPORTED_VALUE", "BAD_CONTEXT_ID"])
+
+    def test_cm08_a_witness_says_true_and_a_number_can_be_written(self):
+        """CM08: `(False, why)`, `"False"` and a coroutine are no verdict; a number too long to write is no witness."""
+        async def later(*_):
+            return False
+        got = []
+        for fn, payload in ((lambda *_: (False, "why"), 1), (lambda *_: "False", 1), (later, 1), (lambda *_: True, 10**5000)):
+            led = CM.CompatibilityLedger(fn)
+            led.register_entity("a")
+            try:
+                got.append(led.file_refusal("a", "c", "x", witness_payload=payload).claim_id)
+            except ValueError as e:
+                got.append(getattr(e, "code", "a bare ValueError"))
+        self.assertEqual(got, ["UNWITNESSED_REFUSAL"] * 3 + ["UNSUPPORTED_VALUE"])
+
     def test_cm06_mutants_all_killed_on_assertion(self):
-        """CM06: 6 surgical mutants of compatibility.py all fail on assertion (zero crashes, zero survivors)."""
+        """CM06: 10 surgical mutants of compatibility.py all fail on assertion (zero crashes, zero survivors)."""
         src_path = Path(__file__).resolve().parent / "compatibility.py"
         orig = src_path.read_text(encoding="utf-8")
         mutants = [
-            ("CM-M1-witness-gate", "        if not bool(self._witness_fn(claim_id, context_id, frozen_payload)):",
+            ("CM-M7-verdict", " is not True:  # a verdict", " in (False, None):  # a verdict", "test_cm08_a_witness_says_true_and_a_number_can_be_written"),
+            ("CM-M8-long", "v.bit_length() > 4096", "False", "test_cm08_a_witness_says_true_and_a_number_can_be_written"),
+            ("CM-M0-text", '        v.encode("utf-8")\n', "        pass\n", "test_cm07_half_a_character_is_no_text"),
+            ("CM-M1-witness-gate", "        if self._witness_fn(claim_id, context_id, frozen_payload) is not True:  # a verdict, not a truthy (False, why)",
              "        if False:", "test_cm02_unwitnessed_refusal_fails_closed"),
             ("CM-M2-capture-gate", "        if not (ea.viable_alone and eb.viable_alone):",
              "        if False:", "test_cm03_captured_party_is_not_non_manipulatively_compatible"),

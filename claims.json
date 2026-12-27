@@ -229,6 +229,7 @@
     "m-name-128",
     "m-name-long",
     "m-name-shape",
+    "m-name-whole",
     "m-name-dot"
    ]
   },
@@ -3683,6 +3684,7 @@
     "m-worlds-leaf",
     "m-worlds-order",
     "m-js-worlds-half",
+    "m-js-worlds-index",
     "m-js-worlds-flag",
     "m-js-worlds-order",
     "m-js-worlds-leaf",

@@ -120,7 +120,7 @@ class TestTrajectory(unittest.TestCase):
         self.assertEqual(c4.exception.code, "BAD_HORIZON")
 
     def test_tr07_certificate_determinism_and_immutability(self):
-        """TR07: vars1-trajectory-mass@1 certificate is deterministic, content-addressed, and immutable."""
+        """TR07: vars1-trajectory-mass@2 certificate is deterministic, content-addressed, and immutable."""
         traj = TR.SafeTrajectory(0, **_toy_system())
         traj.advance(True, False)
         traj.advance(True, True)
@@ -134,7 +134,7 @@ class TestTrajectory(unittest.TestCase):
         self.assertEqual(c1["digest"], c2["digest"])
         self.assertEqual(len(c1["digest"]), 64)
         cert = c1["certificate"]
-        self.assertEqual(cert["schema"], "vars1-trajectory-mass@1")
+        self.assertEqual(cert["schema"], "vars1-trajectory-mass@2")
         self.assertTrue(cert["trajectory_safe"])
         self.assertEqual(cert["verified_mass"], 7)
         self.assertEqual(cert["refuted_ids"], ["a1"])
@@ -181,16 +181,60 @@ class TestTrajectory(unittest.TestCase):
             TR.SafeTrajectory({"box": box}, inv_fn=lambda _s: True, safe_act_fn=lambda _s, _a: True, step_fn=lambda s, _a, _e: s)
         self.assertEqual(ctx_fn.exception.code, "UNSUPPORTED_STATE")
 
+    def test_tr11_a_verdict_is_a_bool_and_a_number_can_be_written(self):
+        """TR11: `(False, why)` is no yes, from any of the guards; a number too long to write is no state."""
+        no, yes = (lambda *_: (False, "why")), (lambda *_: True)
+        def said(inv, act, start=0):
+            try:
+                t = TR.SafeTrajectory(start, inv_fn=inv, safe_act_fn=act, step_fn=lambda s, _a, e: s + e)
+                t.advance("go", 1)
+                return TR.trajectory_mass_certificate(t, TR.SemanticMassLedger(), horizon=0)["certificate"]["trajectory_safe"]
+            except ValueError as e:
+                return getattr(e, "code", "a bare ValueError")
+        self.assertIs(said(yes, yes), True)
+        self.assertEqual(said(no, yes), "BASE_INVARIANT_VIOLATED")
+        self.assertEqual(said(yes, no), "UNSAFE_ACTION")
+        self.assertEqual(said(lambda s: s == 0 or (False, "why"), yes), "STEP_INVARIANT_VIOLATED")
+        self.assertEqual(said(yes, yes, 10**5000), "UNSUPPORTED_STATE")
+
+    def test_tr10_certificate_names_the_run_it_speaks_of(self):
+        """TR10: two runs of one length share no certificate, and a reader goes through the run again from it alone."""
+        def run(start, *steps):
+            t = TR.SafeTrajectory(start, inv_fn=lambda _s: True, safe_act_fn=lambda _s, _a: True, step_fn=lambda _s, _a, e: e)
+            for a, e in steps:
+                t.advance(a, e)
+            return TR.trajectory_mass_certificate(t, TR.SemanticMassLedger(), horizon=1)
+        runs = [(0, (1, 2)), (0, (1, 3)), (0, (9, 2)), (5, (1, 2)), (True, (1, 2)), (0, (True, 2)), (0, (1, 2.0)), (0, (1, "2")), (0, (1, b"2")),
+                (0, (1, [2])), (0, (1, (2,))), (0, (1, {2})), (0, (1, frozenset({2}))), (0, (1, {2: 3})), (0, (1, {2: 4})), (0, (1, None)),
+                (0, (1, 0.0)), (0, (1, -0.0))]
+        self.assertEqual(len({run(*r)["digest"] for r in runs}), len(runs))
+        self.assertEqual(run(0, (1, {"a": 1, "b": 2}))["digest"], run(0, (1, {"b": 2, "a": 1}))["digest"])
+        toy = _toy_system()
+        traj = TR.SafeTrajectory(0, **toy)
+        traj.advance(True, True)
+        traj.advance(True, False)
+        cert = TR.trajectory_mass_certificate(traj, TR.SemanticMassLedger(), horizon=1)["certificate"]
+        again = TR.SafeTrajectory(cert["initial_state"][1], **toy)
+        for action, move, reached in cert["steps"]:
+            self.assertEqual(again.advance(action[1], move[1]).next_state, reached[1])
+        self.assertEqual(cert["step_count"], 2)
+        for bad in (lambda: run("\ud83d", (1, 2)), lambda: run(0, (1, "\ud83d\ude00"))):
+            try:
+                said = bad()
+            except TR.TrajectoryError as e:
+                said = e.code
+            self.assertEqual(said, "UNSUPPORTED_STATE")
+
     def test_tr09_mutants_all_killed_on_assertion(self):
-        """TR09: 12 surgical mutants of trajectory.py all fail on assertion (zero crashes, zero survivors)."""
+        """TR09: 19 surgical mutants of trajectory.py all fail on assertion (zero crashes, zero survivors)."""
         src_path = Path(__file__).resolve().parent / "trajectory.py"
         orig = src_path.read_text(encoding="utf-8")
         mutants = [
-            ("TR-M1-base-inv", "        if not bool(inv_fn(_snapshot(init_snap))):", "        if False:",
+            ("TR-M1-base-inv", "        if inv_fn(_snapshot(init_snap)) is not True:", "        if False:",
              "test_tr01_base_invariant_and_safe_trajectory_induction"),
-            ("TR-M2-safe-act", "        if not bool(self._safe_act_fn(_snapshot(self._current), _snapshot(act_snap))):", "        if False:",
+            ("TR-M2-safe-act", "        if self._safe_act_fn(_snapshot(self._current), _snapshot(act_snap)) is not True:", "        if False:",
              "test_tr02_unsafe_action_and_step_invariant_violation_refused"),
-            ("TR-M3-step-inv", "        if not bool(self._inv_fn(_snapshot(next_state))):", "        if False:",
+            ("TR-M3-step-inv", "        if self._inv_fn(_snapshot(next_state)) is not True:", "        if False:",
              "test_tr02_unsafe_action_and_step_invariant_violation_refused"),
             ("TR-M4-horizon-cmp", '            if act.origin == "verified" and not act.refuted and act.step_idx <= horizon:\n                total += act.weight',
              '            if act.origin == "verified" and not act.refuted:\n                total += act.weight',
@@ -220,6 +264,15 @@ class TestTrajectory(unittest.TestCase):
              '    raise TrajectoryError("UNSUPPORTED_STATE", f"unsupported state/input type: {t.__name__}")',
              "    return v",
              "test_tr08_mutable_state_isolation_and_failure_atomicity"),
+            ("TR-M18-verdict", "_snapshot(act_snap)) is not True:", "_snapshot(act_snap)) in (False, 0):",
+             "test_tr11_a_verdict_is_a_bool_and_a_number_can_be_written"),
+            ("TR-M19-long", "v.bit_length() > 4096", "v.bit_length() > 40960", "test_tr11_a_verdict_is_a_bool_and_a_number_can_be_written"),
+            ("TR-M13-steps", '        "steps": steps,\n', "        \"steps\": [],\n", "test_tr10_certificate_names_the_run_it_speaks_of"),
+            ("TR-M14-initial", '        "initial_state": _tagged(trajectory.initial_state),\n', "        \"initial_state\": [\"int\", 0],\n",
+             "test_tr10_certificate_names_the_run_it_speaks_of"),
+            ("TR-M15-tags", "    return [t.__name__, items", '    return ["", items', "test_tr10_certificate_names_the_run_it_speaks_of"),
+            ("TR-M16-order", "sorted(items, key=json.dumps)", "items", "test_tr10_certificate_names_the_run_it_speaks_of"),
+            ("TR-M17-text", ', ensure_ascii=False).encode("utf-8")', ').encode("utf-8")', "test_tr10_certificate_names_the_run_it_speaks_of"),
         ]
         for mid, find, repl, test_name in mutants:
             self.assertEqual(orig.count(find), 1, f"{mid}: find must match uniquely")

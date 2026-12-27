@@ -16,10 +16,19 @@ import json
 from typing import NamedTuple
 
 
+def _text(v: str, code: str) -> str:
+    """`v`, refused where it holds half a surrogate pair: that is no text, and escaped two halves read as the one character they spell."""
+    try:
+        v.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise CompatibilityError(code, str(exc)) from exc
+    return v
+
+
 def _require_str(v, code: str, name: str) -> str:
     if type(v) is not str or not v or v != v.strip():
         raise CompatibilityError(code, f"{name} must be a non-empty trimmed string")
-    return v
+    return _text(v, code)
 
 
 def _freeze_and_tag(v, _depth: int = 0):
@@ -32,9 +41,11 @@ def _freeze_and_tag(v, _depth: int = 0):
     if t is bool:
         return v, ["bool", v]
     if t is int:
+        if v.bit_length() > 4096:                      # past what Python writes in decimal
+            raise CompatibilityError("UNSUPPORTED_VALUE", "an integer of more than 4096 bits")
         return v, ["int", v]
     if t is str:
-        return v, ["str", v]
+        return _text(v, "UNSUPPORTED_VALUE"), ["str", v]
     if t is tuple:
         pairs = [_freeze_and_tag(x, _depth + 1) for x in v]
         return tuple(p[0] for p in pairs), ["tuple", [p[1] for p in pairs]]
@@ -76,7 +87,8 @@ class CompatVerdict(NamedTuple):
 
 
 class CompatibilityLedger:
-    """Append-only, order-independent ledger of entities and witnessed context-local refusals."""
+    """Order-independent ledger of entities and witnessed context-local refusals. What was refused once stays refused; of
+    several refusals of one claim in one context it keeps one, the least by witness and challenger, whatever came first."""
 
     def __init__(self, witness_fn):
         if not callable(witness_fn):
@@ -111,7 +123,7 @@ class CompatibilityLedger:
         if challenger_id not in self._entities:
             raise CompatibilityError("UNKNOWN_ENTITY", f"unknown challenger {challenger_id!r}")
         frozen_payload, tagged_payload = _freeze_and_tag(witness_payload)
-        if not bool(self._witness_fn(claim_id, context_id, frozen_payload)):
+        if self._witness_fn(claim_id, context_id, frozen_payload) is not True:  # a verdict, not a truthy (False, why)
             raise CompatibilityError(
                 "UNWITNESSED_REFUSAL",
                 f"witness failed to reproduce failure of {claim_id!r} in {context_id!r}",

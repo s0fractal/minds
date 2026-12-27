@@ -477,8 +477,11 @@ def viability_certificate(game: Game, safe, *, label="unnamed", require_live=Tru
     pol = synthesize_survival_policy(game, safe, require_live=require_live)
     pol_ok, pol_info = verify_survival_policy(game, safe, pol, require_live=require_live)
     body = {
-        "schema": "vars1-coalition-viability@1",
+        "schema": "vars1-coalition-viability@2",
         "label": label,
+        # what all the rest is said of: under @1 two games with one answer shared a certificate
+        "game": _canon({"act_ok": game.act_ok, "env_ok": game.env_ok, "step": game.step}),
+        "require_live": require_live,
         "live_env": live,
         "dead_pairs": [list(x) for x in dead],
         "safe": _sorted(frozenset(safe) & game.states),
@@ -490,6 +493,7 @@ def viability_certificate(game: Game, safe, *, label="unnamed", require_live=Tru
         "policy_verified": pol_ok,
         "policy_info": pol_info,
     }
-    canon = json.dumps(_canon(body), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    # unescaped: half a surrogate pair is no text (a ValueError), and escaped two halves read as the one character they spell
+    canon = json.dumps(_canon(body), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     digest = hashlib.sha256(canon).hexdigest()
     return {"digest": digest, "certificate": body}
