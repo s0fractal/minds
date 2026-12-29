@@ -1823,10 +1823,27 @@ Exit 0 or 1 is the verdict; 2 a refusal of the bundle or the command line; 3 an 
 output is checked here, not taken on its witnesses' word; then every command also needs `kernel: verified_here`."""
 
 
+MAX_NESTING = 64  # the deepest a bundle's lists and objects may stand in one another; a real one stands 4 deep
+_NESTING = re.compile(r'"[^"\\]*(?:\\.?[^"\\]*)*"?|[\[{\]}]', re.DOTALL)
+
+
+def nesting(text: str) -> int:
+    """How deep the lists and objects of the JSON `text` stand in one another, read without recursion."""
+    depth = deepest = 0
+    for m in _NESTING.finditer(text):
+        if m.group() in ("[", "{"):
+            depth += 1
+            deepest = max(deepest, depth)
+        elif m.group() in ("]", "}"):
+            depth -= 1
+    return deepest
+
+
 def read_bundle(raw: bytes) -> object:
     """The bundle in `raw`, read one way only: an object that names a key twice has two readings (Python keeps the
     last value, other readers the first), so it is refused rather than read by one convention; so are NaN, Infinity
-    and -Infinity, which Python's json reads and JSON does not have."""
+    and -Infinity, which Python's json reads and JSON does not have. One nested deeper than MAX_NESTING is refused too:
+    how deep a reader can go is its interpreter's, and a bundle one reads and another crashes on has two readings."""
     def one_reading(pairs: List[Tuple[str, object]]) -> Dict[str, object]:
         if len({k for k, _ in pairs}) != len(pairs):
             raise VarsError("an object of the bundle names a key twice")
@@ -1834,7 +1851,10 @@ def read_bundle(raw: bytes) -> object:
 
     def not_json(token: str) -> object:
         raise VarsError(f"{token} is not JSON")
-    return json.loads(raw.decode("utf-8"), object_pairs_hook=one_reading, parse_constant=not_json)
+    text = raw.decode("utf-8")
+    if nesting(text) > MAX_NESTING:
+        raise VarsError(f"the bundle nests deeper than {MAX_NESTING}")
+    return json.loads(text, object_pairs_hook=one_reading, parse_constant=not_json)
 
 
 def main(argv: List[str]) -> int:

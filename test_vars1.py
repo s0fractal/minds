@@ -6512,7 +6512,12 @@ class TestVars1Conformance(unittest.TestCase):
         constants = [(text[:-1] + f', "extra": {x}}}').encode()
                      for t in ("NaN", "Infinity", "-Infinity") for x in (t, f'{{"nested": {t}}}')]
         self.assertEqual(cli("verify-attestation", (text[:-1] + ', "extra": {"nested": 1.5}}').encode(), pk)[0], 0)
-        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants):
+        # nested past the bound is refused, whatever the stack of the reader's interpreter holds (antigravity on #222)
+        deep = [(text[:-1] + f', "extra": {"[" * n}{"]" * n}}}').encode() for n in (64, 250_000)]
+        self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {"[" * 63}{"]" * 63}}}').encode(), pk)[0], 0)
+        quoted = '"\\"\\\\' + "[" * 80 + '"'
+        self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {quoted}}}').encode(), pk)[0], 0)
+        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants, *deep):
             for cmd, pins in (("verify-attestation", (pk,)), ("inspect-attestation", ())):
                 self.assertEqual(cli(cmd, raw, *pins), (2, {}), (cmd, raw[:40]))
         # a crash of the verifier is no verdict: it exits 3, not 1

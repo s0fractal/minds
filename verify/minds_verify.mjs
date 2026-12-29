@@ -1841,9 +1841,28 @@ Exit 0 or 1 is the verdict; 2 a refusal of the bundle or the command line; 3 an 
 --kernel runs the projection's rules module on its input under Node (the file whose SHA-256 is its rules), so the
 output is checked here, not taken on its witnesses' word; then every command also needs \`kernel: verified_here\`.`;
 
+const MAX_NESTING = 64;
+
+// How deep the lists and objects of the JSON `text` stand in one another, read without recursion.
+function nesting(text) {
+  let depth = 0, deepest = 0, quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "[" || c === "{") deepest = Math.max(deepest, ++depth);
+    else if (c === "]" || c === "}") depth--;
+  }
+  return deepest;
+}
+
 // The bundle in `raw` (bytes), read one way only, as read_bundle reads it.
 export function readBundle(raw) {
-  return pyLoads(decodeUtf8(raw), { oneReading: true });
+  const text = decodeUtf8(raw);
+  if (nesting(text) > MAX_NESTING) throw new VarsError(`the bundle nests deeper than ${MAX_NESTING}`);
+  return pyLoads(text, { oneReading: true });
 }
 
 const refusal = (e) => e instanceof VarsError || e instanceof PyError;

@@ -904,6 +904,8 @@ class T(unittest.TestCase):
                 raw = (text[:-1] + f', "extra": {extra}}}').encode()
                 self.assertEqual(cli(raw), (1, "FORMAT"), raw[-40:])
         self.assertEqual(cli((text[:-1] + ', "extra": {"nested": 1.5}}').encode()), (0, None), "a number is JSON")
+        for n in (20_000, 250_000):  # antigravity on #222: a crash of the reader is no refusal
+            self.assertEqual(cli(b"[" * n + b"]" * n), (1, "FORMAT"), n)
         crash = CK.check_text
         CK.check_text = lambda *a: 1 // 0
         try:
