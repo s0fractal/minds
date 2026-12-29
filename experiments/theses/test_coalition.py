@@ -7,6 +7,7 @@ import importlib.util
 from pathlib import Path
 import sys
 import tempfile
+import random
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -312,6 +313,28 @@ class TestCoalition(unittest.TestCase):
         self.assertEqual(CO.synthesize_survival_policy(game, safe), {"s": None})
         cert = CO.viability_certificate(game, safe)["certificate"]
         self.assertEqual(cert["policy_info"]["verified_states"], len(kernel))
+
+    def test_a_simulation_carries_control(self) -> None:
+        """Over random small games: where the map is an alternating simulation, what the coalition can hold in the first game it can hold in the
+        second, live or not as asked. A dead action used to stand for a live one (antigravity, warrant's ACC-3, on 5d9bd9c0b45c's head)."""
+        rng, held, dead = random.Random(5), 0, 0
+        for _ in range(4000):
+            def game(states):
+                acts = {s: rng.sample("ab", rng.randint(1, 2)) for s in states}
+                return CO.make_game(states, acts, {s: ["e"] for s in states},
+                                    {(s, a, "e"): rng.sample(states, rng.randint(0, 2)) for s in states for a in acts[s]})
+            g1, g2 = game(["0", "1"]), game(["0", "1"])
+            phi = {"0": rng.choice("01"), "1": rng.choice("01")}
+            safe = frozenset(rng.sample(["0", "1"], rng.randint(1, 2)))
+            image = frozenset(phi[s] for s in safe)
+            for live in (True, False):
+                if CO.check_alternating_simulation(g1, g2, phi, require_live=live)["is_alt_sim"]:
+                    held += 1
+                    kept = {phi[s] for s in CO.controllable_viability(g1, safe, require_live=live)}
+                    self.assertLessEqual(kept, CO.controllable_viability(g2, image, require_live=live), (g1, g2, phi, safe, live))
+                    dead += not live and not CO.check_alternating_simulation(g1, g2, phi)["is_alt_sim"]
+        self.assertGreater(held, 500)
+        self.assertGreater(dead, 50)                    # worlds in which only the live reading refuses
 
     def test_safe_iterables_are_frozen_once(self) -> None:
         """A finite safe iterable gives the same composite answers as the set it holds: blocking power, the
