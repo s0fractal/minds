@@ -599,6 +599,14 @@ async function decodeCell(raw) {
   return cell;
 }
 
+/** A cell a bundle carries. One of a standard schema with another arity is in no history (§1.2), and what reads its
+ * slots by position would find none there, so it is refused before anything is read of it. */
+async function bundledCell(raw) {
+  const c = await decodeCell(raw);
+  if (c.slots.length !== (STANDARD_ARITY.get(c.h_schema) ?? c.slots.length)) throw new VarsError("cell arity does not match schema arity");
+  return c;
+}
+
 async function decodeSeal(raw) {
   if (raw.length !== 164 || !startsWith(raw, "SEAL")) throw new VarsError("invalid SEAL length or magic");
   const pk = raw.subarray(68, 100);
@@ -907,8 +915,8 @@ export async function verifyProjection(bundle, { require = [], kernels = [] } = 
   if (!isDict(bundle) || !has(bundle, "format") || bundle.format !== BUNDLE_FORMAT) {
     throw new VarsError("unknown projection bundle format");
   }
-  const cell = await decodeCell(fromhex(getItem(bundle, "cell")));
-  if (cell.h_schema !== H_SCHEMA.projection || cell.slots.length !== 5) throw new VarsError("bundle cell is not a projection");
+  const cell = await bundledCell(fromhex(getItem(bundle, "cell")));
+  if (cell.h_schema !== H_SCHEMA.projection) throw new VarsError("bundle cell is not a projection");
   const atoms = await bundleAtoms(bundle);
   let tip, thr, keys;
   try {
@@ -999,12 +1007,12 @@ export async function verifyAttestation(bundle, { require = [], kernels = [] } =
   if (!isDict(bundle) || !has(bundle, "format") || bundle.format !== ATTESTATION_FORMAT) {
     throw new VarsError("unknown attestation bundle format");
   }
-  const d = await decodeCell(fromhex(getItem(bundle, "cell")));
-  if (![H_SCHEMA.contract, H_SCHEMA.decision].includes(d.h_schema) || d.slots.length !== 4) {
+  const d = await bundledCell(fromhex(getItem(bundle, "cell")));
+  if (![H_SCHEMA.contract, H_SCHEMA.decision].includes(d.h_schema)) {
     throw new VarsError("bundle cell is not a contract or decision");
   }
   if (d.slots[1] !== EMPTY) throw new VarsError("a decision that requires a computation needs replay, hence the repository");
-  const sc = await decodeCell(fromhex(getItem(bundle, "scope")));
+  const sc = await bundledCell(fromhex(getItem(bundle, "scope")));
   if (sc.h_schema !== H_SCHEMA.scope) throw new VarsError("bundle scope is not a scope cell");
   const atoms = await bundleAtoms(bundle);
   const pol = d.slots[3] !== EMPTY ? d.slots[3] : sc.slots[0];
@@ -1022,7 +1030,7 @@ export async function verifyAttestation(bundle, { require = [], kernels = [] } =
   }
   const verdicts = new Map();
   for (const vh of pyIter(getItem(bundle, "verdicts"))) {
-    const w = await decodeCell(fromhex(vh));
+    const w = await bundledCell(fromhex(vh));
     if (w.h_schema !== H_SCHEMA.verdict || w.h_payload !== d.id) throw new VarsError("a verdict in the bundle does not judge this cell");
     verdicts.set(w.id, w);
   }
@@ -1312,7 +1320,7 @@ async function decodeRevindexFrame(part, decisionHex, grounded = false) {
   }
   const cells = new Map();
   for (const ch of pyIter(getItem(part, "cells"))) {
-    const c = await decodeCell(fromhex(ch));
+    const c = await bundledCell(fromhex(ch));
     cells.set(c.id, c);
   }
   const atoms = new Map();
@@ -1363,6 +1371,7 @@ async function decodeRevindexFrame(part, decisionHex, grounded = false) {
   const own = (c) => c.h_schema === H_SCHEMA.question ? c.slots[1] : c.slots[3];
   const into = (x) => new Set(REVINDEX_EVICT.flatMap((k) => leaf(x)[k]));
 
+  if (!isEval(cell(dHex))) throw new VarsError("the revindex frame's decision is not a contract, decision or question");
   let [judges, named] = judgesOf(dHex);
   const ev = new Set([dHex]);
   let read = down(new Set([dHex, ...judges, ...named]));
@@ -1431,12 +1440,12 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     atoms.set(hx(await sha256(raw)), raw);
   }
   const scopes = [];
-  for (const sh of pyIter(getItem(bundle, "scopes"))) scopes.push(await decodeCell(fromhex(sh)));
+  for (const sh of pyIter(getItem(bundle, "scopes"))) scopes.push(await bundledCell(fromhex(sh)));
   if (!scopes.length || scopes[0].id !== epoch) throw new VarsError("frame scopes must start at the governing epoch");
   const rosters = new Map();
   for (let i = 0; i < scopes.length; i++) {
     const sc = scopes[i];
-    if (sc.h_schema !== H_SCHEMA.scope || sc.slots.length !== 3) throw new VarsError("frame scope cell is malformed");
+    if (sc.h_schema !== H_SCHEMA.scope) throw new VarsError("frame scope cell is malformed");
     if (i > 0) {
       const prevSc = scopes[i - 1];
       if (prevSc.h_supersedes === EMPTY || !atoms.has(prevSc.h_supersedes) || !parseHvec(atoms.get(prevSc.h_supersedes), true).includes(sc.id)) {
@@ -1458,7 +1467,7 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
   }
   if (scopes[0].slots[2] !== rulesId) throw new VarsError("governing scope rules disagree with frame attestation rules");
   const d = cells.get(dId);
-  if (![H_SCHEMA.contract, H_SCHEMA.decision].includes(d.h_schema) || d.slots.length !== 4) {
+  if (![H_SCHEMA.contract, H_SCHEMA.decision].includes(d.h_schema)) {
     throw new VarsError("frame decision cell is not a contract or decision");
   }
   if (d.slots[1] !== EMPTY) throw new VarsError("a decision that requires a computation needs replay, hence the repository");
@@ -1542,7 +1551,7 @@ export async function verifyFrameAttestation(bundle, { require = [], kernels = [
     if (!isDict(pb)) throw new VarsError("frame projection must be an object");
     const pr = await verifyProjection(pb, { kernels });
     if (pr.tip !== tip || pr.rules !== rulesId) throw new VarsError("frame projection disagrees with frame tip or rules");
-    if (namedIn(await decodeCell(fromhex(pb.cell))) !== bundle.scope) throw new VarsError("frame projection is not shown to be of the frame's scope");
+    if (namedIn(await bundledCell(fromhex(pb.cell))) !== bundle.scope) throw new VarsError("frame projection is not shown to be of the frame's scope");
     projectionWitnessed = pr.witnessed;
     witnesses = pr.witnesses;
     projThr = pr.threshold;
@@ -1689,7 +1698,7 @@ export async function judgePortable(bundle) {
         if (obj === null) points = false;
         else if (where === "seal") points = (await decodeSeal(obj)).h_target === keyHex;
         else {
-          const c = await decodeCell(obj);
+          const c = await bundledCell(obj);
           if (k === "payload") points = c.h_schema === H_SCHEMA.verdict && c.h_payload === keyHex;
           else if (k === "named") points = c.h_schema === H_SCHEMA.verdict && c.slots[0] === keyHex;
           else {

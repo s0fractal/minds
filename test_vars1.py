@@ -11694,6 +11694,24 @@ class TestVars1Conformance(unittest.TestCase):
                 if want:
                     self.assertRegex(host, rf"^VarsError: .*{want}.*\[rules kernel E-")
 
+    def test_172_both_verifiers_refuse_a_cell_of_another_arity(self) -> None:
+        """A slot is read by its position, so a cell of a standard schema with fewer slots or more is refused as it is read
+        from a bundle, and a frame is about a cell that has a policy slot. Neither verifier crashes and neither reads on."""
+        import importlib.util
+        import minds_verify as MV
+        spec = importlib.util.spec_from_file_location("verify_worlds", ROOT_DIR / "tools" / "verify_worlds.py")
+        W = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(W)
+        self.assertIsNotNone(shutil.which("node"), "the JavaScript verifier is asked under Node")
+        rec, made = W.recorder(), W.misshapen()
+        self.assertEqual(len(made), 7)
+        for name, fn, (b,) in made:
+            want = "the revindex frame's decision is not a contract, decision or question" if "frame" in name else "cell arity does not match schema arity"
+            self.assertEqual(self._refusal(lambda: getattr(MV, fn)(b)), f"VarsError: {want}", name)
+            rec.call(fn, (b,), [], (), name)
+        said = W.ask(rec)
+        self.assertEqual((said["answered"], said["differences"]), (7, 0), json.dumps(said["first"], indent=1)[:3000])
+
     @staticmethod
     def _refusal(fn):
         """None, or the exception `fn` raises as text: a crash is told from a refusal by its name."""

@@ -2047,6 +2047,20 @@
    ]
   },
   {
+   "id": "offline.arity",
+   "quote": "So\nis one that carries a cell of a standard schema with another number of slots, which no history holds (§1.2).",
+   "status": "tested",
+   "witnesses": [
+    "test:test_172_both_verifiers_refuse_a_cell_of_another_arity"
+   ],
+   "mutants": [
+    "m-verify-bundle-arity",
+    "m-verify-frame-subject",
+    "m-js-bundle-arity",
+    "m-js-frame-subject"
+   ]
+  },
+  {
    "id": "offline.crash-code",
    "quote": "A crash of the verifier exits 3, which no verdict uses.",
    "status": "tested",

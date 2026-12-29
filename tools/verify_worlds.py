@@ -10,7 +10,8 @@ hash and seal real. KINDS names what a seed can be asked for:
     input         parse_kernel_input of an input with one number moved to, or beside, its bound
     frame         verify_frame_attestation of a frame of a small store, with its reverse index
     fraud         judge_portable of a leaf that lies, or does not, about one git object
-    damaged       one of these bundles with a member at any depth dropped, replaced, doubled, cut or turned around
+    damaged       one of these bundles with a member at any depth dropped, replaced, doubled, cut or turned around, taken from
+                  another place of it, or, of a cell, with another schema or a slot more or fewer
 
     .venv/bin/python tools/verify_worlds.py compare FIRST COUNT   # ask both verifiers; any difference is a defect
 
@@ -27,6 +28,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +69,9 @@ SEEDS: dict = {
     "frame": (5, 7, 13, 39, 64, 65, 72, 85, 99, 124, 129, 130, 183, 193, 194, 226, 243, 313, 318, 354, 361, 379, 402, 406),
     "history": (61, 337, 350, 399, 411),
     "input": (63, 64, 94, 110),
+    # chosen by the Python file: worlds in which one of its statements or conditions, taken out, changes the answer
+    "damaged": (82, 163, 265, 288, 307, 326, 331, 346, 369, 471, 477, 514, 528, 569, 591, 696, 764, 769, 795, 
+                836, 862, 867, 935, 941, 949, 1046, 1107, 1139, 1147, 1193),
 }
 
 
@@ -242,11 +247,11 @@ class World:
                 "seals": [s.encode().hex() for s in seals], "input": inp.hex(), "output": out.hex()}
 
 
-def recell(raw: str, how: int, w: World) -> str:
+def recell(raw: str, how: int, pick) -> str:
     """A cell in hex, spoiled as a cell: another schema, or a slot more or fewer."""
     c = MV.Cell.decode(bytes.fromhex(raw))
     slots = (c.slots + (E,), c.slots[:-1], c.slots)[how]
-    return MV.Cell(w.pick(S.values()) if how == 2 else c.h_schema, c.h_slot_name, c.h_payload, c.h_relies, c.h_attests, c.h_supersedes, c.h_retires,
+    return MV.Cell(pick(list(S.values())) if how == 2 else c.h_schema, c.h_slot_name, c.h_payload, c.h_relies, c.h_attests, c.h_supersedes, c.h_retires,
                    c.h_invalidates, c.h_loss, slots).encode().hex()
 
 
@@ -291,7 +296,7 @@ def attestation(seed) -> list:
         k = w.pick(["cell", "scope", "projection"])
         if k in b:
             at, k = (b[k], "cell") if k == "projection" else (b, k)
-            at[k] = recell(at[k], w.pick(range(3)), w)
+            at[k] = recell(at[k], w.pick(range(3)), w.pick)
     elif w.p(0.05):
         swap(w, w.pick([b, b.get("projection", b)]))
     elif w.p(0.04) and "projection" in b:         # an output of another length, or of a scope there is none, that its cell names
@@ -469,10 +474,10 @@ def frame(seed) -> list:
     elif w.p(0.06):
         i = w.pick(range(len(b["scopes"]) + 1))
         if i < len(b["scopes"]):
-            b["scopes"][i] = recell(b["scopes"][i], w.pick(range(3)), w)
+            b["scopes"][i] = recell(b["scopes"][i], w.pick(range(3)), w.pick)
             b["epoch"] = MV.Cell.decode(bytes.fromhex(b["scopes"][0])).id.hex()
         elif "projection" in b and b["projection"] == pb:
-            pb["cell"] = recell(pb["cell"], w.pick(range(3)), w)
+            pb["cell"] = recell(pb["cell"], w.pick(range(3)), w.pick)
     return [("verify_frame_attestation", (b,), [PKS[k] for k in w.some(range(4), 0.3)])]
 
 
@@ -596,6 +601,10 @@ def places(x, at=()):
         yield from places(x[k], (*at, k))
 
 
+def get(doc, path):
+    return functools.reduce(lambda x, step: x[step], path, doc)
+
+
 ODD_MEMBERS = [None, 0, 1, -1, True, False, "", "zz", "0" * 40, "0" * 39, "00" * 32, "00" * 31, "A" * 64, "ff" * 32, " " + "00" * 32, "00" * 32 + "\n", "\u0663",
                "\ud83d", [], {}, [1], [[]], [None], {"": 0}, 1.5, 1e300, 2**53, 2**64 + 1]
 
@@ -610,9 +619,16 @@ def damaged(seed) -> list:
         doc = r.choice(bundles)
         for _ in range(r.choice((1, 1, 1, 2))):
             *above, k = r.choice(list(places(doc)))
-            at = functools.reduce(lambda x, step: x[step], above, doc)
-            how, v = r.choice(("drop", "odd", "odd", "odd", "twice", "cut", "case", "turn")), at[k]
-            if how == "drop":
+            at = get(doc, above)
+            how, v = r.choice(("drop", "odd", "odd", "odd", "twice", "cut", "case", "turn", "cell", "other")), at[k]
+            if how in ("cell", "other"):         # a cell of another arity or schema; a member that stands elsewhere in the bundle
+                held = [p for p in places(doc) if how == "other" or str(get(doc, p)).startswith("56415231")]
+                *above, last = p = r.choice(held or [(*above, k)])
+                if how == "other":
+                    at[k] = copy.deepcopy(get(doc, p))
+                elif held:
+                    get(doc, above)[last] = recell(get(doc, p), r.choice(range(3)), r.choice)
+            elif how == "drop":
                 del at[k]
             elif how == "twice" and isinstance(at, list):
                 at.append(copy.deepcopy(v))
@@ -673,8 +689,99 @@ def repaired() -> list:
             gone = {*attests, *payload}
             b["revindex"]["cells"] = [c for c in b["revindex"]["cells"] if hashlib.sha256(bytes.fromhex(c)).hexdigest() not in gone]
             out.append(("a frame without its judges", "verify_frame_attestation", (b,)))
-            return out
+            return out + misshapen() + refusals()
     raise AssertionError("no world whose payload names the smallest judge")
+
+
+def misshapen() -> list:
+    """Cells whose slots are not their schema's, and a frame about a verdict: before 2026-12-29 the Python file crashed on
+    them, and the JavaScript file read on with no value where a slot was missing."""
+    def reads(fn, b) -> bool:
+        try:
+            return "accepted" in fn(b)
+        except (ValueError, KeyError, TypeError):
+            return False
+    b = next(b for s in range(1000) for _, (b,), _ in attestation(s) if reads(MV.verify_attestation, b) and b["verdicts"])
+    out = []
+    for name, how in (("no slot", lambda c: ()), ("a slot less", lambda c: c.slots[:-1]), ("a slot more", lambda c: (*c.slots, E))):
+        for member in ("verdicts", "scope"):
+            c = MV.Cell.decode(bytes.fromhex(b[member] if member == "scope" else b[member][0]))
+            raw = replace(c, slots=how(c)).encode().hex()
+            changed = dict(b, scope=raw) if member == "scope" else dict(b, verdicts=[raw, *b["verdicts"]])
+            out.append((f"{member} with {name}", "verify_attestation", (changed,)))
+    b = next(b for s in range(1000) for _, (b,), _ in frame(s) if reads(MV.verify_frame_attestation, b) and next(
+        x for x in b["revindex"]["leaves"] if x["key"] == b["decision"])["payload"])
+    judge = next(x for x in b["revindex"]["leaves"] if x["key"] == b["decision"])["payload"][0]
+    return [*out, ("a frame about a verdict", "verify_frame_attestation", (dict(b, decision=judge),))]
+
+
+def refusals() -> list:
+    """For each refusal of these that no other vector holds, the smallest bundle of some worlds that earns it, made from one that reads."""
+    def without(b, field, i):
+        part = b["revindex"]
+        return dict(b, revindex=dict(part, **{field: part[field][:i] + part[field][i + 1:]}))
+
+    def recut(raw, **change):
+        return replace(MV.Cell.decode(bytes.fromhex(raw)), **change).encode().hex()
+
+    def each_less(field):
+        return lambda b: [without(b, field, i) for i in range(len(b["revindex"][field]))]
+
+    def about(b):
+        return [dict(b, decision=x["key"]) for x in b["revindex"]["leaves"]]
+
+    def slot1(raw):
+        c = MV.Cell.decode(bytes.fromhex(raw))
+        return (c.slots[0], c.id, *c.slots[2:])
+
+    def rootseal(b, **change):
+        return [dict(b, root_seals=[dict(x, **change), *b["root_seals"][1:]]) for x in b["root_seals"][:1]]
+    of = {"verify_attestation": attestation, "verify_frame_attestation": frame}
+    rows = [
+        ("verify_attestation", "bundle cell is not a contract or decision", lambda b: [dict(b, cell=b["scope"])]),
+        ("verify_attestation", "a decision that requires a computation needs replay", lambda b: [dict(b, cell=recut(b["cell"], slots=slot1(b["cell"])))]),
+        ("verify_attestation", "bundle scope is not a scope cell", lambda b: [dict(b, scope=b["cell"])]),
+        ("verify_attestation", "a seal in the bundle names an unrelated cell", lambda b: [dict(b, seals=b["seals"] + b["projection"]["seals"])]),
+        ("verify_attestation", "bundle cell is not a projection", lambda b: [dict(b, projection=dict(b["projection"], cell=b["scope"]))]),
+        ("verify_attestation", "the projection in an attestation bundle must carry its input and output",
+         lambda b: [dict(b, projection={k: v for k, v in b["projection"].items() if k not in ("input", "output")})]),
+        ("verify_frame_attestation", "no leaf for ", each_less("leaves")),
+        ("verify_frame_attestation", "no atom ", each_less("atoms")),
+        ("verify_frame_attestation", "a seal on a watched cell is not in the revindex frame", each_less("seals")),
+        ("verify_frame_attestation", "frame lacks scope admission policy atoms", each_less("atoms")),
+        ("verify_frame_attestation", "frame lacks the evaluator policy atoms", each_less("atoms")),
+        ("verify_frame_attestation", "frame decision cell is not a contract or decision", about),
+        ("verify_frame_attestation", "a decision that requires a computation needs replay", about),
+        ("verify_frame_attestation", "frame scope cell is malformed", lambda b: [
+            dict(b, scopes=[c, *b["scopes"][1:]], epoch=MV.sha256(bytes.fromhex(c)).hex()) for c in b["revindex"]["cells"]]),
+        ("verify_frame_attestation", "frame scope chain is broken", lambda b: [dict(b, scopes=b["scopes"] + b["scopes"][:1])]),
+        ("verify_frame_attestation", "frame root_seals must be a list", lambda b: [dict(b, root_seals={})]),
+        ("verify_frame_attestation", "frame root seal must be an object", lambda b: [dict(b, root_seals=[1])]),
+        ("verify_frame_attestation", "revindex root seal signature invalid", lambda b: rootseal(b, sig="00" * 64)),
+        ("verify_frame_attestation", "non-hexadecimal number found in fromhex()", lambda b: [dict(b, tip="zz" * 20, revindex=dict(b["revindex"], tip="zz" * 20))]),
+    ]
+    good: dict = {fn: [] for fn in of}
+    for fn, make in of.items():
+        for s in range(50):
+            for _, (b,), _ in make(s):
+                if isinstance(told(fn, b), dict) and isinstance(b.get("projection"), dict):
+                    good[fn].append(b)
+        good[fn].sort(key=lambda b: len(json.dumps(b)))
+    out = []
+    for fn, words, change in rows:
+        try:
+            out.append((f"refused: {words.strip()}", fn, (next(x for b in good[fn] for x in change(b) if str(told(fn, x)).startswith(words)),)))
+        except StopIteration:
+            raise AssertionError(f"no world is refused so: {fn}: {words}") from None
+    return out
+
+
+def told(fn, b):
+    """What the Python file answers: the result, or the words of its refusal."""
+    try:
+        return getattr(MV, fn)(b)
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        return str(e)
 
 
 def record(rec, kind: str, seed: int) -> None:
