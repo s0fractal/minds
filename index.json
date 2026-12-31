@@ -65,9 +65,9 @@
   }
  ],
  "verifier": {
-  "main": "7bbf854ba96409944728b241b48eaa5a65dd1ceb",
+  "main": "f536b77a413fad96ecfe8115d08bea4241146715",
   "file": "minds_verify.mjs",
-  "sha256": "52bbdad611e27f4b698b1094e7a125a1e852b24e3b1453a017827e99c705f5df"
+  "sha256": "92dfcc532c693216d9cdb9681f2c82e940d036e0802429fabc33a7eac1bf22f3"
  },
  "living": {
   "frame_reads": {
@@ -2106,8 +2106,8 @@
   },
   "main_drift": {
    "release_commit": "79436e0f3f01f1c44f3cdbf3b1cabe42370ca114",
-   "main_head": "7bbf854ba96409944728b241b48eaa5a65dd1ceb",
-   "commits_ahead": 14,
+   "main_head": "f536b77a413fad96ecfe8115d08bea4241146715",
+   "commits_ahead": 21,
    "claims_touched": [
     "assurance.axioms",
     "assurance.browser-verifier",
@@ -2150,17 +2150,25 @@
     "assurance.offline-pass3",
     "assurance.one-active"
    ],
-   "claims_touched_count": 264,
-   "claims_of": 284,
+   "claims_touched_count": 286,
+   "claims_of": 286,
    "claims_touched_by": {
-    "test_vars1.py": 230,
+    "test_vars1.py": 232,
+    "VARS-1-SPEC.md": 179,
+    "spec.json": 179,
     "vars1.py": 135,
     "ASSURANCE.md": 107,
     "assurance.json": 107,
+    "verify/minds_verify.py": 48,
+    "experiments/witness/test_witness.py": 12,
+    "verify/minds_verify.mjs": 8,
     ".github/workflows/check.yml": 7,
-    "verify/minds_verify.mjs": 6,
+    "experiments/witness/check.py": 6,
+    "its entry in claims.json": 5,
     ".github/workflows/witness.yml": 2,
-    "its entry in claims.json": 2
+    "experiments/decisions/fold.py": 1,
+    "experiments/decisions/profile.py": 1,
+    "experiments/decisions/test_profile.py": 1
    },
    "does_not_establish": "Every commit on main since the attested release is read: a claim is touched when one changed its entry, the document that carries it, a file that holds one of its witnesses or one its mutants change. What those files import is not followed, a mutant's own definition is not counted, and no claim, touched or not, is verified on main until a witness attests it."
   }
