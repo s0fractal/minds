@@ -11361,7 +11361,10 @@ class TestVars1Conformance(unittest.TestCase):
                 path = Path(self.tmp.name) / f"deep-{len(files)}.json"
                 path.write_text(json.dumps(dict(bundle, atoms=bundle["atoms"] + ([raw.hex()] if raw else []))))
                 files.append(str(path))
-        said = subprocess.run([node, "--input-type=module", "-e", js, (ROOT_DIR / "verify" / "minds_verify.mjs").as_uri(), *files],
+        # a stack of 400 KB: the band is met while the reader is still interpreted, and spans several depths. On the default
+        # one the engine may have compiled it by then, and the band was there in one run and not in the next (CI of #229)
+        said = subprocess.run([node, "--stack-size=400", "--input-type=module", "-e", js,
+                               (ROOT_DIR / "verify" / "minds_verify.mjs").as_uri(), *files],
                               check=True, capture_output=True, text=True).stdout
         self.assertEqual(json.loads(said), [0] + [2] * (len(files) - 1))
 
