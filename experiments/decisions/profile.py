@@ -96,7 +96,7 @@ def read_profile(raw: bytes) -> Dict[str, object]:
         return dict(pairs)
     try:
         doc = json.loads(raw.decode("utf-8"), object_pairs_hook=one_reading)
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:
         raise Bad(f"not UTF-8 JSON: {e}") from None
     return check_profile(doc)
 

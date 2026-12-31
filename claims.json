@@ -2031,6 +2031,36 @@
    ]
   },
   {
+   "id": "offline.nesting",
+   "quote": "So is one whose lists and\nobjects stand more than 64 deep in one another: how deep a reader can go is its interpreter's, not the bundle's.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word",
+    "test:test_134_the_browser_verifier_answers_as_this_file_does"
+   ],
+   "mutants": [
+    "m-verify-nesting",
+    "m-verify-nesting-bound",
+    "m-verify-nesting-quoted",
+    "m-js-nesting",
+    "m-js-nesting-quoted"
+   ]
+  },
+  {
+   "id": "offline.arity",
+   "quote": "So\nis one that carries a cell of a standard schema with another number of slots, which no history holds (§1.2).",
+   "status": "tested",
+   "witnesses": [
+    "test:test_172_both_verifiers_refuse_a_cell_of_another_arity"
+   ],
+   "mutants": [
+    "m-verify-bundle-arity",
+    "m-verify-frame-subject",
+    "m-js-bundle-arity",
+    "m-js-frame-subject"
+   ]
+  },
+  {
    "id": "offline.crash-code",
    "quote": "A crash of the verifier exits 3, which no verdict uses.",
    "status": "tested",
@@ -2795,7 +2825,8 @@
     "m-term-one-reading",
     "m-term-json",
     "m-crash-code",
-    "m-term-constants"
+    "m-term-constants",
+    "m-term-nesting"
    ]
   },
   {

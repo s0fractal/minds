@@ -305,12 +305,14 @@ def verify_survival_policy(game: Game, safe, policy, *, require_live=True):
 # ---------------------------------------------------------------- alternating simulation & F5 dynamic loss
 
 
-def check_alternating_simulation(g1: Game, g2: Game, phi: dict):
+def check_alternating_simulation(g1: Game, g2: Game, phi: dict, *, require_live=True):
     """Check whether `phi : dom(phi) -> g2.states` is an alternating simulation from `g1` to `g2`.
 
     For every `s1 in dom(phi)` and `a1 in g1.act_ok[s1]`, there must exist `a2 in g2.act_ok[phi[s1]]`
     such that every `(e2, s2')` reachable from `(phi[s1], a2)` in `g2` reflects back to some
     `(e1, s1')` reachable from `(s1, a1)` in `g1` with `s1' in dom(phi)` and `phi[s1'] == s2'`.
+    With `require_live`, as `cpre` reads an action, an `a1` with a successor is matched only by an `a2` with one: an action that
+    leads nowhere reflects back whatever is asked of it.
     """
     uncovered = _sorted(g1.states - set(phi))
     bad_images = _sorted(s1 for s1, s2 in phi.items() if s1 in g1.states and s2 not in g2.states)
@@ -328,14 +330,16 @@ def check_alternating_simulation(g1: Game, g2: Game, phi: dict):
         e2_set = g2.env_ok.get(s2, frozenset())
         for a1 in _sorted(g1.act_ok.get(s1, frozenset())):
             g1_succ_images = set()
+            live1 = False
             for e1 in e1_set:
                 for s1p in g1.step.get((s1, a1, e1), frozenset()):
+                    live1 = True
                     if s1p in phi:
                         g1_succ_images.add(phi[s1p])
 
             matched = False
             for a2 in _sorted(g2.act_ok.get(s2, frozenset())):
-                ok_a2 = True
+                ok_a2 = not (require_live and live1) or any(g2.step.get((s2, a2, e2)) for e2 in e2_set)
                 for e2 in e2_set:
                     for s2p in g2.step.get((s2, a2, e2), frozenset()):
                         if s2p not in g1_succ_images:
@@ -401,7 +405,7 @@ def translation_loss_report(g1: Game, g2: Game, phi: dict, safe1, safe2, *, requ
     cv2 = controllable_viability(g2, safe2, require_live=require_live)
     lost_dyn_ctrl = _sorted(s for s in dom if s in cv1 and phi[s] not in cv2)
 
-    alt = check_alternating_simulation(g1, g2, phi)
+    alt = check_alternating_simulation(g1, g2, phi, require_live=require_live)
     faithful = bool(alt["is_alt_sim"]) and not uncovered and not static_lost and not lost_dyn_ctrl
 
     return {

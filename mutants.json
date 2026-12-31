@@ -2332,10 +2332,50 @@
  },
  "m-verify-constants": {
   "file": "verify/minds_verify.py",
-  "find": "    return json.loads(raw.decode(\"utf-8\"), object_pairs_hook=one_reading, parse_constant=not_json)",
-  "replace": "    return json.loads(raw.decode(\"utf-8\"), object_pairs_hook=one_reading)",
+  "find": "    return json.loads(text, object_pairs_hook=one_reading, parse_constant=not_json)",
+  "replace": "    return json.loads(text, object_pairs_hook=one_reading)",
   "kills": [
    "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
+  ]
+ },
+ "m-verify-nesting": {
+  "file": "verify/minds_verify.py",
+  "find": "    if nesting(text) > MAX_NESTING:",
+  "replace": "    if False:",
+  "kills": [
+   "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
+  ]
+ },
+ "m-verify-nesting-bound": {
+  "file": "verify/minds_verify.py",
+  "find": "    if nesting(text) > MAX_NESTING:",
+  "replace": "    if nesting(text) >= MAX_NESTING:",
+  "kills": [
+   "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
+  ]
+ },
+ "m-verify-nesting-quoted": {
+  "file": "verify/minds_verify.py",
+  "find": "(?:\\\\.?[^\"\\\\]*)*\"?|",
+  "replace": "\"?|",
+  "kills": [
+   "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
+  ]
+ },
+ "m-js-nesting": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  if (nesting(text) > MAX_NESTING)",
+  "replace": "  if (nesting(text) >= MAX_NESTING)",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-nesting-quoted": {
+  "file": "verify/minds_verify.mjs",
+  "find": "      if (c === \"\\\\\") i++;\n      else if (c === '\"') quoted",
+  "replace": "      if (c === '\"') quoted",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
   ]
  },
  "m-fold2-facts-typed": {
@@ -5114,7 +5154,7 @@
  },
  "m-frame-projection-scope": {
   "file": "verify/minds_verify.py",
-  "find": "        if named_in(Cell.decode(bytes.fromhex(pb[\"cell\"]))) != bundle[\"scope\"]:",
+  "find": "        if named_in(_cell(bytes.fromhex(pb[\"cell\"]))) != bundle[\"scope\"]:",
   "replace": "        if False:",
   "kills": [
    "test_151_a_frame_accepts_only_what_the_full_bundle_accepts"
@@ -6622,6 +6662,38 @@
   "replace": "    if False:\n        raise V.VarsError(\"an overlay verdict is",
   "kills": [
    "test_19d_a_key_outside_the_roster_answers_as_an_overlay"
+  ]
+ },
+ "m-verify-bundle-arity": {
+  "file": "verify/minds_verify.py",
+  "find": "    if len(c.slots) != _STANDARD_ARITY.get(c.h_schema, len(c.slots)):",
+  "replace": "    if False:",
+  "kills": [
+   "test_172_both_verifiers_refuse_a_cell_of_another_arity"
+  ]
+ },
+ "m-verify-frame-subject": {
+  "file": "verify/minds_verify.py",
+  "find": "    if not is_evaluated(cell(d)):",
+  "replace": "    if False:",
+  "kills": [
+   "test_172_both_verifiers_refuse_a_cell_of_another_arity"
+  ]
+ },
+ "m-js-bundle-arity": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  if (c.slots.length !== (STANDARD_ARITY.get(c.h_schema) ?? c.slots.length))",
+  "replace": "  if (false)",
+  "kills": [
+   "test_172_both_verifiers_refuse_a_cell_of_another_arity"
+  ]
+ },
+ "m-js-frame-subject": {
+  "file": "verify/minds_verify.mjs",
+  "find": "  if (!isEval(cell(dHex)))",
+  "replace": "  if (false)",
+  "kills": [
+   "test_172_both_verifiers_refuse_a_cell_of_another_arity"
   ]
  }
 }

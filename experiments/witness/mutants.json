@@ -189,6 +189,11 @@
   "replace": "object_pairs_hook=one_reading)",
   "kills": "test_11_a_term_reads_one_way_and_a_crash_is_no_verdict"
  },
+ "m-term-nesting": {
+  "find": "    except (ValueError, RecursionError):  # nested",
+  "replace": "    except ValueError:  # nested",
+  "kills": "test_11_a_term_reads_one_way_and_a_crash_is_no_verdict"
+ },
  "m-lean-kill-edges": {
   "find": "            items = hvec(atoms, c[edge])\n",
   "replace": "            items = hvec(atoms, c[edge]) if edge in (\"relies\", \"attests\") else []\n",

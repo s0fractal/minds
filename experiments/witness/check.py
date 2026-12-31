@@ -263,7 +263,7 @@ def read_term(raw: bytes) -> object:
         raise refuse("FORMAT", f"{token} is not JSON")
     try:
         return json.loads(raw.decode("utf-8"), object_pairs_hook=one_reading, parse_constant=not_json)
-    except ValueError:
+    except (ValueError, RecursionError):  # nested deeper than this interpreter reads: no term is
         raise refuse("FORMAT", "the term is not UTF-8 JSON") from None
 
 

@@ -6512,7 +6512,12 @@ class TestVars1Conformance(unittest.TestCase):
         constants = [(text[:-1] + f', "extra": {x}}}').encode()
                      for t in ("NaN", "Infinity", "-Infinity") for x in (t, f'{{"nested": {t}}}')]
         self.assertEqual(cli("verify-attestation", (text[:-1] + ', "extra": {"nested": 1.5}}').encode(), pk)[0], 0)
-        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants):
+        # nested past the bound is refused, whatever the stack of the reader's interpreter holds (antigravity on #222)
+        deep = [(text[:-1] + f', "extra": {"[" * n}{"]" * n}}}').encode() for n in (64, 250_000)]
+        self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {"[" * 63}{"]" * 63}}}').encode(), pk)[0], 0)
+        quoted = '"\\"\\\\' + "[" * 80 + '"'
+        self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {quoted}}}').encode(), pk)[0], 0)
+        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants, *deep):
             for cmd, pins in (("verify-attestation", (pk,)), ("inspect-attestation", ())):
                 self.assertEqual(cli(cmd, raw, *pins), (2, {}), (cmd, raw[:40]))
         # a crash of the verifier is no verdict: it exits 3, not 1
@@ -11356,7 +11361,10 @@ class TestVars1Conformance(unittest.TestCase):
                 path = Path(self.tmp.name) / f"deep-{len(files)}.json"
                 path.write_text(json.dumps(dict(bundle, atoms=bundle["atoms"] + ([raw.hex()] if raw else []))))
                 files.append(str(path))
-        said = subprocess.run([node, "--input-type=module", "-e", js, (ROOT_DIR / "verify" / "minds_verify.mjs").as_uri(), *files],
+        # a stack of 400 KB: the band is met while the reader is still interpreted, and spans several depths. On the default
+        # one the engine may have compiled it by then, and the band was there in one run and not in the next (CI of #229)
+        said = subprocess.run([node, "--stack-size=400", "--input-type=module", "-e", js,
+                               (ROOT_DIR / "verify" / "minds_verify.mjs").as_uri(), *files],
                               check=True, capture_output=True, text=True).stdout
         self.assertEqual(json.loads(said), [0] + [2] * (len(files) - 1))
 
@@ -11688,6 +11696,24 @@ class TestVars1Conformance(unittest.TestCase):
                 self.assertEqual((gate is None, host is None), (want is None, want is None))
                 if want:
                     self.assertRegex(host, rf"^VarsError: .*{want}.*\[rules kernel E-")
+
+    def test_172_both_verifiers_refuse_a_cell_of_another_arity(self) -> None:
+        """A slot is read by its position, so a cell of a standard schema with fewer slots or more is refused as it is read
+        from a bundle, and a frame is about a cell that has a policy slot. Neither verifier crashes and neither reads on."""
+        import importlib.util
+        import minds_verify as MV
+        spec = importlib.util.spec_from_file_location("verify_worlds", ROOT_DIR / "tools" / "verify_worlds.py")
+        W = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(W)
+        self.assertIsNotNone(shutil.which("node"), "the JavaScript verifier is asked under Node")
+        rec, made = W.recorder(), W.misshapen()
+        self.assertEqual(len(made), 7)
+        for name, fn, (b,) in made:
+            want = "the revindex frame's decision is not a contract, decision or question" if "frame" in name else "cell arity does not match schema arity"
+            self.assertEqual(self._refusal(lambda: getattr(MV, fn)(b)), f"VarsError: {want}", name)
+            rec.call(fn, (b,), [], (), name)
+        said = W.ask(rec)
+        self.assertEqual((said["answered"], said["differences"]), (7, 0), json.dumps(said["first"], indent=1)[:3000])
 
     @staticmethod
     def _refusal(fn):

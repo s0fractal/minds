@@ -516,6 +516,15 @@ BUNDLE_FORMAT = "vars-1.projection-bundle@1"
 _STANDARD_ARITY = {H_SCHEMA[name]: len(descriptors) for name, descriptors in SCHEMA_SPECS.items()}
 
 
+def _cell(raw: bytes) -> Cell:
+    """A cell a bundle carries. One of a standard schema with another arity is in no history (§1.2), and what reads its
+    slots by position would find none there, so it is refused before anything is read of it."""
+    c = Cell.decode(raw)
+    if len(c.slots) != _STANDARD_ARITY.get(c.h_schema, len(c.slots)):
+        raise VarsError("cell arity does not match schema arity")
+    return c
+
+
 def parse_kernel_input(kernel_input: bytes, encoding: str = "v1") -> Dict[str, object]:
     """A kernel input (§4.3) in `encoding` as data: POL1 rosters as key indices, cells in order with their slots,
     edges and references as cell indices, and seals as (target, context, key index, commit). Key bytes are not in the
@@ -875,8 +884,8 @@ def verify_projection(bundle: Dict[str, object], require: Optional[List[bytes]] 
     leaves `kernel: "witnessed"` with the reason in `explain.kernel`."""
     if not isinstance(bundle, dict) or bundle.get("format") != BUNDLE_FORMAT:
         raise VarsError("unknown projection bundle format")
-    cell = Cell.decode(bytes.fromhex(bundle["cell"]))
-    if cell.h_schema != H_SCHEMA["projection"] or len(cell.slots) != 5:
+    cell = _cell(bytes.fromhex(bundle["cell"]))
+    if cell.h_schema != H_SCHEMA["projection"]:
         raise VarsError("bundle cell is not a projection")
     atoms = _bundle_atoms(bundle)
     try:
@@ -997,12 +1006,12 @@ def verify_attestation(bundle: Dict[str, object], require: Optional[List[bytes]]
     `kernel` says whether its output was the witnesses' word or checked here."""
     if not isinstance(bundle, dict) or bundle.get("format") != ATTESTATION_FORMAT:
         raise VarsError("unknown attestation bundle format")
-    d = Cell.decode(bytes.fromhex(bundle["cell"]))
-    if d.h_schema not in (H_SCHEMA["contract"], H_SCHEMA["decision"]) or len(d.slots) != 4:
+    d = _cell(bytes.fromhex(bundle["cell"]))
+    if d.h_schema not in (H_SCHEMA["contract"], H_SCHEMA["decision"]):
         raise VarsError("bundle cell is not a contract or decision")
     if d.slots[1] != H_EMPTY:
         raise VarsError("a decision that requires a computation needs replay, hence the repository")
-    sc = Cell.decode(bytes.fromhex(bundle["scope"]))
+    sc = _cell(bytes.fromhex(bundle["scope"]))
     if sc.h_schema != H_SCHEMA["scope"]:
         raise VarsError("bundle scope is not a scope cell")
     atoms = _bundle_atoms(bundle)
@@ -1016,7 +1025,7 @@ def verify_attestation(bundle: Dict[str, object], require: Optional[List[bytes]]
         raise VarsError("evaluator policy is malformed or names a weak key")
     verdicts: Dict[bytes, Cell] = {}
     for vh in bundle["verdicts"]:
-        w = Cell.decode(bytes.fromhex(vh))
+        w = _cell(bytes.fromhex(vh))
         if w.h_schema != H_SCHEMA["verdict"] or w.h_payload != d.id:
             raise VarsError("a verdict in the bundle does not judge this cell")
         verdicts[w.id] = w
@@ -1305,7 +1314,7 @@ def _decode_revindex_frame(part: Dict[str, object], decision_hex: str, grounded:
         leaves[key] = entry
     cells: Dict[bytes, Cell] = {}
     for ch in part["cells"]:
-        c = Cell.decode(bytes.fromhex(ch))
+        c = _cell(bytes.fromhex(ch))
         cells[c.id] = c
     atoms: Dict[bytes, bytes] = {}
     for ah in part["atoms"]:
@@ -1357,6 +1366,8 @@ def _decode_revindex_frame(part: Dict[str, object], decision_hex: str, grounded:
     own = lambda c: c.slots[1] if c.h_schema == H_SCHEMA["question"] else c.slots[3]
     into = lambda x: {y for k in REVINDEX_EVICT for y in leaf(x)[k]}
 
+    if not is_evaluated(cell(d)):
+        raise VarsError("the revindex frame's decision is not a contract, decision or question")
     judges, named = judges_of(d)
     ev: Set[bytes] = {d}
     read = down({d} | judges | named)
@@ -1439,12 +1450,12 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
         raw = bytes.fromhex(ah)
         validate_atom(raw)
         atoms[sha256(raw)] = raw
-    scopes = [Cell.decode(bytes.fromhex(sh)) for sh in bundle["scopes"]]
+    scopes = [_cell(bytes.fromhex(sh)) for sh in bundle["scopes"]]
     if not scopes or scopes[0].id != epoch:
         raise VarsError("frame scopes must start at the governing epoch")
     rosters: Dict[bytes, Set[bytes]] = {}
     for idx_sc, sc in enumerate(scopes):
-        if sc.h_schema != H_SCHEMA["scope"] or len(sc.slots) != 3:
+        if sc.h_schema != H_SCHEMA["scope"]:
             raise VarsError("frame scope cell is malformed")
         if idx_sc > 0:
             prev_sc = scopes[idx_sc - 1]
@@ -1462,7 +1473,7 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
     if scopes[0].slots[2] != rules_id:
         raise VarsError("governing scope rules disagree with frame attestation rules")
     d = cells[d_id]
-    if d.h_schema not in (H_SCHEMA["contract"], H_SCHEMA["decision"]) or len(d.slots) != 4:
+    if d.h_schema not in (H_SCHEMA["contract"], H_SCHEMA["decision"]):
         raise VarsError("frame decision cell is not a contract or decision")
     if d.slots[1] != H_EMPTY:
         raise VarsError("a decision that requires a computation needs replay, hence the repository")
@@ -1545,7 +1556,7 @@ def verify_frame_attestation(bundle: Dict[str, object], require: Optional[List[b
         pr = verify_projection(pb, kernels=kernels, timeout=timeout)
         if pr["tip"] != tip or pr["rules"] != rules_id.hex():
             raise VarsError("frame projection disagrees with frame tip or rules")
-        if named_in(Cell.decode(bytes.fromhex(pb["cell"]))) != bundle["scope"]:
+        if named_in(_cell(bytes.fromhex(pb["cell"]))) != bundle["scope"]:
             raise VarsError("frame projection is not shown to be of the frame's scope")
         projection_witnessed = pr["witnessed"]
         witnesses = pr["witnesses"]
@@ -1678,7 +1689,7 @@ def judge_portable(bundle: Dict[str, object], require: Optional[List[bytes]] = N
                 elif where == "seal":
                     points = Seal.decode(obj).h_target == key
                 else:
-                    c = Cell.decode(obj)
+                    c = _cell(obj)
                     if k == "payload":
                         points = c.h_schema == H_SCHEMA["verdict"] and c.h_payload == key
                     elif k == "named":
@@ -1823,10 +1834,27 @@ Exit 0 or 1 is the verdict; 2 a refusal of the bundle or the command line; 3 an 
 output is checked here, not taken on its witnesses' word; then every command also needs `kernel: verified_here`."""
 
 
+MAX_NESTING = 64  # the deepest a bundle's lists and objects may stand in one another; a real one stands 4 deep
+_NESTING = re.compile(r'"[^"\\]*(?:\\.?[^"\\]*)*"?|[\[{\]}]', re.DOTALL)
+
+
+def nesting(text: str) -> int:
+    """How deep the lists and objects of the JSON `text` stand in one another, read without recursion."""
+    depth = deepest = 0
+    for m in _NESTING.finditer(text):
+        if m.group() in ("[", "{"):
+            depth += 1
+            deepest = max(deepest, depth)
+        elif m.group() in ("]", "}"):
+            depth -= 1
+    return deepest
+
+
 def read_bundle(raw: bytes) -> object:
     """The bundle in `raw`, read one way only: an object that names a key twice has two readings (Python keeps the
     last value, other readers the first), so it is refused rather than read by one convention; so are NaN, Infinity
-    and -Infinity, which Python's json reads and JSON does not have."""
+    and -Infinity, which Python's json reads and JSON does not have. One nested deeper than MAX_NESTING is refused too:
+    how deep a reader can go is its interpreter's, and a bundle one reads and another crashes on has two readings."""
     def one_reading(pairs: List[Tuple[str, object]]) -> Dict[str, object]:
         if len({k for k, _ in pairs}) != len(pairs):
             raise VarsError("an object of the bundle names a key twice")
@@ -1834,7 +1862,10 @@ def read_bundle(raw: bytes) -> object:
 
     def not_json(token: str) -> object:
         raise VarsError(f"{token} is not JSON")
-    return json.loads(raw.decode("utf-8"), object_pairs_hook=one_reading, parse_constant=not_json)
+    text = raw.decode("utf-8")
+    if nesting(text) > MAX_NESTING:
+        raise VarsError(f"the bundle nests deeper than {MAX_NESTING}")
+    return json.loads(text, object_pairs_hook=one_reading, parse_constant=not_json)
 
 
 def main(argv: List[str]) -> int:

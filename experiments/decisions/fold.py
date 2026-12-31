@@ -122,7 +122,7 @@ def read_candidates(raw: bytes) -> List[Dict[str, object]]:
         return dict(pairs)
     try:
         doc = json.loads(raw.decode("utf-8"), object_pairs_hook=one_reading)
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:
         raise Bad(f"not UTF-8 JSON: {e}") from None
     if not isinstance(doc, dict) or doc.get("format") != FORMAT or not isinstance(doc.get("candidates"), list):
         raise Bad(f"not a {FORMAT} document")

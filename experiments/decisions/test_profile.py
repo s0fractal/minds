@@ -150,6 +150,9 @@ class T(unittest.TestCase):
         # a profile that reads two ways is refused
         with self.assertRaises(PF.Bad):
             PF.read_profile(b'{"format": "minds.decisions.profile@1", "goals": [], "goals": []}')
+        for read in (PF.read_profile, F.read_candidates):  # nor one no parser's stack holds
+            with self.assertRaises(PF.Bad if read is PF.read_profile else F.Bad):
+                read(b"[" * 250_000 + b"]" * 250_000)
         with self.assertRaises(PF.Bad):
             PF.check_profile({**prof, "preferences": {"min_cut_threshold": 0}})
 
