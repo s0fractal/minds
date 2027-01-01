@@ -2710,7 +2710,8 @@
     "m-pool-baseline",
     "m-pool-link",
     "m-pool-through",
-    "m-run-link"
+    "m-run-link",
+    "m-pool-red-baseline"
    ]
   },
   {
@@ -3972,7 +3973,8 @@
    "quote": "Every theorem a claim names is in the built Lean modules, once, and its proof reaches no `sorry` and no axiom but Lean's own `propext`, `Classical.choice` and `Quot.sound`",
    "status": "tested",
    "witnesses": [
-    "test:test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms"
+    "test:test_152_a_theorem_a_claim_names_is_proved_from_leans_own_axioms",
+    "test:test_174_the_theorems_claims_name_are_proved_in_the_built_modules"
    ],
    "mutants": [
     "m-axioms-sorry",
@@ -4404,7 +4406,9 @@
    ],
    "mutants": [
     "m-lean-current",
-    "m-lean-absent"
+    "m-lean-absent",
+    "m-lean-swapped",
+    "m-lean-hash-trusted"
    ]
   },
   {

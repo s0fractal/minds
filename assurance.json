@@ -43,7 +43,7 @@
      ],
      [
       "A Lean program that a test asks was built from the proofs that stand beside it",
-      "Tested, with mutants: `lake` says so before the first question; without `lake` it is taken as it is",
+      "Tested, with mutants: `lake` says so before the first question, and the file is the one that build made, by the hash its trace holds; without `lake` it is taken as it is",
       "`test_vars1.py` 173; `tools/lean_bin.py`"
      ],
      [
@@ -808,7 +808,7 @@
      [
       "Every theorem a claim names is in the built Lean modules, once, and its proof reaches no `sorry` and no axiom but Lean's own `propext`, `Classical.choice` and `Quot.sound`",
       "Tested, with mutants: Lean lists the axioms of every theorem it loads (`collectAxioms`). That a theorem says what its claim says is read by people and agents, not checked here",
-      "`test_vars1.py` 152; `tools/check_axioms.py`"
+      "`test_vars1.py` 152, 174; `tools/check_axioms.py`"
      ],
      [
       "Between two tips that agree on what `Settled(d)` reads, a contract, decision or question `d` is Settled at both or at neither: the cells that judge `d` (a cell that attests it, an INVALID verdict on it or on a checkpoint such a cell names) are the same and have the same endorsers, the cells of the frame are live at both or at neither, and `d` names an evaluator policy of its own or the governing scopes have one admission policy; on a set closed under `relies` and under the witnesses of what it holds, the same holds of Grounded",
@@ -895,8 +895,8 @@
       "`test_vars1.py` 84; `tools/mutant_test.py`, `tools/run_mutants.py` `verdict`"
      ],
      [
-      "Mutants run N at once give the verdicts of one at a time: each worker mutates a clone of its own that is the working tree (HEAD, its uncommitted changes, new and deleted files, the chain's refs, the built Lean executables by a link; a link is copied as a link, and nothing is written through one), and no worker touches the checkout it was started from; a shard is every K-th mutant in sorted order. Each kernel crate the mutants build is first built once, unmutated, before any worker starts (installing its pinned toolchain once); a crate that does not build stops the run with no verdict",
-      "Tested, with mutants: a fixture repository with a change, a new file, a deletion and an ignored file; serial, pooled and two shards; a tracked link renamed and one replaced by a file (Codex, finding 1e86277d on #98); a crate that does not build",
+      "Mutants run N at once give the verdicts of one at a time: each worker mutates a clone of its own that is the working tree (HEAD, its uncommitted changes, new and deleted files, the chain's refs, the built Lean executables by a link; a link is copied as a link, and nothing is written through one), and no worker touches the checkout it was started from; a shard is every K-th mutant in sorted order. Each kernel crate the mutants build is first built once, unmutated, before any worker starts (installing its pinned toolchain once); a crate that does not build stops the run with no verdict, and so does a test the run would ask that fails without a mutant, in a shard as by name",
+      "Tested, with mutants: a fixture repository with a change, a new file, a deletion and an ignored file; serial, pooled and two shards; a tracked link renamed and one replaced by a file (Codex, finding 1e86277d on #98); a crate that does not build; a test that is red on its own (Codex, finding 8b6ac723 on #230)",
       "`test_vars1.py` 141; `tools/run_mutants.py` `worker_trees`, `main`"
      ],
      [

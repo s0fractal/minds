@@ -327,8 +327,9 @@ def main(argv: list[str]) -> int:
             print(f"BASELINE {p}")
         print(f"nothing run: {len(problems)} kernel crate(s) do not build unmutated")
         return 2
-    # asked only for mutants named by hand: a run of all of them stands beside CI's own run of every test
-    problems = already_red({t for mid in ids for t in mutants[mid].get("kills", [])}, ROOT, jobs)
+    # asked in every run: CI's job of all the tests builds more of Lean than a shard's does, so a test green there could be
+    # red here under every mutant and count each as killed (Codex on #230)
+    problems = already_red({t for mid in chosen for t in mutants[mid].get("kills", [])}, ROOT, jobs)
     if problems:
         for p in problems:
             print(f"BASELINE {p}")

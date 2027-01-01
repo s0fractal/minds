@@ -6751,5 +6751,29 @@
   "kills": [
    "test_173_no_test_asks_a_lean_program_of_other_sources"
   ]
+ },
+ "m-lean-swapped": {
+  "file": "tools/lean_bin.py",
+  "find": "[\"outputs\"] != is_now",
+  "replace": "[\"outputs\"] is is_now",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
+ },
+ "m-lean-hash-trusted": {
+  "file": "tools/lean_bin.py",
+  "find": "\"--no-build\", \"--rehash\"",
+  "replace": "\"--no-build\"",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
+ },
+ "m-pool-red-baseline": {
+  "file": "tools/run_mutants.py",
+  "find": "already_red({t for mid in chosen for t",
+  "replace": "already_red({t for mid in ids for t",
+  "kills": [
+   "test_141_mutant_workers_mutate_trees_of_their_own_that_are_the_working_tree"
+  ]
  }
 }
