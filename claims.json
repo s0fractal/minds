@@ -2047,6 +2047,22 @@
    ]
   },
   {
+   "id": "offline.digits",
+   "quote": "So\nis one that holds a whole number of more than 64 digits, which one interpreter reads and another refuses.",
+   "status": "tested",
+   "witnesses": [
+    "test:test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word",
+    "test:test_134_the_browser_verifier_answers_as_this_file_does"
+   ],
+   "mutants": [
+    "m-verify-digits",
+    "m-verify-digits-bound",
+    "m-verify-digits-sign",
+    "m-js-digits",
+    "m-js-digits-sign"
+   ]
+  },
+  {
    "id": "offline.arity",
    "quote": "So\nis one that carries a cell of a standard schema with another number of slots, which no history holds (§1.2).",
    "status": "tested",

@@ -572,6 +572,7 @@ PUBKEY...` or `inspect-projection|inspect-attestation BUNDLE.json` (same argumen
 no bundle check reads one. A bundle must read one way: one that is not UTF-8 JSON, or in which an object names a
 key twice, is refused (exit 2), since readers differ on which value of a repeated key counts. So is one whose lists and
 objects stand more than 64 deep in one another: how deep a reader can go is its interpreter's, not the bundle's. So
+is one that holds a whole number of more than 64 digits, which one interpreter reads and another refuses. So
 is one that carries a cell of a standard schema with another number of slots, which no history holds (§1.2). A crash of the
 verifier exits 3, which no verdict uses. The verifier reads every rules identity the host implements, by its table
 `KNOWN_RULES`: `H_LENS_KERNEL` and `H_LENS_KERNEL_V1B` in v1's input encoding, `H_LENS_KERNEL_V2` in v2's, whose

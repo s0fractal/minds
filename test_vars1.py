@@ -6517,7 +6517,10 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {"[" * 63}{"]" * 63}}}').encode(), pk)[0], 0)
         quoted = '"\\"\\\\' + "[" * 80 + '"'
         self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {quoted}}}').encode(), pk)[0], 0)
-        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants, *deep):
+        # so is a whole number Python reads or refuses by its version: 4300 digits are its own bound
+        long = [(text[:-1] + f', "extra": {{"n": {sign}{"9" * n}}}}}').encode() for sign in ("", "-") for n in (65, 4301)]
+        self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": [{"9" * 64}, -{"9" * 64}, 1.{"1" * 5000}]}}').encode(), pk)[0], 0)
+        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants, *deep, *long):
             for cmd, pins in (("verify-attestation", (pk,)), ("inspect-attestation", ())):
                 self.assertEqual(cli(cmd, raw, *pins), (2, {}), (cmd, raw[:40]))
         # a crash of the verifier is no verdict: it exits 3, not 1
