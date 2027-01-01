@@ -11724,8 +11724,12 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(current(same), same)
         with self.assertRaisesRegex(RuntimeError, "built from other sources"):
             current(changed)
-        with self.assertRaisesRegex(RuntimeError, "is not built"):
-            current(same.with_name("vars1none"))
+        with unittest.mock.patch("lean_bin.shutil.which", return_value=None):    # no lake to ask: what is there is taken
+            current.cache_clear()
+            self.assertEqual(current(changed), changed)
+            with self.assertRaises(RuntimeError):
+                current(same.with_name("vars1none"))
+        current.cache_clear()
 
     def test_172_both_verifiers_refuse_a_cell_of_another_arity(self) -> None:
         """A slot is read by its position, so a cell of a standard schema with fewer slots or more is refused as it is read
