@@ -6735,5 +6735,21 @@
   "kills": [
    "test_172_both_verifiers_refuse_a_cell_of_another_arity"
   ]
+ },
+ "m-lean-current": {
+  "file": "tools/lean_bin.py",
+  "find": "cwd=proofs, capture_output=True).returncode:",
+  "replace": "cwd=proofs, capture_output=True).returncode and False:",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
+ },
+ "m-lean-absent": {
+  "file": "tools/lean_bin.py",
+  "find": "    if not binary.exists():",
+  "replace": "    if False:",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
  }
 }

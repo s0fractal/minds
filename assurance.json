@@ -42,6 +42,11 @@
       "`test_vars1_props.py`"
      ],
      [
+      "A Lean program that a test asks was built from the proofs that stand beside it",
+      "Tested, with mutants: `lake` says so before the first question; without `lake` it is taken as it is",
+      "`test_vars1.py` 173; `tools/lean_bin.py`"
+     ],
+     [
       "On every two-cell log in three families (a genesis scope plus: an axiom relying on it; an acceptance of it; a foreign scope no acceptance admits), with symbolic threshold, origin, birth and one extra seal, the kernel does not panic or overflow, and refuses with a known code or answers with status bits that obey §4.2 (effective = not invalidated; active ⇒ effective, accepted, not retired, not superseded; stale ⇒ active; local ⇒ accepted; flags 0/1; the governing scope is a local scope)",
       "Bounded (Kani 0.68, local: `kernel/assure.sh kani`, 4–7 min and 14–15 GB each; not in CI)",
       "`kernel/src/lib.rs` `proofs`"

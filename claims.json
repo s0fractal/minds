@@ -4395,6 +4395,19 @@
    ]
   },
   {
+   "id": "assurance.lean-current",
+   "source": "ASSURANCE.md",
+   "quote": "A Lean program that a test asks was built from the proofs that stand beside it",
+   "status": "tested",
+   "witnesses": [
+    "test:test_173_no_test_asks_a_lean_program_of_other_sources"
+   ],
+   "mutants": [
+    "m-lean-current",
+    "m-lean-absent"
+   ]
+  },
+  {
    "id": "assurance.offline-pass3",
    "source": "ASSURANCE.md",
    "quote": "An offline client's Pass 3 equals the lens's Settled",

@@ -11700,6 +11700,33 @@ class TestVars1Conformance(unittest.TestCase):
                 if want:
                     self.assertRegex(host, rf"^VarsError: .*{want}.*\[rules kernel E-")
 
+    def test_173_no_test_asks_a_lean_program_of_other_sources(self) -> None:
+        """A built Lean program answers by the sources it was built from. tools/lean_bin.py gives one to a test only when
+        `lake` holds it current: not one that is absent, nor one built before a source changed (vars1exec of 24
+        December answered test 159 by the model as it was before the 25th). Two trees share one build here; one has a
+        source changed after it."""
+        sys.path.insert(0, str(ROOT_DIR / "tools"))
+        from lean_bin import current
+        proofs = ROOT_DIR / "proofs"
+        built = proofs / ".lake" / "build" / "bin" / "vars1mask"
+        if not built.exists() or shutil.which("lake") is None:
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail("vars1mask or lake is not here, and MINDS_REQUIRE_LEAN=1 requires them")
+            self.skipTest("vars1mask or lake is not here")
+        self.assertEqual(current(built), built)
+        trees = [Path(self.tmp.name) / n / "proofs" for n in ("same", "changed")]
+        for tree in trees:
+            shutil.copytree(proofs, tree, ignore=shutil.ignore_patterns(".lake"))
+            shutil.copytree(proofs / ".lake", tree / ".lake", symlinks=True)
+        with (trees[1] / "Vars1" / "Mask.lean").open("a") as f:
+            f.write("\n-- a word more\n")
+        same, changed = [t / ".lake" / "build" / "bin" / "vars1mask" for t in trees]
+        self.assertEqual(current(same), same)
+        with self.assertRaisesRegex(RuntimeError, "built from other sources"):
+            current(changed)
+        with self.assertRaisesRegex(RuntimeError, "is not built"):
+            current(same.with_name("vars1none"))
+
     def test_172_both_verifiers_refuse_a_cell_of_another_arity(self) -> None:
         """A slot is read by its position, so a cell of a standard schema with fewer slots or more is refused as it is read
         from a bundle, and a frame is about a cell that has a policy slot. Neither verifier crashes and neither reads on."""

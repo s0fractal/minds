@@ -79,8 +79,10 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT_DIR))
+sys.path.insert(0, str(ROOT_DIR / "tools"))
 
 import sigma_glyph as SG  # noqa: E402
+from lean_bin import current  # noqa: E402
 import sigma_resume as SR  # noqa: E402
 import vars1 as V  # noqa: E402
 
@@ -1254,9 +1256,7 @@ def exec_facts(kernel_input: bytes, kernel_output: bytes) -> Tuple[str, bytes]:
 def exec_statuses(line: str) -> List[int]:
     global _EXEC
     if _EXEC is None:
-        if not EXEC_BIN.exists():
-            raise RuntimeError("build the executable lens first: cd proofs && lake build vars1exec")
-        _EXEC = subprocess.Popen([str(EXEC_BIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        _EXEC = subprocess.Popen([str(current(EXEC_BIN))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     _EXEC.stdin.write(line + "\n")
     _EXEC.stdin.flush()
     out = _EXEC.stdout.readline().strip()
@@ -1821,9 +1821,7 @@ def fold_facts(kernel_input: bytes) -> str:
 def model_fold(line: str) -> List[int]:
     global _FOLD
     if _FOLD is None:
-        if not FOLD_BIN.exists():
-            raise RuntimeError("build the model fold first: cd proofs && lake build vars1fold")
-        _FOLD = subprocess.Popen([str(FOLD_BIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        _FOLD = subprocess.Popen([str(current(FOLD_BIN))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     _FOLD.stdin.write(line + "\n")
     _FOLD.stdin.flush()
     out = _FOLD.stdout.readline().strip()
@@ -2256,15 +2254,14 @@ def gen_cycle_cases(rng: random.Random, n_tables: int) -> List[tuple]:
 
 def model_cycle(cases: List[tuple]) -> List[str]:
     """`vars1cycle`'s answers, one per case: two letters (P, N, R), `checkCycle`'s then `gateCycle`'s."""
-    if not CYCLE_BIN.exists():
-        raise RuntimeError("build the model's cycle checker first: cd proofs && lake build vars1cycle")
+    checker = current(CYCLE_BIN)
     lines = []
     for table, start, entry, k, acts, cost, ceil in cases:
         enc = []
         for t in table:
             enc += [0] if t[0] == "nf" else [1] if t[0] == "blocked" else [2, t[1], t[2]]
         lines.append(" ".join(map(str, [len(table), *enc, start, entry, k, acts, cost, ceil])))
-    out = subprocess.run([str(CYCLE_BIN)], input="\n".join(lines) + "\n", capture_output=True, text=True,
+    out = subprocess.run([str(checker)], input="\n".join(lines) + "\n", capture_output=True, text=True,
                          check=True).stdout.split()
     if len(out) != len(cases) or any(len(x) != 2 or set(x) - {"P", "N", "R"} for x in out):
         raise RuntimeError(f"vars1cycle answered {out[:5]}… for {len(cases)} cases")
