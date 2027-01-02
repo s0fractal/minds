@@ -11736,7 +11736,8 @@ class TestVars1Conformance(unittest.TestCase):
             f.write("\n-- a word more\n")
         same, changed, swapped = [t / ".lake" / "build" / "bin" / "vars1exec" for t in trees]
         self.assertEqual(current(same), same)
-        shutil.copy2(swapped.with_name("vars1fold"), swapped)
+        swapped.chmod(0o755)
+        swapped.write_bytes(swapped.read_bytes() + b"\n")          # a program of its own making: no other need be built
         with self.assertRaisesRegex(RuntimeError, "not the program its build made"):
             current(swapped)
         with self.assertRaisesRegex(RuntimeError, "built from other sources"):
