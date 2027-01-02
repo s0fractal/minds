@@ -311,6 +311,15 @@ def parse_pol1(raw: bytes) -> Tuple[int, bytes]:
         raise VarsError("POL1 threshold must be >= 1")
     return threshold, raw[6:38]
 
+MAX_DIGITS = 64  # of a whole number in JSON: Python reads 4300 and refuses more, or any number, by its version and its settings
+
+
+def _whole(digits: str) -> int:
+    if len(digits.lstrip("-")) > MAX_DIGITS:
+        raise VarsError(f"a whole number of more than {MAX_DIGITS} digits")
+    return int(digits)
+
+
 def validate_atom(raw: bytes, extended: Optional[Callable[[bytes], None]] = None) -> None:
     """Refuse an atom that is not well formed. SGS1 states and SigmaNodeV2 nodes need Book I (sigma-glyph) to decode:
     `extended` checks them, and without it (offline) they are refused, since no bundle check reads one."""
@@ -330,7 +339,7 @@ def validate_atom(raw: bytes, extended: Optional[Callable[[bytes], None]] = None
         extended(raw)
     elif raw[:1] == b"{":
         try:
-            doc = json.loads(raw.decode("utf-8"))
+            doc = json.loads(raw.decode("utf-8"), parse_int=_whole)
             again = json.dumps(doc, sort_keys=True, separators=(",", ":")).encode("utf-8")
         except Exception as e:  # nested deeper than this interpreter reads, or reads but does not write, is refused too
             raise VarsError(f"invalid JSON atom: {e}") from None
@@ -1854,7 +1863,8 @@ def read_bundle(raw: bytes) -> object:
     """The bundle in `raw`, read one way only: an object that names a key twice has two readings (Python keeps the
     last value, other readers the first), so it is refused rather than read by one convention; so are NaN, Infinity
     and -Infinity, which Python's json reads and JSON does not have. One nested deeper than MAX_NESTING is refused too:
-    how deep a reader can go is its interpreter's, and a bundle one reads and another crashes on has two readings."""
+    how deep a reader can go is its interpreter's, and a bundle one reads and another crashes on has two readings. So is
+    a whole number of more than MAX_DIGITS digits (_whole)."""
     def one_reading(pairs: List[Tuple[str, object]]) -> Dict[str, object]:
         if len({k for k, _ in pairs}) != len(pairs):
             raise VarsError("an object of the bundle names a key twice")
@@ -1865,7 +1875,7 @@ def read_bundle(raw: bytes) -> object:
     text = raw.decode("utf-8")
     if nesting(text) > MAX_NESTING:
         raise VarsError(f"the bundle nests deeper than {MAX_NESTING}")
-    return json.loads(text, object_pairs_hook=one_reading, parse_constant=not_json)
+    return json.loads(text, object_pairs_hook=one_reading, parse_int=_whole, parse_constant=not_json)
 
 
 def main(argv: List[str]) -> int:

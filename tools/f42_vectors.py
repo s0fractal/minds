@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from lean_bin import current
+
 ROOT = Path(__file__).resolve().parent.parent
 ORACLE = ROOT / "proofs" / ".lake" / "build" / "bin" / "vars1mask"
 OUT = ROOT / "proofs" / "vectors" / "f42.json"
@@ -54,9 +56,7 @@ def cases() -> tuple[list[list[str]], list[dict]]:
 
 
 def ask(lines: list[str]) -> list[str]:
-    if not ORACLE.exists():
-        raise SystemExit("build the oracle first: cd proofs && lake build vars1mask")
-    out = subprocess.run([str(ORACLE)], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
+    out = subprocess.run([str(current(ORACLE))], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
     answers = out.stdout.splitlines()
     if len(answers) != len(lines) or "E" in answers:
         raise SystemExit("the oracle refused a case: every case must lie in its domain")

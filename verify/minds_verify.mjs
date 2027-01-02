@@ -169,6 +169,8 @@ export function decodeUtf8(b) {
 // ---------------------------------------------------------------------------------------------------------------
 // json.loads: the same grammar and the same error words and positions (in code points) as CPython's scanner. With
 // `oneReading`, an object that names a key twice and NaN, Infinity and -Infinity are refused, as read_bundle does.
+const MAX_DIGITS = 64;  // of a whole number, as minds_verify.py bounds it
+
 export function pyLoads(s, { oneReading = false } = {}) {
   const pos = (i) => Array.from(s.slice(0, i)).length;
   const err = (msg, i) => {
@@ -239,6 +241,7 @@ export function pyLoads(s, { oneReading = false } = {}) {
     const m = /^(-?(?:0|[1-9][0-9]*))(\.[0-9]+)?([eE][-+]?[0-9]+)?/.exec(s.slice(i));
     if (m && m[0] && m[1] !== "-") {
       if (m[2] || m[3]) return [new PyFloat(Number(m[0])), i + m[0].length];
+      if (m[1].replace("-", "").length > MAX_DIGITS) throw new VarsError(`a whole number of more than ${MAX_DIGITS} digits`);
       const n = BigInt(m[1]);
       return [n >= BigInt(Number.MIN_SAFE_INTEGER) && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : n, i + m[0].length];
     }

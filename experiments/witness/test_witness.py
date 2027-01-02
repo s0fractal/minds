@@ -30,11 +30,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(ROOT), str(ROOT / "tools")]
 import vars1 as V  # noqa: E402
 import histories as HI  # noqa: E402
 import prove as PR  # noqa: E402
+from lean_bin import current  # noqa: E402
 
 
 def _load(name: str, path: Path):
@@ -73,7 +73,7 @@ def held(path, term, pin=None):
         except CK.Refused:
             lean = "REFUSED"
         else:
-            lean = subprocess.run([str(LEAN)], input=line + "\n", capture_output=True, text=True,
+            lean = subprocess.run([str(current(LEAN))], input=line + "\n", capture_output=True, text=True,
                                   check=True).stdout.strip()
         assert lean in ("ACCEPT", "REJECT", "REFUSED"), lean
         assert (lean == "ACCEPT") == (r["result"] == "HELD"), f"Lean {lean}, check.py {r}"
@@ -272,7 +272,7 @@ def lean_proves(path, tip, scope, d) -> bool:
         line = CK.lean_line(str(path), t, None, prove=True)
     except CK.Refused:
         return False
-    out = subprocess.run([str(LEAN), "--prove"], input=line + "\n", capture_output=True, text=True,
+    out = subprocess.run([str(current(LEAN)), "--prove"], input=line + "\n", capture_output=True, text=True,
                          check=True).stdout.strip()
     assert out in ("ACCEPT", "REJECT"), out
     return out == "ACCEPT"
@@ -411,7 +411,7 @@ def lean_grounds(path, tip, scope, ds) -> dict:
             kept.append(d)
         except CK.Refused:
             pass
-    out = subprocess.run([str(LEAN), "--ground"], input="".join(x + "\n" for x in lines), capture_output=True,
+    out = subprocess.run([str(current(LEAN)), "--ground"], input="".join(x + "\n" for x in lines), capture_output=True,
                          text=True, check=True).stdout.split()
     assert len(out) == len(kept) and set(out) <= {"ACCEPT", "REJECT"}, out
     return {**{d: False for d in ds}, **{d: o == "ACCEPT" for d, o in zip(kept, out)}}
@@ -422,7 +422,7 @@ def lean_unfounded_certs(path, certs) -> list:
     lines = [CK.lean_unfounded_line(str(path), cert, None, prove=False) for cert in certs]
     if not lines:
         return []
-    out = subprocess.run([str(LEAN), "--unfounded"], input="".join(x + "\n" for x in lines),
+    out = subprocess.run([str(current(LEAN)), "--unfounded"], input="".join(x + "\n" for x in lines),
                          capture_output=True, text=True, check=True).stdout.split()
     assert len(out) == len(lines) and set(out) <= {"ACCEPT", "REJECT"}, out
     return [o == "ACCEPT" for o in out]
@@ -440,7 +440,7 @@ def lean_prove_unfounded(path, tip, scope, ds) -> dict:
             pass
     if not lines:
         return {d: False for d in ds}
-    out = subprocess.run([str(LEAN), "--prove-unfounded"], input="".join(x + "\n" for x in lines),
+    out = subprocess.run([str(current(LEAN)), "--prove-unfounded"], input="".join(x + "\n" for x in lines),
                          capture_output=True, text=True, check=True).stdout.split()
     assert len(out) == len(kept) and set(out) <= {"ACCEPT", "REJECT"}, out
     return {**{d: False for d in ds}, **{d: o == "ACCEPT" for d, o in zip(kept, out)}}
@@ -465,7 +465,7 @@ def need_exec(test) -> None:
 def _exec_line(line: str) -> str:
     global _EXEC_PROC
     if _EXEC_PROC is None or _EXEC_PROC.poll() is not None:
-        _EXEC_PROC = subprocess.Popen([str(EXEC_BIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        _EXEC_PROC = subprocess.Popen([str(current(EXEC_BIN))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     _EXEC_PROC.stdin.write(line + "\n")
     _EXEC_PROC.stdin.flush()
     out = _EXEC_PROC.stdout.readline().strip()
@@ -1976,7 +1976,7 @@ class T(unittest.TestCase):
                                    (["--lean", "--prove-unfounded"], ["--prove-unfounded"])):
             r1 = subprocess.run([sys.executable, "-I", str(HERE / "check.py"), *ck_args, path, str(tfile)],
                                 capture_output=True, text=True, check=True)
-            r2 = subprocess.run([str(LEAN), *lean_args], input=r1.stdout, capture_output=True, text=True, check=True)
+            r2 = subprocess.run([str(current(LEAN)), *lean_args], input=r1.stdout, capture_output=True, text=True, check=True)
             self.assertEqual(r2.stdout.strip(), "ACCEPT", (ck_args, lean_args))
 
         # differential soundness & mutual exclusion across random_walk and history_chain

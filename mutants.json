@@ -2332,8 +2332,8 @@
  },
  "m-verify-constants": {
   "file": "verify/minds_verify.py",
-  "find": "    return json.loads(text, object_pairs_hook=one_reading, parse_constant=not_json)",
-  "replace": "    return json.loads(text, object_pairs_hook=one_reading)",
+  "find": "    return json.loads(text, object_pairs_hook=one_reading, parse_int=_whole, parse_constant=not_json)",
+  "replace": "    return json.loads(text, object_pairs_hook=one_reading, parse_int=_whole)",
   "kills": [
    "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
   ]
@@ -2374,6 +2374,46 @@
   "file": "verify/minds_verify.mjs",
   "find": "      if (c === \"\\\\\") i++;\n      else if (c === '\"') quoted",
   "replace": "      if (c === '\"') quoted",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-verify-digits": {
+  "file": "verify/minds_verify.py",
+  "find": "    if len(digits.lstrip(\"-\")) > MAX_DIGITS:",
+  "replace": "    if False:",
+  "kills": [
+   "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
+  ]
+ },
+ "m-verify-digits-bound": {
+  "file": "verify/minds_verify.py",
+  "find": "    if len(digits.lstrip(\"-\")) > MAX_DIGITS:",
+  "replace": "    if len(digits.lstrip(\"-\")) >= MAX_DIGITS:",
+  "kills": [
+   "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
+  ]
+ },
+ "m-verify-digits-sign": {
+  "file": "verify/minds_verify.py",
+  "find": "    if len(digits.lstrip(\"-\")) > MAX_DIGITS:",
+  "replace": "    if len(digits) > MAX_DIGITS:",
+  "kills": [
+   "test_99_a_bundle_reads_one_way_and_inspect_has_its_own_word"
+  ]
+ },
+ "m-js-digits": {
+  "file": "verify/minds_verify.mjs",
+  "find": "if (m[1].replace(\"-\", \"\").length > MAX_DIGITS)",
+  "replace": "if (false)",
+  "kills": [
+   "test_134_the_browser_verifier_answers_as_this_file_does"
+  ]
+ },
+ "m-js-digits-sign": {
+  "file": "verify/minds_verify.mjs",
+  "find": "if (m[1].replace(\"-\", \"\").length > MAX_DIGITS)",
+  "replace": "if (m[1].length > MAX_DIGITS)",
   "kills": [
    "test_134_the_browser_verifier_answers_as_this_file_does"
   ]
@@ -6694,6 +6734,46 @@
   "replace": "  if (false)",
   "kills": [
    "test_172_both_verifiers_refuse_a_cell_of_another_arity"
+  ]
+ },
+ "m-lean-current": {
+  "file": "tools/lean_bin.py",
+  "find": "cwd=proofs, capture_output=True).returncode:",
+  "replace": "cwd=proofs, capture_output=True).returncode and False:",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
+ },
+ "m-lean-absent": {
+  "file": "tools/lean_bin.py",
+  "find": "    if not binary.exists():",
+  "replace": "    if False:",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
+ },
+ "m-lean-swapped": {
+  "file": "tools/lean_bin.py",
+  "find": "[\"outputs\"] != is_now",
+  "replace": "[\"outputs\"] is is_now",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
+ },
+ "m-lean-hash-trusted": {
+  "file": "tools/lean_bin.py",
+  "find": "\"--no-build\", \"--rehash\"",
+  "replace": "\"--no-build\"",
+  "kills": [
+   "test_173_no_test_asks_a_lean_program_of_other_sources"
+  ]
+ },
+ "m-pool-red-baseline": {
+  "file": "tools/run_mutants.py",
+  "find": "already_red({t for mid in chosen for t",
+  "replace": "already_red({t for mid in ids for t",
+  "kills": [
+   "test_141_mutant_workers_mutate_trees_of_their_own_that_are_the_working_tree"
   ]
  }
 }

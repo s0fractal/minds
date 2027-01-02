@@ -6517,7 +6517,10 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {"[" * 63}{"]" * 63}}}').encode(), pk)[0], 0)
         quoted = '"\\"\\\\' + "[" * 80 + '"'
         self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": {quoted}}}').encode(), pk)[0], 0)
-        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants, *deep):
+        # so is a whole number Python reads or refuses by its version: 4300 digits are its own bound
+        long = [(text[:-1] + f', "extra": {{"n": {sign}{"9" * n}}}}}').encode() for sign in ("", "-") for n in (65, 4301)]
+        self.assertEqual(cli("verify-attestation", (text[:-1] + f', "extra": [{"9" * 64}, -{"9" * 64}, 1.{"1" * 5000}]}}').encode(), pk)[0], 0)
+        for raw in (twice.encode(), nested.encode(), b"\xff" + text.encode(), *constants, *deep, *long):
             for cmd, pins in (("verify-attestation", (pk,)), ("inspect-attestation", ())):
                 self.assertEqual(cli(cmd, raw, *pins), (2, {}), (cmd, raw[:40]))
         # a crash of the verifier is no verdict: it exits 3, not 1
@@ -9737,15 +9740,20 @@ class TestVars1Conformance(unittest.TestCase):
                     code = rm.main(list(argv))
                 verdicts = sorted(line.split(":")[0] for line in out.getvalue().splitlines()
                                   if line.startswith(("killed", "SURVIVED")))
-                return code, verdicts, set(log.read_text().split())
+                return code, verdicts, sorted(log.read_text().split())
 
             serial = main("--jobs", "1")
-            self.assertEqual(serial, (1, ["SURVIVED m-b", "SURVIVED m-b", "killed   m-a"], {str(fx.resolve())}))
+            self.assertEqual(serial, (1, ["SURVIVED m-b", "SURVIVED m-b", "killed   m-a"], [str(fx.resolve())] * len(serial[2])))
             pooled = main("--jobs", "2")
             self.assertEqual(pooled[:2], serial[:2], "pooled, the serial verdicts")
-            self.assertTrue(pooled[2] and not pooled[2] & serial[2], f"no worker ran in the checkout: {pooled[2]}")
+            self.assertEqual((pooled[2].count(str(fx.resolve())), len(pooled[2])), (1, len(serial[2])),
+                             f"no worker ran in the checkout: there each test is asked once, before any mutant: {pooled[2]}")
             self.assertEqual([main("--jobs", "2", "--shard", s)[:2] for s in ("1/2", "2/2")],
                              [(0, ["killed   m-a"]), (1, ["SURVIVED m-b", "SURVIVED m-b"])])
+            # a test red without a mutant kills none, in a shard as by name: CI counted two so (Codex 8b6ac723 on #230)
+            (fx / "new.txt").write_text("red\n")
+            self.assertEqual([main("--jobs", "2", *a)[:2] for a in (("--shard", "1/2"), (), ("m-a",))], [(2, [])] * 3)
+            (fx / "new.txt").write_text("replacement\n")
         self.assertEqual((fx / "subject.py").read_text(), files["subject.py"], "the runner restores the file")
         self.assertEqual(list((fx / ".git" / "mutant-workers").iterdir()), [], "the workers' clones are removed")
         # a kernel crate is built once, unmutated, before any worker starts (so they do not each install its toolchain
@@ -9760,7 +9768,7 @@ class TestVars1Conformance(unittest.TestCase):
         with unittest.mock.patch.object(rm, "ROOT", fx), \
                 unittest.mock.patch.object(rm, "KERNELS", {"fx": ("crate", (), "fx.wasm", "MINDS_FX_WASM", "crate/fx.wasm")}), \
                 unittest.mock.patch.dict(os.environ, {"MINDS_KERNEL_TARGET": str(Path(self.tmp.name) / "targets")}):
-            self.assertEqual(main("--jobs", "2"), (2, [], set()), "nothing runs when a crate does not build unmutated")
+            self.assertEqual(main("--jobs", "2"), (2, [], []), "nothing runs when a crate does not build unmutated")
             self.assertEqual(rm.baseline({"fx"})[0][:40], "fx: the unmutated crate does not build: ")
 
     def test_144_portable_frame_attestation_and_fraud_proof(self) -> None:
@@ -10118,6 +10126,15 @@ class TestVars1Conformance(unittest.TestCase):
         self.assertEqual(CA.problems(printed, {"owed", "twice", "absent"}), [
             "absent: 0 theorems of this name in the built modules: []", "Vars1.owed: rests on sorryAx",
             "twice: 2 theorems of this name in the built modules: ['A.twice', 'B.twice']"])
+
+    def test_174_the_theorems_claims_name_are_proved_in_the_built_modules(self) -> None:
+        """Test 152's rule, asked of Lean itself: it needs every module of the proofs built, which a job of mutants does not
+        build, so the two stand apart and that rule's mutants are judged by 152 alone."""
+        sys.path.insert(0, str(ROOT_DIR / "tools"))
+        try:
+            import check_axioms as CA
+        finally:
+            sys.path.remove(str(ROOT_DIR / "tools"))
         names = CA.named(json.loads((ROOT_DIR / "claims.json").read_text()))
         self.assertGreater(len(names), 100)
         built = ROOT_DIR / "proofs" / ".lake" / "build" / "lib" / "lean"
@@ -11696,6 +11713,41 @@ class TestVars1Conformance(unittest.TestCase):
                 self.assertEqual((gate is None, host is None), (want is None, want is None))
                 if want:
                     self.assertRegex(host, rf"^VarsError: .*{want}.*\[rules kernel E-")
+
+    def test_173_no_test_asks_a_lean_program_of_other_sources(self) -> None:
+        """A built Lean program answers by the sources it was built from. tools/lean_bin.py gives one to a test only when
+        `lake` holds it current: not one that is absent, nor one built before a source changed (vars1exec of 24
+        December answered test 159 by the model as it was before the 25th). Three trees share one build here; one has a
+        source changed after it, and one another program put in its place, beside the trace of the build."""
+        sys.path.insert(0, str(ROOT_DIR / "tools"))
+        from lean_bin import current
+        proofs = ROOT_DIR / "proofs"
+        built = proofs / ".lake" / "build" / "bin" / "vars1exec"
+        if not built.exists() or shutil.which("lake") is None:
+            if os.environ.get("MINDS_REQUIRE_LEAN") == "1":
+                self.fail("vars1exec or lake is not here, and MINDS_REQUIRE_LEAN=1 requires them")
+            self.skipTest("vars1exec or lake is not here")
+        self.assertEqual(current(built), built)
+        trees = [Path(self.tmp.name) / n / "proofs" for n in ("same", "changed", "swapped")]
+        for tree in trees:
+            shutil.copytree(proofs, tree, ignore=shutil.ignore_patterns(".lake"))
+            shutil.copytree(proofs / ".lake", tree / ".lake")      # a link in it becomes what it names: nothing written here reaches a build that is shared
+        with (trees[1] / "Vars1" / "Exec.lean").open("a") as f:
+            f.write("\n-- a word more\n")
+        same, changed, swapped = [t / ".lake" / "build" / "bin" / "vars1exec" for t in trees]
+        self.assertEqual(current(same), same)
+        swapped.chmod(0o755)
+        swapped.write_bytes(swapped.read_bytes() + b"\n")          # a program of its own making: no other need be built
+        with self.assertRaisesRegex(RuntimeError, "not the program its build made"):
+            current(swapped)
+        with self.assertRaisesRegex(RuntimeError, "built from other sources"):
+            current(changed)
+        with unittest.mock.patch("lean_bin.shutil.which", return_value=None):    # no lake to ask: what is there is taken
+            current.cache_clear()
+            self.assertEqual(current(changed), changed)
+            with self.assertRaises(RuntimeError):
+                current(same.with_name("vars1none"))
+        current.cache_clear()
 
     def test_172_both_verifiers_refuse_a_cell_of_another_arity(self) -> None:
         """A slot is read by its position, so a cell of a standard schema with fewer slots or more is refused as it is read
