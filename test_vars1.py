@@ -11731,7 +11731,7 @@ class TestVars1Conformance(unittest.TestCase):
         trees = [Path(self.tmp.name) / n / "proofs" for n in ("same", "changed", "swapped")]
         for tree in trees:
             shutil.copytree(proofs, tree, ignore=shutil.ignore_patterns(".lake"))
-            shutil.copytree(proofs / ".lake", tree / ".lake", symlinks=True)
+            shutil.copytree(proofs / ".lake", tree / ".lake")      # a link in it becomes what it names: nothing written here reaches a build that is shared
         with (trees[1] / "Vars1" / "Exec.lean").open("a") as f:
             f.write("\n-- a word more\n")
         same, changed, swapped = [t / ".lake" / "build" / "bin" / "vars1exec" for t in trees]
